@@ -30,7 +30,7 @@ public class SaleService {
     private final SaleProperties settings;
     private final PnrService pnrs;
     private final Clock clock;
-    /** 몇 명이 몰려도 특가 하나의 남은 좌석은 서버마다 1초에 한 번만 DB에서 읽는다. */
+    /** 몇 명이 몰려도 특가 하나의 남은 좌석은 서버마다 1초에 한 번쯤만 DB에서 읽는다. */
     private final Map<Long, Shared<SaleBoard>> boards = new ConcurrentHashMap<>();
     private volatile Shared<Map<SeatClass, Sale>> seatsOnSale;
 
