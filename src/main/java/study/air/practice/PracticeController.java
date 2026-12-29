@@ -117,7 +117,11 @@ class PracticeController {
     }
 
     private void come(long flightId, int overSeconds, Consumer<PracticeMapper.Guest> work) {
-        for (PracticeMapper.Guest guest : practice.guests(flightId, GUEST.lastName())) {
+        List<PracticeMapper.Guest> guests = practice.guests(flightId, GUEST.lastName());
+        if (guests.isEmpty()) {
+            throw BookingException.conflict("NO_GUESTS", "이 편에 연습용 손님이 없습니다. 직원 화면의 운항에서 그날을 고르고 먼저 태워 주세요.");
+        }
+        for (PracticeMapper.Guest guest : guests) {
             if (ThreadLocalRandom.current().nextInt(12) == 0) {
                 continue;
             }
