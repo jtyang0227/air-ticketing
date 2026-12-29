@@ -39,7 +39,7 @@ public class SettlementService {
             differences.add(new Difference(reason(pair), pair.orderNo(), pair.locator(), "DONE".equals(pair.ourStatus()) ? pair.ours() : 0,
                     pair.company() == null ? 0 : pair.company(), pair.companyTime() == null ? pair.ourTime() : pair.companyTime()));
         }
-        for (SettlementMapper.Unsold u : settlements.salesDifferent(from)) {
+        for (SettlementMapper.Unsold u : settlements.salesDifferent(from, to)) {
             differences.add(new Difference(Reason.SALES, null, u.locator(), u.sold(), u.paid(), from));
         }
         return new Settlement(date, settlements.paid(from, to), settlements.company(from, to), settlements.sold(from), differences);

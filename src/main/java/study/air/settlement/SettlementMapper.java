@@ -24,6 +24,6 @@ public interface SettlementMapper {
     /** 그날 두 장부의 금액이 맞지 않는 주문번호. */
     List<Pair> different(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
-    /** 그날 항공권을 팔거나 되돌린 예약 가운데, 지금까지 받은 돈과 판 금액이 다른 것. */
-    List<Unsold> salesDifferent(@Param("from") LocalDateTime from);
+    /** 그날 돈이나 항공권이 움직인 예약 가운데, 지금까지 받은 돈과 판 금액이 다른 것. */
+    List<Unsold> salesDifferent(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

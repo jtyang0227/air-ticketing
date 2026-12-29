@@ -40,14 +40,23 @@
      ORDER BY d.order_no
   </select>
 
+  <!-- 같은 방법으로 그날 줄에서 후보를 고르고, 후보만 처음부터 지금까지의 합계를 본다. 환불이 자정을 넘긴 예약은 여기서 빠진다. -->
   <select id="salesDifferent" resultType="study.air.settlement.SettlementMapper$Unsold">
-    SELECT s.pnr_id, r.locator, NVL(p.paid, 0) AS paid, s.sold
-      FROM (SELECT pnr_id, SUM(amount) AS sold FROM sales_entry
-             WHERE pnr_id IN (SELECT pnr_id FROM sales_entry WHERE business_date = CAST(#{from} AS DATE)) GROUP BY pnr_id) s
-      JOIN pnr r ON r.id = s.pnr_id
-      LEFT JOIN (SELECT pnr_id, SUM(CASE type WHEN 'APPROVE' THEN amount ELSE -amount END) AS paid FROM payment
-                  WHERE status = 'DONE' OR (type = 'CANCEL' AND status &lt;&gt; 'FAILED') GROUP BY pnr_id) p ON p.pnr_id = s.pnr_id
-     WHERE NVL(p.paid, 0) &lt;&gt; s.sold
-     ORDER BY s.pnr_id
+    WITH that_day AS (
+      SELECT pnr_id, amount AS sold, 0 AS paid FROM sales_entry WHERE business_date = CAST(#{from} AS DATE)
+       UNION ALL
+      SELECT pnr_id, 0, CASE type WHEN 'APPROVE' THEN amount ELSE -amount END FROM payment
+       WHERE status = 'DONE' AND finished_at &gt;= #{from} AND finished_at &lt; #{to}
+    ), different AS (
+      SELECT pnr_id FROM that_day GROUP BY pnr_id HAVING SUM(sold) &lt;&gt; SUM(paid)
+    )
+    SELECT * FROM (
+      SELECT d.pnr_id, r.locator,
+             (SELECT NVL(SUM(CASE type WHEN 'APPROVE' THEN amount ELSE -amount END), 0) FROM payment
+               WHERE pnr_id = d.pnr_id AND (status = 'DONE' OR (type = 'CANCEL' AND status &lt;&gt; 'FAILED'))) AS paid,
+             (SELECT NVL(SUM(amount), 0) FROM sales_entry WHERE pnr_id = d.pnr_id) AS sold
+        FROM different d JOIN pnr r ON r.id = d.pnr_id)
+     WHERE paid &lt;&gt; sold
+     ORDER BY pnr_id
   </select>
 </mapper>

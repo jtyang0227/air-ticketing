@@ -101,6 +101,13 @@ class SettlementTest extends AirTest {
         assertThat(settlements.of(today).differences()).extracting(Settlement.Difference::reason, Settlement.Difference::locator)
                 .containsExactly(tuple(Reason.SALES, sold.locator()));
         jdbc.update("UPDATE sales_entry SET amount = amount + 700");
+        assertThat(settlements.of(today).differences()).isEmpty();
+
+        // 판매 기록이 통째로 없어도 받은 돈 쪽에서 찾아낸다.
+        jdbc.update("UPDATE sales_entry SET business_date = business_date - 3, amount = 0");
+        assertThat(settlements.of(today).differences()).extracting(Settlement.Difference::reason, Settlement.Difference::locator)
+                .containsExactly(tuple(Reason.SALES, sold.locator()));
+        jdbc.update("UPDATE sales_entry SET amount = ?", sold.total());
     }
 
     private Pnr pay(String card, int no) {
