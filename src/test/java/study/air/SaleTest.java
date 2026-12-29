@@ -14,6 +14,7 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import study.air.common.BookingException;
+import study.air.pnr.BookingRequest;
 import study.air.pnr.PnrService;
 import study.air.pnr.Pnr;
 import study.air.sale.Place;
@@ -109,7 +110,7 @@ class SaleTest extends AirTest {
 
         Pnr pnr = service.book(request(List.of(seg(flight, "K")), adult()), service.enter(sale).token());
         assertThat(pnrs.retrieve(pnr.locator(), "Hong").status()).isEqualTo(Pnr.Status.HELD);
-        assertCode("LINE_DOWN", () -> cut.startBooking(sale, "표"));
+        assertCode("LINE_DOWN", () -> cut.startBooking(sale, "표", null));
         nowhere.destroy();
     }
 
@@ -122,6 +123,41 @@ class SaleTest extends AirTest {
 
         assertThat(results).filteredOn("OK"::equals).hasSize(1);
         assertThat(flights.available(flight, "K")).isEqualTo(3);
+    }
+
+    @Test
+    void 답을_받지_못해_같은_키로_다시_보내면_처음_예약을_돌려준다() {
+        long flight = flight("ZX901", day.atTime(9, 0), "K", 1);
+        long sale = sale(flight, -1, 5);
+        String token = sales.enter(sale).token();
+        BookingRequest mine = request(List.of(seg(flight, "K")), adult());
+        String locator = sales.book(mine, token, "key-00000001").locator();
+
+        assertThat(sales.book(mine, token, "key-00000001").locator()).as("마지막 좌석을 잡고 답만 잃은 손님에게 매진이라고 하지 않는다").isEqualTo(locator);
+        BookingRequest someone = new BookingRequest(mine.segments(), mine.passengers(), "010-9999-9999", null, null);
+        assertCode("KEY_REUSED", () -> sales.book(someone, token, "key-00000001"));
+    }
+
+    @Test
+    void 같은_키가_한꺼번에_와도_예약은_하나다() throws Exception {
+        long flight = flight("ZX101", day.atTime(9, 0), "Y", 1);
+        BookingRequest mine = request(List.of(seg(flight, "Y")), adult());
+
+        assertThat(together(10, i -> sales.book(mine, null, "key-00000001"))).containsOnly("OK");
+        assertThat(count("pnr")).isEqualTo(1);
+        assertThat(flights.available(flight, "Y")).isZero();
+    }
+
+    @Test
+    void 예약하던_서버가_꺼져도_같은_키로_바로_이어서_예약한다() {
+        long flight = flight("ZX901", day.atTime(9, 0), "K", 4);
+        long sale = sale(flight, -1, 5);
+        String token = sales.enter(sale).token();
+        BookingRequest mine = request(List.of(seg(flight, "K")), adult());
+        new WaitingLine(redis, settings).startBooking(sale, token, "key-00000001");   // 여기까지 하고 서버가 꺼졌다
+
+        assertCode("LINE_REQUIRED", () -> sales.book(mine, token, "key-00000002"));
+        assertThat(sales.book(mine, token, "key-00000001").status()).isEqualTo(Pnr.Status.HELD);
     }
 
     @Test

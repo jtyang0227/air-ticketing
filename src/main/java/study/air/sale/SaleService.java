@@ -66,14 +66,29 @@ public class SaleService {
         return board.soldOut() ? Place.of(token, Place.Status.SOLD_OUT, 0) : line.look(board.sale(), token);
     }
 
-    /** 특가 좌석은 입장한 사람만 예약한다. 다른 좌석과, 특가가 끝나고 남은 좌석은 줄 없이 예약한다. */
     public Pnr book(BookingRequest request, String token) {
+        return book(request, token, null);
+    }
+
+    /**
+     * 특가 좌석은 입장한 사람만 예약한다. 다른 좌석과, 특가가 끝나고 남은 좌석은 줄 없이 예약한다.
+     * key는 손님 화면이 만든 것으로, 답을 받지 못해 같은 키로 다시 부르면 처음 잡은 예약을 돌려준다.
+     */
+    public Pnr book(BookingRequest request, String token, String key) {
+        // 좌석을 보기 전에 찾는다. 마지막 좌석을 잡고 답만 잃은 손님에게 매진이라고 하지 않기 위해서다.
+        Pnr before = pnrs.booked(request, key);
         Map<SeatClass, Sale> onSale = seatsOnSale.get();
         LocalDateTime now = LocalDateTime.now(clock);
         List<Sale> wanted = request.segments().stream().map(s -> onSale.get(s.seat()))
                 .filter(s -> s != null && now.isBefore(s.closesAt())).distinct().toList();
+        if (before != null) {
+            if (token != null) {
+                wanted.forEach(s -> line.endBooking(s.id(), token, true));   // 처음 받은 서버가 꺼져 자리를 비우지 못했을 수 있다
+            }
+            return before;
+        }
         if (wanted.isEmpty()) {
-            return pnrs.book(request);
+            return hold(request, key);
         }
         // 한쪽 줄만 서고 다른 특가의 좌석까지 가져가지 못하게 한다.
         if (wanted.size() > 1) {
@@ -84,18 +99,31 @@ public class SaleService {
             throw notOpen(sale);
         }
         if (!settings.requireLine() || request.waits()) {
-            return pnrs.book(request);
+            return hold(request, key);
         }
-        if (token == null || !line.startBooking(sale.id(), token)) {
+        if (token == null || !line.startBooking(sale.id(), token, key)) {
             throw BookingException.conflict("LINE_REQUIRED", "특가는 대기열에서 차례가 된 뒤에 예약할 수 있습니다.");
         }
         boolean booked = false;
         try {
-            Pnr pnr = pnrs.book(request);
+            Pnr pnr = hold(request, key);
             booked = true;
             return pnr;
         } finally {
             line.endBooking(sale.id(), token, booked);
+        }
+    }
+
+    /** 같은 키가 두 서버에 동시에 왔으면, 늦은 쪽은 키가 겹쳤든 그사이 매진됐든 먼저 잡힌 예약을 돌려준다. */
+    private Pnr hold(BookingRequest request, String key) {
+        try {
+            return pnrs.book(request, key);
+        } catch (PnrService.AlreadyBooked | BookingException e) {
+            Pnr first = pnrs.booked(request, key);
+            if (first == null) {
+                throw e;
+            }
+            return first;
         }
     }
 

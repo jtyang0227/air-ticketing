@@ -20,13 +20,16 @@ public interface PnrMapper {
     }
 
     void insert(@Param("locator") String locator, @Param("status") Pnr.Status status, @Param("contactPhone") String contactPhone,
-                @Param("option") String option, @Param("limit") LocalDateTime limit, @Param("now") LocalDateTime now);
+                @Param("option") String option, @Param("limit") LocalDateTime limit, @Param("key") String idempotencyKey,
+                @Param("now") LocalDateTime now);
 
     void insertPassenger(@Param("pnrId") long pnrId, @Param("no") int no, @Param("p") BookingRequest.Passenger passenger);
 
     void insertSegment(@Param("pnrId") long pnrId, @Param("no") int no, @Param("seat") SeatClass seat, @Param("seats") int seats);
 
     Pnr.Row find(String locator);
+
+    Pnr.Row findByKey(String idempotencyKey);
 
     Pnr.Row get(long id);
 

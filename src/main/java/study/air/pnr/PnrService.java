@@ -45,8 +45,27 @@ public class PnrService {
         this.clock = clock;
     }
 
+    /** 같은 키로 부탁한 예약이 그사이 다른 곳에서 먼저 잡혔다. 이쪽에서 잡은 좌석은 트랜잭션과 함께 되돌아간다. */
+    public static class AlreadyBooked extends RuntimeException {
+    }
+
+    /** 이 키로 이미 잡은 예약. 없으면 null. */
+    @Transactional(readOnly = true)
+    public Pnr booked(BookingRequest request, String key) {
+        Pnr.Row row = key == null ? null : pnrs.findByKey(key);
+        if (row != null && !row.contactPhone().equals(request.contactPhone())) {
+            throw BookingException.invalid("KEY_REUSED", "다른 예약에 쓴 키입니다.");
+        }
+        return row == null ? null : view(row.id());
+    }
+
     @Transactional
     public Pnr book(BookingRequest request) {
+        return book(request, null);
+    }
+
+    @Transactional
+    public Pnr book(BookingRequest request, String key) {
         LocalDateTime now = LocalDateTime.now(clock);
         int count = checkPassengers(request.passengers());
         List<Flight> itinerary = checkItinerary(request.seats(), now);
@@ -68,7 +87,7 @@ public class PnrService {
                 : departure.minus(Waitlist.CLOSE);
         boolean instant = quote.ticketingMinutes() < 60;
         String option = held && count >= GROUP && !instant ? "DELAY_TO_QUEUE" : "DELAY_TO_CANCEL";
-        String locator = insertWithNewLocator(held ? Pnr.Status.HELD : Pnr.Status.WAITLISTED, request.contactPhone(), option, limit, now);
+        String locator = insertWithNewLocator(held ? Pnr.Status.HELD : Pnr.Status.WAITLISTED, request.contactPhone(), option, limit, key, now);
         long id = pnrs.find(locator).id();
 
         // 유아는 어른을 가리키므로 어른을 먼저 저장한다.
@@ -284,13 +303,16 @@ public class PnrService {
 
     // ---------- 저장 ----------
 
-    private String insertWithNewLocator(Pnr.Status status, String phone, String option, LocalDateTime limit, LocalDateTime now) {
+    private String insertWithNewLocator(Pnr.Status status, String phone, String option, LocalDateTime limit, String key, LocalDateTime now) {
         for (int attempt = 0; attempt < 5; attempt++) {
             String locator = locators.next();
             try {
-                pnrs.insert(locator, status, phone, option, limit, now);
+                pnrs.insert(locator, status, phone, option, limit, key, now);
                 return locator;
             } catch (DuplicateKeyException e) {
+                if (key != null && pnrs.findByKey(key) != null) {
+                    throw new AlreadyBooked();
+                }
                 // Oracle은 실패한 문장만 되돌리므로 같은 트랜잭션에서 다른 번호로 다시 시도할 수 있다.
             }
         }

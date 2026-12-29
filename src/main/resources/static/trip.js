@@ -1,5 +1,5 @@
-import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, left, make, moment, press, remember, remembered, sub, won } from './common.js';
-import { cards, cardToken, newKey } from './pay.js';
+import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, left, make, moment, newKey, press, remember, remembered, sub, won } from './common.js';
+import { cards, cardToken } from './pay.js';
 
 header();
 

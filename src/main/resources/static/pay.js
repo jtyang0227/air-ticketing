@@ -14,6 +14,4 @@ export function cards() {
       make('span', {}, name, make('small', { class: 'soft' }, what)))));
 }
 
-/** 고른 카드와, 두 번 눌러도 한 번만 결제되게 하는 키. 키는 카드 칸을 그릴 때 한 번 정한다. */
 export const cardToken = box => 'practice-card-' + box.querySelector('[name=card]:checked').value;
-export const newKey = () => 'web-' + crypto.randomUUID();

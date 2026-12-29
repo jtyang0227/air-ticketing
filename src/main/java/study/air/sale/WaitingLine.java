@@ -54,10 +54,15 @@ public class WaitingLine {
         };
     }
 
-    /** 입장한 사람이 예약을 시작한다. 같은 표로 동시에 두 번 예약하지 못하게 한 건씩만 통과시킨다. */
-    public boolean startBooking(long saleId, String token) {
+    /**
+     * 입장한 사람이 예약을 시작한다. 같은 표로 동시에 두 번 예약하지 못하게 한 건씩만 통과시킨다.
+     * 예약하다가 서버가 꺼지면 잠금이 30초 동안 남으므로, 같은 예약 키로 다시 온 사람은 들여보낸다. 그래도 예약은 DB의 키가 하나로 지킨다.
+     */
+    public boolean startBooking(long saleId, String token, String bookingKey) {
+        String lock = key(saleId, "booking:" + token);
+        String mine = bookingKey == null ? UUID.randomUUID().toString() : bookingKey;
         return guard(() -> redis.opsForZSet().score(key(saleId, "inside"), token) != null
-                && Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(saleId, "booking:" + token), "1", Duration.ofSeconds(30))));
+                && (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(lock, mine, Duration.ofSeconds(30))) || mine.equals(redis.opsForValue().get(lock))));
     }
 
     /**

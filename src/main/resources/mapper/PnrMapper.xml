@@ -2,8 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="study.air.pnr.PnrMapper">
   <insert id="insert">
-    INSERT INTO pnr (locator, status, contact_phone, ticketing_option, ticketing_limit, created_at)
-    VALUES (#{locator}, #{status}, #{contactPhone}, #{option}, #{limit}, #{now})
+    INSERT INTO pnr (locator, status, contact_phone, ticketing_option, ticketing_limit, idempotency_key, created_at)
+    VALUES (#{locator}, #{status}, #{contactPhone}, #{option}, #{limit}, #{key,jdbcType=VARCHAR}, #{now})
   </insert>
 
   <insert id="insertPassenger">
@@ -20,6 +20,8 @@
   <sql id="row">SELECT id, locator, status, cancel_reason, contact_phone, ticketing_option, ticketing_limit FROM pnr</sql>
 
   <select id="find" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE locator = #{locator}</select>
+
+  <select id="findByKey" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE idempotency_key = #{key}</select>
 
   <select id="get" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE id = #{id}</select>
 

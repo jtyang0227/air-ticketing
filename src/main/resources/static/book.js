@@ -1,4 +1,4 @@
-import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, left, make, press, remember, shortDay, won } from './common.js';
+import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, keys, left, make, press, remember, shortDay, won } from './common.js';
 
 header();
 
@@ -207,6 +207,8 @@ function person(type, i) {
     young && field('생일', { name: `birth${i}`, type: 'date', required: true }));
 }
 
+const key = keys();
+
 async function book(form, segments, total, waiting) {
   const data = new FormData(form);
   let adult = 0;
@@ -215,7 +217,8 @@ async function book(form, segments, total, waiting) {
     associatedAdult: type === 'HELD_INFANT' ? ++adult : null,   // 어른이 늘 앞에 있으므로 유아는 앞 어른부터 한 명씩 맡긴다
   }));
   try {
-    const pnr = await api('POST', '/pnrs', { segments, passengers, contactPhone: data.get('phone'), expectedTotal: total, waitlist: waiting });
+    const wish = { segments, passengers, contactPhone: data.get('phone'), expectedTotal: total, waitlist: waiting };
+    const pnr = await api('POST', '/pnrs', wish, key(wish));
     remember(pnr.locator, passengers[0].lastName);
   } catch (error) {
     // 같은 요청을 다시 보내도 결과는 같다. 목록을 지금 좌석으로 고쳐서 다른 편이나 대기를 고르게 한다.

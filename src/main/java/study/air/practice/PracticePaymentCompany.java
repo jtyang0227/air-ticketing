@@ -36,12 +36,12 @@ class PracticePaymentCompany implements PaymentCompany {
 
     private final Transactions transactions;
     private final Clock clock;
-    private final Duration delay;
+    private final Duration oneWay;
 
     PracticePaymentCompany(Transactions transactions, Clock clock, @Value("${air.pay.delay:0ms}") Duration delay) {
         this.transactions = transactions;
         this.clock = clock;
-        this.delay = delay;
+        this.oneWay = delay.dividedBy(2);
     }
 
     @Override
@@ -54,6 +54,7 @@ class PracticePaymentCompany implements PaymentCompany {
             throw new NoAnswer("결제 회사가 시간 안에 답하지 않았습니다.");
         }
         String no = once(orderNo, "APPROVE", null, amount);
+        travel();   // 승인은 됐고 답이 돌아오는 길이다. 이때 우리 서버가 꺼지면 돈만 나간 채로 남는다
         if (cardToken.endsWith("0003")) {
             throw new NoAnswer("결제 회사의 답을 받다가 연결이 끊겼습니다.");
         }
@@ -63,7 +64,9 @@ class PracticePaymentCompany implements PaymentCompany {
     @Override
     public String cancel(long orderNo, String approvedNo, long amount) throws NoAnswer {
         travel();
-        return once(orderNo, "CANCEL", approvedNo, amount);
+        String no = once(orderNo, "CANCEL", approvedNo, amount);
+        travel();
+        return no;
     }
 
     @Override
@@ -86,7 +89,7 @@ class PracticePaymentCompany implements PaymentCompany {
             throw new IllegalStateException("DB 트랜잭션을 열어 둔 채로 결제 회사를 부르면 안 됩니다.");
         }
         try {
-            Thread.sleep(delay);
+            Thread.sleep(oneWay);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

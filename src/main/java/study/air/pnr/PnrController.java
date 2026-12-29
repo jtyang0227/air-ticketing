@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import study.air.fare.Fares;
 import study.air.fare.PassengerType;
@@ -54,8 +55,9 @@ class PnrController {
 
     @PostMapping("/pnrs")
     @ResponseStatus(HttpStatus.CREATED)
-    Pnr book(@Valid @RequestBody BookingRequest request, @RequestHeader(name = "X-Line-Token", required = false) String lineToken) {
-        return sales.book(request, lineToken);
+    Pnr book(@Valid @RequestBody BookingRequest request, @RequestHeader(name = "X-Line-Token", required = false) String lineToken,
+             @RequestHeader(name = "Idempotency-Key", required = false) @Pattern(regexp = "[A-Za-z0-9-]{8,64}") String key) {
+        return sales.book(request, lineToken, key);
     }
 
     @GetMapping("/pnrs/{locator}")

@@ -1,4 +1,4 @@
-import { AIRPORT, api, clock, dayName, fill, find, header, left, make, press, remember, won } from './common.js';
+import { AIRPORT, api, clock, dayName, fill, find, header, keys, left, make, press, remember, won } from './common.js';
 
 header();
 
@@ -126,6 +126,7 @@ async function choose(item) {
   const segments = [{ flightId: item.flightId, bookingClass: item.bookingClass }];
   const quote = await api('POST', '/quotes', { segments, passengers: ['ADULT'] });
   const problem = make('p', { class: 'error', role: 'alert' });
+  const key = keys();
   const button = make('button', { class: 'button' }, `${won(quote.total)}에 좌석 잡기`);
   const field = (label, values) => make('label', { class: 'field' }, make('span', {}, label), make('input', { required: true, autocomplete: 'off', ...values }));
   fill(form, make('h2', {}, '탈 사람'), make('form', { onsubmit: event => {
@@ -133,7 +134,8 @@ async function choose(item) {
     const data = new FormData(event.target);
     press(button, problem, async () => {
       const lastName = data.get('last').trim();
-      const pnr = await api('POST', '/pnrs', { segments, passengers: [{ type: 'ADULT', lastName, firstName: data.get('first').trim() }], contactPhone: data.get('phone'), expectedTotal: quote.total }, { 'X-Line-Token': place.token });
+      const wish = { segments, passengers: [{ type: 'ADULT', lastName, firstName: data.get('first').trim() }], contactPhone: data.get('phone'), expectedTotal: quote.total };
+      const pnr = await api('POST', '/pnrs', wish, { 'X-Line-Token': place.token, ...key(wish) });
       remember(pnr.locator, lastName);
       sessionStorage.removeItem('line-' + view.sale.id);
       location.href = '/trip.html';
