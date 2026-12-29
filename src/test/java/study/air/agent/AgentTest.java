@@ -279,6 +279,12 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 이름과_생일을_대화에_적어_달라는_답은_다시_쓰게_한다() {
+        gemini.says("예약을 원하시면 탈 사람의 성함과 생년월일을 알려 주시기 바랍니다.").says("탈 사람의 이름과 생일은 화면 왼쪽 칸에 적어 주세요.");
+        assertThat(agent.ask(talk, "그 편으로 할게요.").text()).as("대화에 적은 말은 AI 회사로 간다").startsWith("탈 사람의 이름과 생일은 화면 왼쪽");
+    }
+
+    @Test
     void 도구_이름을_적은_답은_다시_쓰게_한다() {
         gemini.says("수속을 취소하시면 propose를 통해 환불을 제안해 드리겠습니다.").says("수속을 먼저 취소해 주시면 환불을 도와드리겠습니다.");
         assertThat(agent.ask(talk, "수속했는데 환불할 수 있어요?").text()).startsWith("수속을 먼저 취소해").doesNotContain("propose");

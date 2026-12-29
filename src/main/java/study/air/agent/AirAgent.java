@@ -88,6 +88,8 @@ public class AirAgent {
     /** 무엇이 되고 안 되는지 잘라 말하는 문장. 예약번호를 넣어 달라는 말과 도와주겠다는 말은 규칙이 아니다. */
     private static final Pattern STATES_RULE = Pattern.compile("(?s)(?!.*(예약번호|도와)).*(수 (있|없)습니다|야 합니다|(필요|가능)합니다|어렵습니다|됩니다|않습니다).*");
     private static final String NO_NOTE = "규칙을 말하면서 근거 번호를 적지 않았다. 기억에 있는 규칙이면 번호를 적고, 항공편이나 예약 이야기면 도구로 다시 확인해라. 둘 다 아니면 지어내지 말고 \"모르겠습니다.\"라고만 써라.";
+    /** 이름과 연락처를 대화에 적어 달라는 문장. 화면의 칸에 적으면 우리 서버에만 남지만, 대화에 적으면 AI 회사로 간다. */
+    private static final Pattern ASKS_PRIVATE = Pattern.compile("(?:^|[.\\n])(?![^.\\n]*(?:화면|칸))[^.\\n]*(성함|이름|생년월일|생일|전화번호|연락처)[^.\\n]*(알려|말씀|적어|입력)");
     private static final String REJECTED = "[화면 알림] 방금 답은 손님에게 보내지 않았다. ";
     private static final String GIVE_UP = "금액이나 근거를 확인하지 못해 답을 멈췄습니다. 예약 화면에서 직접 확인해 주세요.";
     /** 답은 버려도 제안의 금액은 코드가 계산해 단추 위에 적으므로, 단추는 그대로 쓸 수 있다. */
@@ -298,6 +300,9 @@ public class AirAgent {
         }
         if (TOOL_NAME.matcher(NOT_A_NOTE.matcher(text).replaceAll("")).find()) {
             return "손님이 모르는 도구 이름을 답에 적었다.";
+        }
+        if (ASKS_PRIVATE.matcher(text).find()) {
+            return "이름, 생일, 연락처를 대화에 적어 달라고 했다. 탈 사람과 예약번호는 화면 왼쪽 칸에 적어 달라고 해라.";
         }
         if (text.contains("잠시만")) {
             return "손님에게 기다리라고 했지만 다음 답은 저절로 나가지 않는다. 지금 도구를 부르고, 열린 예약이 없으면 화면 왼쪽 칸에 예약번호와 성을 적어 달라고 해라.";
