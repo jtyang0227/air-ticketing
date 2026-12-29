@@ -27,7 +27,7 @@ public class Seats {
     public void take(List<SeatClass> wanted, int count) {
         wanted.stream().sorted(ORDER).forEach(seat -> {
             if (flights.takeSeats(seat.flightId(), seat.bookingClass(), count) == 0) {
-                throw BookingException.conflict("NO_SEATS", seat.bookingClass() + " 등급에 남은 좌석이 모자랍니다.");
+                throw BookingException.conflict("NO_SEATS", "고른 편에 남은 좌석이 모자랍니다.");
             }
         });
     }

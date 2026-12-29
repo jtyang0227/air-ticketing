@@ -118,7 +118,7 @@ public class Memory implements ApplicationRunner {
             if (notes.closeGap(gapId, "LEARNED") == 0) {
                 throw BookingException.notFound("GAP_NOT_FOUND", "이미 처리한 질문입니다.");
             }
-            String id = "LEARN-%02d".formatted(notes.nextLearned());
+            String id = "LEARN-%02d".formatted(gapId);
             notes.save(id, "LEARNED", title, body, "직원이 승인한 답", LocalDateTime.now(clock));
             return new Found(id, title, body, "직원이 승인한 답", null);
         });

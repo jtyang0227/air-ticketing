@@ -214,10 +214,23 @@ async function book(form, segments, total, waiting) {
     type, lastName: data.get(`last${i}`).trim(), firstName: data.get(`first${i}`).trim(), birthDate: data.get(`birth${i}`) || null,
     associatedAdult: type === 'HELD_INFANT' ? ++adult : null,   // 어른이 늘 앞에 있으므로 유아는 앞 어른부터 한 명씩 맡긴다
   }));
-  const pnr = await api('POST', '/pnrs', { segments, passengers, contactPhone: data.get('phone'), expectedTotal: total, waitlist: waiting });
-  remember(pnr.locator, passengers[0].lastName);
+  try {
+    const pnr = await api('POST', '/pnrs', { segments, passengers, contactPhone: data.get('phone'), expectedTotal: total, waitlist: waiting });
+    remember(pnr.locator, passengers[0].lastName);
+  } catch (error) {
+    // 같은 요청을 다시 보내도 결과는 같다. 목록을 지금 좌석으로 고쳐서 다른 편이나 대기를 고르게 한다.
+    if (!CHANGED.includes(error.code)) throw error;
+    const [{ flight }] = chosen;
+    returning = false;
+    Object.assign(wanted, { origin: flight.origin, destination: flight.destination, date: flight.departureAt.slice(0, 10) });
+    await refresh();
+    throw Object.assign(new Error(`${error.message} 위의 목록을 지금 상태로 고쳤으니 ${chosen.length > 1 ? '가는 편부터 ' : ''}다시 골라 주세요.`), { code: error.code });
+  }
   location.href = '/trip.html';
 }
+
+/** 고르는 사이에 좌석이나 값이 달라졌다는 답. */
+const CHANGED = ['NO_SEATS', 'SEATS_AVAILABLE', 'PRICE_CHANGED', 'SALES_CLOSED'];
 
 find('#young').addEventListener('click', () => { young = true; sentence(); });
 

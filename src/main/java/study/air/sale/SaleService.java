@@ -3,10 +3,10 @@ package study.air.sale;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
@@ -22,6 +22,8 @@ import study.air.pnr.PnrService;
 
 @Service
 public class SaleService {
+    private static final DateTimeFormatter OPENS = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
+
     private final SaleMapper sales;
     private final WaitingLine line;
     private final SaleProperties settings;
@@ -46,7 +48,12 @@ public class SaleService {
     }
 
     public SaleBoard board(long saleId) {
-        return boards.computeIfAbsent(saleId, id -> new Shared<>(Duration.ofSeconds(1), () -> read(id))).get();
+        try {
+            return boards.computeIfAbsent(saleId, id -> new Shared<>(Duration.ofSeconds(1), () -> read(id))).get();
+        } catch (BookingException e) {
+            boards.remove(saleId);   // 없는 번호로 자꾸 물어도 메모리에 쌓이지 않게 한다
+            throw e;
+        }
     }
 
     public Place enter(long saleId) {
@@ -59,15 +66,20 @@ public class SaleService {
         return board.soldOut() ? Place.of(token, Place.Status.SOLD_OUT, 0) : line.look(board.sale(), token);
     }
 
-    /** 특가 좌석이 들어 있으면 입장한 사람만 예약하게 하고, 아니면 바로 예약한다. */
+    /** 특가 좌석은 입장한 사람만 예약한다. 다른 좌석과, 특가가 끝나고 남은 좌석은 줄 없이 예약한다. */
     public Pnr book(BookingRequest request, String token) {
         Map<SeatClass, Sale> onSale = seatsOnSale.get();
-        Sale sale = request.segments().stream().map(s -> onSale.get(s.seat()))
-                .filter(Objects::nonNull).findFirst().orElse(null);
         LocalDateTime now = LocalDateTime.now(clock);
-        if (sale == null || !now.isBefore(sale.closesAt())) {
+        List<Sale> wanted = request.segments().stream().map(s -> onSale.get(s.seat()))
+                .filter(s -> s != null && now.isBefore(s.closesAt())).distinct().toList();
+        if (wanted.isEmpty()) {
             return pnrs.book(request);
         }
+        // 한쪽 줄만 서고 다른 특가의 좌석까지 가져가지 못하게 한다.
+        if (wanted.size() > 1) {
+            throw BookingException.invalid("ONE_SALE", "서로 다른 특가는 한 번에 예약할 수 없습니다. 하나씩 나누어 예약해 주세요.");
+        }
+        Sale sale = wanted.getFirst();
         if (now.isBefore(sale.opensAt())) {
             throw notOpen(sale);
         }
@@ -113,7 +125,7 @@ public class SaleService {
     }
 
     private static BookingException notOpen(Sale sale) {
-        return BookingException.conflict("SALE_NOT_OPEN", "이 특가는 " + sale.opensAt() + "에 열립니다.");
+        return BookingException.conflict("SALE_NOT_OPEN", "이 특가는 " + sale.opensAt().format(OPENS) + "에 열립니다.");
     }
 
     private SaleBoard read(long saleId) {

@@ -32,8 +32,6 @@ public interface MemoryMapper {
     /** 뜻이 가까운 순서. closeness는 1이 가장 가깝다. */
     List<Near> near(@Param("vector") String vector, @Param("count") int count);
 
-    int nextLearned();
-
     void addGap(@Param("question") String question, @Param("now") LocalDateTime now);
 
     List<Gap> gaps();

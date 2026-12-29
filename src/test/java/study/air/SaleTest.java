@@ -10,6 +10,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import study.air.common.BookingException;
@@ -17,12 +18,15 @@ import study.air.pnr.PnrService;
 import study.air.pnr.Pnr;
 import study.air.sale.Place;
 import study.air.sale.Sale;
+import study.air.sale.SaleMapper;
 import study.air.sale.SaleProperties;
 import study.air.sale.SaleService;
 import study.air.sale.WaitingLine;
 
 class SaleTest extends AirTest {
     @Autowired SaleService sales;
+    @Autowired SaleMapper saleRows;
+    @Autowired SaleProperties settings;
     @Autowired PnrService pnrs;
     @Autowired StringRedisTemplate redis;
 
@@ -66,6 +70,47 @@ class SaleTest extends AirTest {
         assertCode("LINE_REQUIRED", () -> sales.book(request(List.of(seg(flight, "K")), adult()), second.token()));
         assertThat(sales.book(request(List.of(seg(flight, "Y")), adult()), null).status()).isEqualTo(Pnr.Status.HELD);
         assertThat(sales.book(request(List.of(seg(flight, "K")), adult()), first.token()).status()).isEqualTo(Pnr.Status.HELD);
+    }
+
+    @Test
+    void 다른_특가와_묶어서_그쪽_줄을_건너뛸_수_없다() {
+        long out = flight("ZX901", day.atTime(9, 0), "K", 4);
+        long next = flight("ZX902", day.plusDays(1).atTime(9, 0), "K", 4);
+        String token = sales.enter(sale(out, -1, 5)).token();
+        sale(next, 60, 5);
+
+        assertCode("ONE_SALE", () -> sales.book(request(List.of(seg(out, "K"), seg(next, "K")), adult()), token));
+        assertThat(sales.book(request(List.of(seg(out, "K")), adult()), token).status()).isEqualTo(Pnr.Status.HELD);
+    }
+
+    @Test
+    void 특가가_끝나고_남은_좌석은_줄_없이_예약한다() {
+        long flight = flight("ZX901", day.atTime(9, 0), "K", 4);
+        long sale = sale(flight, -1, 5);
+        clock.forward(Duration.ofMinutes(10));
+
+        assertCode("SALE_CLOSED", () -> sales.enter(sale));
+        assertThat(sales.book(request(List.of(seg(flight, "K")), adult()), null).status()).isEqualTo(Pnr.Status.HELD);
+    }
+
+    @Test
+    void 예약을_마친_순간_Redis가_끊겨도_예약한_손님은_예약번호를_받는다() {
+        long flight = flight("ZX901", day.atTime(9, 0), "K", 4);
+        long sale = sale(flight, -1, 5);
+        LettuceConnectionFactory nowhere = new LettuceConnectionFactory("127.0.0.1", 1);
+        nowhere.afterPropertiesSet();
+        WaitingLine cut = new WaitingLine(new StringRedisTemplate(nowhere), settings);
+        SaleService service = new SaleService(saleRows, new WaitingLine(redis, settings) {
+            @Override
+            public void endBooking(long saleId, String token, boolean booked) {
+                cut.endBooking(saleId, token, booked);
+            }
+        }, settings, pnrs, clock);
+
+        Pnr pnr = service.book(request(List.of(seg(flight, "K")), adult()), service.enter(sale).token());
+        assertThat(pnrs.retrieve(pnr.locator(), "Hong").status()).isEqualTo(Pnr.Status.HELD);
+        assertCode("LINE_DOWN", () -> cut.startBooking(sale, "표"));
+        nowhere.destroy();
     }
 
     @Test

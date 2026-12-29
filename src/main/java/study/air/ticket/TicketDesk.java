@@ -127,7 +127,7 @@ class TicketDesk {
         String basis = stored.items().stream().filter(i -> i.segmentNo() == segmentNo && i.kind() == FareItem.Kind.FARE).findFirst().orElseThrow().code();
         FareRule rule = fares.rule(basis, FareRule.REISSUE, old.departureAt(), now);
         if (!rule.allowed()) {
-            throw BookingException.conflict("REISSUE_NOT_ALLOWED", "이 운임(" + basis + ")은 지금 변경할 수 없습니다.");
+            throw BookingException.conflict("REISSUE_NOT_ALLOWED", "이 운임은 지금 다른 편으로 바꿀 수 없습니다.");
         }
         List<FareItem> items = fares.requote(stored.items(), pnrs.types(row.id()), segmentNo, to, rule.fee());
         long total = FareItem.total(items);

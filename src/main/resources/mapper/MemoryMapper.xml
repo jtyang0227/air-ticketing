@@ -30,8 +30,6 @@
      ORDER BY closeness DESC FETCH FIRST #{count} ROWS ONLY
   </select>
 
-  <select id="nextLearned" resultType="int">SELECT COUNT(*) + 1 FROM memory_note WHERE kind = 'LEARNED'</select>
-
   <update id="addGap">
     MERGE INTO memory_gap t
     USING (SELECT #{question} AS question FROM dual) s ON (t.question = s.question)

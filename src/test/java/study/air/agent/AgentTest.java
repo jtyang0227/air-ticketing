@@ -212,11 +212,11 @@ class AgentTest extends AirTest {
     void 모르는_질문은_쌓이고_직원이_승인한_답만_기억이_된다() {
         gemini.says("모르겠습니다.");
         assertThat(agent.ask(talk, "강아지를 데리고 탈 수 있나요?").text()).contains("직원이 답을 채우도록 적어 두었습니다");
-        assertThat(memory.find("강아지를 데리고 탈 수 있나요?", 6)).extracting(Memory.Found::id).doesNotContain("LEARN-01");
+        assertThat(memory.find("강아지를 데리고 탈 수 있나요?", 6)).extracting(Memory.Found::id).noneMatch(id -> id.startsWith("LEARN"));
 
         long gap = memory.gaps().getFirst().id();
         memory.learn(gap, "작은 강아지는 가방에 넣어 데리고 탈 수 있다", "7킬로그램까지, 한 편에 여섯 마리까지 받는다.");
-        assertThat(memory.find("강아지를 데리고 탈 수 있나요?", 6).getFirst().id()).isEqualTo("LEARN-01");
+        assertThat(memory.find("강아지를 데리고 탈 수 있나요?", 6).getFirst().id()).isEqualTo("LEARN-%02d".formatted(gap));
         assertThat(memory.gaps()).isEmpty();
         assertCode("GAP_NOT_FOUND", () -> memory.learn(gap, "또", "또"));
     }

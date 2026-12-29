@@ -51,7 +51,7 @@ public class AirAgent {
     private static final Pattern TOOL_NAME = Pattern.compile("\\s?\\[[a-z_, ]+]");
     private static final Pattern PLAIN_WON = Pattern.compile("(?<![\\d,])(\\d{4,12})원");
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*");
-    private static final Pattern NOTE_ID = Pattern.compile("[A-Z]{3,5}-\\d{2}");
+    private static final Pattern NOTE_ID = Pattern.compile("[A-Z]{3,5}-\\d{2,}");
     /** ZX103 같은 편명과 QNY945 같은 예약번호. */
     private static final Pattern CODE = Pattern.compile("(?<![A-Za-z0-9-])(?=[A-Z]*\\d)(?=\\d*[A-Z])[A-Z0-9]{5,6}(?![A-Za-z0-9-])");
     /** 손님이 말에 섞어 적은 전화번호, 카드 번호, 주민등록번호. */

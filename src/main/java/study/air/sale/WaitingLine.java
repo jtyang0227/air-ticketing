@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -17,6 +19,7 @@ import study.air.common.BookingException;
 /** 특가 대기열. 순서는 Redis에 있고, 기다리는 사람은 Oracle을 건드리지 않는다. */
 @Component
 public class WaitingLine {
+    private static final Logger log = LoggerFactory.getLogger(WaitingLine.class);
     @SuppressWarnings("rawtypes")
     private static final RedisScript<List> STEP = new DefaultRedisScript<>() {{
         setLocation(new ClassPathResource("redis/line.lua"));
@@ -53,21 +56,23 @@ public class WaitingLine {
 
     /** 입장한 사람이 예약을 시작한다. 같은 표로 동시에 두 번 예약하지 못하게 한 건씩만 통과시킨다. */
     public boolean startBooking(long saleId, String token) {
-        return guard(() -> {
-            Double out = redis.opsForZSet().score(key(saleId, "inside"), token);
-            return out != null && out > System.currentTimeMillis()
-                    && Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(saleId, "booking:" + token), "1", Duration.ofSeconds(30)));
-        });
+        return guard(() -> redis.opsForZSet().score(key(saleId, "inside"), token) != null
+                && Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key(saleId, "booking:" + token), "1", Duration.ofSeconds(30))));
     }
 
-    /** 예약을 마쳤으면 자리를 비워 다음 사람을 들이고, 실패했으면 표를 그대로 두어 다른 편을 고르게 한다. */
+    /**
+     * 예약을 마쳤으면 자리를 비워 다음 사람을 들이고, 실패했으면 표를 그대로 두어 다른 편을 고르게 한다.
+     * 이때 Redis가 끊겨도 이미 정해진 예약 결과를 오류로 바꾸지 않는다. 자리와 잠금은 시간이 지나면 저절로 비워진다.
+     */
     public void endBooking(long saleId, String token, boolean booked) {
-        guard(() -> {
+        try {
             if (booked) {
                 redis.opsForZSet().remove(key(saleId, "inside"), token);
             }
-            return redis.delete(key(saleId, "booking:" + token));
-        });
+            redis.delete(key(saleId, "booking:" + token));
+        } catch (DataAccessException e) {
+            log.warn("특가 {}에서 예약을 마친 자리를 비우지 못했습니다.", saleId, e);
+        }
     }
 
     private static String key(long saleId, String name) {
