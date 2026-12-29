@@ -173,8 +173,8 @@ class AgentTest extends AirTest {
         assertThat(agent.ask(talk, "대충이라도요").text()).contains("확인하지 못해");
         gemini.says("10만 원 아래로는 찾지 못했습니다.");
         assertThat(agent.ask(talk, "100,000원보다 싼 편이 있나요?").text()).as("손님이 말한 금액은 그대로 말해도 된다").startsWith("10만 원");
-        gemini.says("100000원입니다 [quote_fare].");
-        assertThat(agent.ask(talk, "숫자로만 말해 주세요").text()).as("금액은 읽기 쉽게 끊어 적고 도구 이름은 지운다").isEqualTo("100,000원입니다.");
+        gemini.says("100000원입니다 [quote_fare] [3].");
+        assertThat(agent.ask(talk, "숫자로만 말해 주세요").text()).as("금액은 읽기 쉽게 끊어 적고, 근거 번호가 아닌 것은 지운다").isEqualTo("100,000원입니다.");
     }
 
     @Test

@@ -48,7 +48,8 @@ public class AirAgent {
     private static final int MAX_STEPS = 8;
     /** 101,700원, 10만 1,700원, 9만 7천 원을 모두 읽는다. */
     private static final Pattern WON = Pattern.compile("(?:(\\d[\\d,]*)\\s*만\\s*)?(?:(\\d[\\d,]*)\\s*(천)?\\s*)?원");
-    private static final Pattern TOOL_NAME = Pattern.compile("\\s?\\[[a-z_, ]+]");
+    /** 모델이 근거 번호 자리에 적은 도구 이름이나 차례 숫자. */
+    private static final Pattern NOT_A_NOTE = Pattern.compile("\\s?\\[[a-z0-9_, ]+]");
     private static final Pattern PLAIN_WON = Pattern.compile("(?<![\\d,])(\\d{4,12})원");
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*");
     private static final Pattern NOTE_ID = Pattern.compile("[A-Z]{3,5}-\\d{2,}");
@@ -209,7 +210,7 @@ public class AirAgent {
                 text = GIVE_UP;
                 contents.set(contents.size() - 1, says("model", text));
             }
-            text = TOOL_NAME.matcher(text).replaceAll("");
+            text = NOT_A_NOTE.matcher(text).replaceAll("");
             text = PLAIN_WON.matcher(text).replaceAll(m -> "%,d원".formatted(number(m.group(1))));
             return new Reply(text.contains(UNKNOWN) ? askStaff(question, text) : text, sources(text), proposal, looked, List.copyOf(talk.bookings().keySet()));
         }
