@@ -241,8 +241,9 @@ public class AirAgent {
         long start = System.nanoTime();
         Tools.Result result = tools.run(call.path("name").asString(), call.path("args"), talk);
         String arguments = call.has("args") ? call.path("args").toString() : "{}";
+        // 결과를 적는 칸에는 4,000바이트까지만 들어간다. 한글은 한 글자가 세 바이트다.
         rows.addStep(talk.id(), cut(call.path("name").asString(), 30), cut(arguments, 1000),
-                cut(json.writeValueAsString(result.value()), 2000), (System.nanoTime() - start) / 1_000_000, LocalDateTime.now(clock));
+                cut(json.writeValueAsString(result.value()), 4000 / 3), (System.nanoTime() - start) / 1_000_000, LocalDateTime.now(clock));
         return result;
     }
 

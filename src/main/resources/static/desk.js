@@ -234,7 +234,7 @@ function gap(g) {
     event.preventDefault();
     const data = new FormData(event.target);
     press(save, problem, async () => { await api('POST', `/agent/memory/gaps/${g.id}/answer`, { title: data.get('title'), body: data.get('body') }); await learn(); });
-  } }, make('p', {}, make('b', {}, g.question), sub(`${g.asked}번 물음, 처음 ${moment(g.askedAt)}`)),
+  } }, make('p', {}, make('b', {}, g.question), sub(`${g.asked}번 물음, ${g.asked > 1 ? '마지막은 ' : ''}${moment(g.askedAt)}`)),
   make('label', { class: 'field' }, make('span', {}, '규칙 제목'), make('input', { name: 'title', required: true, maxlength: 200, autocomplete: 'off' })),
   make('label', { class: 'field' }, make('span', {}, '규칙 내용'), make('textarea', { name: 'body', required: true, maxlength: 1000, rows: 2 })),
   make('div', { class: 'actions' }, save, drop, problem));

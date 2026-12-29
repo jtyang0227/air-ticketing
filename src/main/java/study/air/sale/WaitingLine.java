@@ -88,6 +88,7 @@ public class WaitingLine {
         try {
             return call.get();
         } catch (DataAccessException e) {
+            log.warn("특가 대기열을 쓸 수 없습니다: {}", e.getMessage());
             throw BookingException.unavailable("LINE_DOWN", "특가 대기열을 잠시 쓸 수 없습니다. 일반 예약은 그대로 할 수 있습니다.");
         }
     }

@@ -101,6 +101,7 @@ class Conversations {
         try {
             return work.get();
         } catch (DataAccessException e) {
+            log.warn("대화하는 도중에 Redis나 Oracle이 실패했습니다.", e);
             throw BookingException.unavailable("AGENT_DOWN", "AIR 에이전트가 지금 답할 수 없습니다. 예약과 환불은 화면에서 그대로 할 수 있습니다.");
         }
     }

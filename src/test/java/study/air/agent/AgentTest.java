@@ -296,6 +296,17 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 찾아본_규칙이_길어도_답한다() {
+        gemini.says("모르겠습니다.");
+        agent.ask(talk, "강아지를 데리고 탈 수 있나요?");
+        memory.learn(memory.gaps().getFirst().id(), "강아지를 데리고 탈 수 있다", "강아지는 가방에 넣는다. ".repeat(70));   // 직원이 적을 수 있는 만큼 긴 답
+
+        gemini.calls("look_up_rules", "{\"question\":\"강아지\"}").says("가방에 넣어 데리고 탈 수 있습니다.");
+        assertThat(agent.ask(talk, "강아지는요?").text()).isEqualTo("가방에 넣어 데리고 탈 수 있습니다.");
+        assertThat(jdbc.queryForObject("SELECT outcome FROM agent_step WHERE conversation = ?", String.class, talk)).as("무엇을 찾아봤는지도 남는다").contains("강아지");
+    }
+
+    @Test
     void 제미나이가_쉬어도_낱말로_기억을_찾는다() {
         gemini.down = true;
         try {

@@ -7,7 +7,7 @@ header();
 const FREE_DAYS = 7;   // 결항이나 지연을 겪은 손님이 수수료 없이 바꿀 수 있는 날의 폭
 const box = find('#trip');
 const message = find('#message');
-let trip, owner, brands, onSale, timer;
+let trip, owner, brands, onSale, fixed, timer;
 
 const at = path => `/pnrs/${trip.locator}${path}`;
 const mine = () => `lastName=${encodeURIComponent(owner)}`;
@@ -42,6 +42,7 @@ async function show(pnr) {
     const { products } = await api('GET', '/fare-rules');
     brands = Object.fromEntries(products.map(p => [p.bookingClass, p.name]));
     onSale = new Set(products.filter(p => p.payWithinMinutes < 60).map(p => p.bookingClass));
+    fixed = new Set(products.filter(p => p.change.every(line => !line.allowed)).map(p => p.bookingClass));
   }
   const [first] = trip.segments;
   const rest = make('span', { class: 'num' });
@@ -76,7 +77,8 @@ function trouble(t) {
 // ---------- 일정 ----------
 
 /** 산 운임의 이름. 결항으로 옮긴 손님은 앉는 등급이 달라져도 규정은 산 운임을 따른다. */
-const brandOf = s => brands[trip.fare.find(i => i.segmentNo === s.segmentNo && i.kind === 'FARE')?.code[0] ?? s.bookingClass];
+const bought = s => trip.fare.find(i => i.segmentNo === s.segmentNo && i.kind === 'FARE')?.code[0] ?? s.bookingClass;
+const brandOf = s => brands[bought(s)];
 
 function times(s) {
   if (s.cancelled) return [make('s', {}, clock(s.departureAt)), ' ', make('b', {}, '결항')];
@@ -90,7 +92,8 @@ function schedule() {
   return make('section', {}, make('h2', {}, '일정'), make('table', {}, make('tbody', {}, trip.segments.map(s => {
     const change = make('td', { class: 'right' });
     const picker = make('tr', { hidden: true }, make('td', { colspan: 4 }));
-    if (can && Object.values(coupons(trip, s)).every(c => c.status === 'OPEN')) change.append(make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker.firstChild); } }, '다른 편으로'));
+    if (trip.status === 'TICKETED' && fixed.has(bought(s)) && !s.waived) change.append(make('span', { class: 'soft small' }, '변경 안 됨'));
+    else if (can && Object.values(coupons(trip, s)).every(c => c.status === 'OPEN')) change.append(make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker.firstChild); } }, '다른 편으로'));
     return [make('tr', {},
       make('td', { class: 'num' }, dayName(s.departureAt), make('br'), times(s), trip.status === 'TICKETED' && !s.cancelled && !opened(s) && sub(`탑승 수속은 ${moment(s.checkInFrom)}부터`)),
       make('td', {}, `${AIRPORT[s.origin]}에서 ${AIRPORT[s.destination]}`, sub(s.flightNo)),
