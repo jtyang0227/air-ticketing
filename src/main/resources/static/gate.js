@@ -64,13 +64,7 @@ function practice() {
   return make('p', { id: 'practice', class: 'small' }, act('연습용 손님 수속하기', 'check-in'), act('연습용 손님 태우기', 'board'), problem);
 }
 
-/** 탑승권을 읽는 기계는 글자를 치고 엔터를 누르는 자판처럼 움직인다. 그래서 칸을 비우고 다음 손님을 기다린다. */
-find('#scan').addEventListener('submit', async event => {
-  event.preventDefault();
-  const box = event.target.elements.code;
-  const code = box.value;
-  box.value = '';
-  box.focus();
+async function scan(code) {
   try {
     const seat = await api('POST', `/gates/${flightId}/scan`, { code });
     latest = seat.seatNo;
@@ -80,6 +74,52 @@ find('#scan').addEventListener('submit', async event => {
     last.className = 'error';
     last.textContent = error.message;
   }
+}
+
+/** 탑승권을 읽는 기계는 글자를 치고 엔터를 누르는 자판처럼 움직인다. 그래서 칸을 비우고 다음 손님을 기다린다. */
+find('#scan').addEventListener('submit', event => {
+  event.preventDefault();
+  const box = event.target.elements.code;
+  scan(box.value);
+  box.value = '';
+  box.focus();
 });
+
+// ---------- 카메라 ----------
+
+const camera = find('#camera');
+const video = find('#video');
+
+/** QR 코드를 스스로 읽을 줄 아는 브라우저에서만 단추를 보여 준다. */
+if ('BarcodeDetector' in window) BarcodeDetector.getSupportedFormats().then(formats => camera.hidden = !formats.includes('qr_code'));
+
+camera.addEventListener('click', async () => {
+  if (video.srcObject) return stop();
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  } catch {
+    last.className = 'error';
+    last.textContent = '카메라를 쓸 수 없습니다. 브라우저에서 카메라를 허락했는지 확인해 주세요.';
+    return;
+  }
+  video.hidden = false;
+  camera.textContent = '카메라 끄기';
+  await video.play();
+  const reader = new BarcodeDetector({ formats: ['qr_code'] });
+  let before;   // 같은 탑승권을 계속 들고 있어도 한 번만 찍는다
+  while (video.srcObject && !find('#scan').hidden) {
+    const [found] = await reader.detect(video);
+    if (found && found.rawValue !== before) await scan(before = found.rawValue);
+    await new Promise(done => setTimeout(done, 200));
+  }
+  stop();
+});
+
+function stop() {
+  video.srcObject?.getTracks().forEach(track => track.stop());
+  video.srcObject = null;
+  video.hidden = true;
+  camera.textContent = '카메라로 읽기';
+}
 
 read();

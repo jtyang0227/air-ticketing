@@ -122,6 +122,16 @@ async function passes(box, trip, owner, segment, show) {
       make('p', { class: 'now num' }, make('b', {}, pass.seatNo)),
       make('p', {}, make('b', {}, name(person)), infant && `, 유아 ${name(infant)}`),
       make('p', { class: 'num' }, `${segment.flightNo} ${AIRPORT[segment.origin]}에서 ${AIRPORT[segment.destination]}, ${clock(leaves)} 출발`),
-      make('p', { class: 'small soft num' }, status[pass.passengerNo].status === 'CKIN' ? `수속 순번 ${pass.sequenceNo}. 탑승은 ${clock(later(leaves, -10))}에 마감합니다.` : '탑승했습니다.')));
+      make('p', { class: 'small soft num' }, status[pass.passengerNo].status === 'CKIN' ? `수속 순번 ${pass.sequenceNo}. 탑승은 ${clock(later(leaves, -10))}에 마감합니다.` : '탑승했습니다.'),
+      copy(pass.code)));
   })), free && make('div', { class: 'actions' }, change, undo, problem)];
+}
+
+/** 탑승권을 읽는 기계 없이 탑승구 화면을 연습할 때 쓴다. */
+function copy(code) {
+  const button = make('button', { type: 'button', class: 'link small', onclick: async () => {
+    await navigator.clipboard.writeText(code);
+    button.textContent = '복사했습니다';
+  } }, '탑승권 글자 복사');
+  return button;
 }

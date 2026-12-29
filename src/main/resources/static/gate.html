@@ -13,6 +13,8 @@
   <form id="scan" class="scan" hidden>
     <label class="field"><span>탑승권 찍기</span><input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <button class="button">태우기</button>
+    <div class="small soft">기계가 없으면 내 예약의 탑승권에서 글자를 복사해 붙여 넣습니다. <button type="button" class="link" id="camera" hidden>카메라로 읽기</button></div>
+    <video id="video" playsinline muted hidden></video>
     <p id="last" role="status"></p>
   </form>
   <div id="plane"></div>
