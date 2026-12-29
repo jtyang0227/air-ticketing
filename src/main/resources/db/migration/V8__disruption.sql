@@ -12,7 +12,11 @@ ALTER TABLE flight ADD (
 );
 
 -- 결항하면 남은 좌석을 0으로 만들고 닫는다. 닫힌 줄에는 돌아오는 좌석도 더하지 않으므로 다시 팔리지 않는다.
-ALTER TABLE inventory ADD closed NUMBER(1) DEFAULT 0 NOT NULL CONSTRAINT inventory_closed_ck CHECK (closed IN (0, 1));
+-- 결항을 모르는 옛 서버는 환불하면서 좌석을 더하려고 하므로, 데이터베이스가 한 번 더 막는다.
+ALTER TABLE inventory ADD (
+  closed         NUMBER(1) DEFAULT 0 NOT NULL CHECK (closed IN (0, 1)),
+  CONSTRAINT inventory_closed_ck CHECK (closed = 0 OR available = 0)
+);
 
 -- 결항이나 지연 때문에 수수료 없이 바꾸거나 낸 돈을 모두 돌려받을 수 있는 구간
 ALTER TABLE pnr_segment ADD waived NUMBER(1) DEFAULT 0 NOT NULL CONSTRAINT pnr_segment_waived_ck CHECK (waived IN (0, 1));

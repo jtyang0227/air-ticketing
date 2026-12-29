@@ -1,6 +1,7 @@
 package study.air;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -20,6 +21,7 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -326,21 +328,30 @@ class DisruptionTest extends AirTest {
         assertThat(count("notice")).isEqualTo(2);
     }
 
+    // 서버를 한 대씩 바꾸는 동안에는 결항을 모르는 옛 서버가 함께 돈다.
+
     @Test
-    void 결항을_모르는_옛_서버가_뒤늦게_판_예약도_다음_차례에_처리한다() {
+    void 옛_서버가_환불하면서_좌석을_더해도_결항한_편은_다시_팔리지_않는다() {
         long lost = flight("ZX101", day.atTime(9, 0), "Y", 9);
-        flight("ZX105", day.atTime(12, 30), "Y", 9);
+        ticketed(lost, "Y", adult());
+        disruptions.cancel(lost, Reason.WEATHER);
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE inventory SET available = available + 1 WHERE flight_id = ?", lost)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 옛_서버가_뒤늦게_대기에_올린_예약도_다음_차례에_닫고_알린다() {
+        long lost = flight("ZX101", day.atTime(9, 0), "Y", 9);
         disruptions.cancel(lost, Reason.WEATHER);
         rebooking.run();
 
         jdbc.update("UPDATE flight SET cancelled_at = NULL WHERE id = ?", lost);
-        jdbc.update("UPDATE inventory SET closed = 0, available = capacity WHERE flight_id = ?", lost);
-        Pnr late = ticketed(lost, "Y", adult());
+        Pnr late = pnrs.book(new BookingRequest(List.of(seg(lost, "Y")), List.of(adult()), "010-0000-0000", null, true));
         jdbc.update("UPDATE flight SET cancelled_at = SYSTIMESTAMP WHERE id = ?", lost);
-        jdbc.update("UPDATE inventory SET closed = 1, available = 0 WHERE flight_id = ?", lost);
-
         rebooking.run();
-        assertThat(flightOf(late)).isEqualTo("ZX105");
+
+        assertThat(retrieve(late).cancelReason()).isEqualTo(Closing.DISRUPTION);
+        assertThat(sms()).singleElement().asString().contains("대기 신청을 닫았습니다");
     }
 
     // ---------- 문자 ----------
