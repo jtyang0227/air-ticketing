@@ -1,7 +1,5 @@
 package study.air.ticket;
 
-import java.util.List;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,8 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import study.air.fare.FareMapper;
-import study.air.fare.FareRule;
+import study.air.fare.FareConditions;
+import study.air.fare.Fares;
 import study.air.flight.SeatClass;
 import study.air.pnr.Pnr;
 
@@ -40,16 +38,16 @@ class TicketController {
     }
 
     private final TicketService tickets;
-    private final FareMapper fares;
+    private final Fares fares;
 
-    TicketController(TicketService tickets, FareMapper fares) {
+    TicketController(TicketService tickets, Fares fares) {
         this.tickets = tickets;
         this.fares = fares;
     }
 
     @GetMapping("/fare-rules")
-    List<FareRule> rules() {
-        return fares.rules();
+    FareConditions conditions() {
+        return fares.conditions();
     }
 
     @PostMapping("/pnrs/{locator}/payment")

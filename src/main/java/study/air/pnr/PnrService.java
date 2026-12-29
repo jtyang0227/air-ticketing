@@ -91,7 +91,7 @@ public class PnrService {
     @Transactional
     public Pnr changeSegment(String locator, String lastName, int segmentNo, SeatClass to) {
         Pnr.Row row = lock(locator, lastName);
-        requireHeld(row);
+        requireHeld(row.status());
         LocalDateTime now = LocalDateTime.now(clock);
         Pnr.Segment old = replaceable(row.id(), segmentNo, to, now);
         seats.swap(old.seat(), to, old.seats());
@@ -143,8 +143,8 @@ public class PnrService {
         }
     }
 
-    public static void requireHeld(Pnr.Row row) {
-        switch (row.status()) {
+    public static void requireHeld(Pnr.Status status) {
+        switch (status) {
             case HELD -> { }
             case WAITLISTED -> throw BookingException.conflict("WAITLISTED_PNR", "아직 좌석이 확정되지 않은 대기 예약입니다.");
             case TICKETING -> throw paying();

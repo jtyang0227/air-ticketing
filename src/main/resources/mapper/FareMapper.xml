@@ -7,8 +7,12 @@
      WHERE i.flight_id = #{flightId} AND i.booking_class = #{bookingClass}
   </select>
 
+  <select id="brands" resultType="study.air.fare.FareMapper$Brand">
+    SELECT booking_class, fare_basis, name, child_percent, ticketing_minutes FROM fare_brand ORDER BY ticketing_minutes DESC
+  </select>
+
   <select id="surcharges" resultType="study.air.fare.FareMapper$Surcharge">
-    SELECT code, kind, adult, child, infant, refundable FROM surcharge ORDER BY kind DESC, code
+    SELECT code, name, kind, adult, child, infant, refundable FROM surcharge ORDER BY kind DESC, code
   </select>
 
   <select id="rule" resultType="study.air.fare.FareRule">

@@ -63,7 +63,7 @@ public class TicketService {
             if (alreadyAsked(row, total, card)) {
                 return null;
             }
-            PnrService.requireHeld(row);
+            PnrService.requireHeld(row.status());
             if (row.ticketingLimit().isBefore(now())) {
                 throw BookingException.conflict("TIME_LIMIT_PASSED", "발권 시한이 지난 예약입니다.");
             }
@@ -76,6 +76,11 @@ public class TicketService {
     /** 이미 무효로 한 예약을 다시 불러도 돈은 한 번만 돌아간다. */
     public Pnr voidTickets(String locator, String lastName) {
         return giveBack(locator, lastName, Pnr.Closing.VOID, row -> desk.voidAll(row, now()));
+    }
+
+    /** 지금 무효로 하면 돌려받는 돈. 무효로 할 수 없으면 그 까닭으로 멈춘다. */
+    public long voidQuote(String locator, String lastName) {
+        return tx.execute(s -> desk.voidQuote(ticketed(pnrs.lock(locator, lastName)), now()));
     }
 
     public RefundQuote refundQuote(String locator, String lastName) {

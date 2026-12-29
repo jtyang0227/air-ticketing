@@ -75,6 +75,30 @@ public class Fares {
         return fares.rule(fareBasis, category, days);
     }
 
+    public FareConditions conditions() {
+        List<FareRule> rules = fares.rules();
+        return new FareConditions(fares.brands().stream().map(b -> new FareConditions.Product(b.bookingClass(), b.name(), b.childPercent(),
+                b.ticketingMinutes(), lines(rules, b.fareBasis(), FareRule.REFUND), lines(rules, b.fareBasis(), FareRule.REISSUE))).toList(),
+                fares.surcharges());
+    }
+
+    /** 남은 날이 많은 줄부터 온다. 첫 줄이 곧 마지막 줄이면 날짜와 상관없는 규정이다. */
+    private static List<FareConditions.Line> lines(List<FareRule> rules, String fareBasis, String category) {
+        List<FareConditions.Line> lines = new ArrayList<>();
+        int above = Integer.MAX_VALUE;
+        for (FareRule r : rules) {
+            if (!r.fareBasis().equals(fareBasis) || !r.category().equals(category)) {
+                continue;
+            }
+            String when = r.minDays() > 0 ? "출발 " + r.minDays() + "일 전까지"
+                    : r.minDays() == 0 ? (lines.isEmpty() ? "출발할 때까지" : "출발 " + (above - 1) + "일 전부터 출발할 때까지")
+                    : lines.isEmpty() ? "언제나" : "출발한 뒤";
+            lines.add(new FareConditions.Line(when, r.allowed(), r.fee()));
+            above = r.minDays();
+        }
+        return lines;
+    }
+
     private FareMapper.ClassFare classFare(SeatClass seat) {
         FareMapper.ClassFare fare = fares.classFare(seat.flightId(), seat.bookingClass());
         if (fare == null) {

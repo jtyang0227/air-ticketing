@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.agent.MemoryMapper">
+  <update id="save">
+    MERGE INTO memory_note t
+    USING (SELECT #{id} AS id FROM dual) s ON (t.id = s.id)
+     WHEN MATCHED THEN UPDATE SET t.title = #{title}, t.body = #{body}, t.source = #{source}, t.embedding = NULL
+          WHERE t.title &lt;&gt; #{title} OR t.body &lt;&gt; #{body} OR t.source &lt;&gt; #{source}
+     WHEN NOT MATCHED THEN INSERT (id, kind, title, body, source, created_at) VALUES (#{id}, #{kind}, #{title}, #{body}, #{source}, #{now})
+  </update>
+
+  <delete id="removeOldSpecs">
+    DELETE FROM memory_note WHERE kind = 'SPEC' AND id NOT IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </delete>
+
+  <sql id="note">SELECT id, kind, title, body, source FROM memory_note</sql>
+
+  <select id="all" resultType="study.air.agent.MemoryMapper$Row"><include refid="note"/> ORDER BY id</select>
+
+  <select id="withoutEmbedding" resultType="study.air.agent.MemoryMapper$Row">
+    <include refid="note"/> WHERE embedding IS NULL ORDER BY id FETCH FIRST 25 ROWS ONLY
+  </select>
+
+  <update id="setEmbedding">UPDATE memory_note SET embedding = TO_VECTOR(#{vector,jdbcType=CLOB}, 768, FLOAT32) WHERE id = #{id}</update>
+
+  <select id="near" resultType="study.air.agent.MemoryMapper$Near">
+    SELECT id, 1 - VECTOR_DISTANCE(embedding, TO_VECTOR(#{vector,jdbcType=CLOB}, 768, FLOAT32), COSINE) AS closeness
+      FROM memory_note WHERE embedding IS NOT NULL
+     ORDER BY closeness DESC FETCH FIRST 20 ROWS ONLY
+  </select>
+
+  <select id="nextLearned" resultType="int">SELECT COUNT(*) + 1 FROM memory_note WHERE kind = 'LEARNED'</select>
+
+  <update id="addGap">
+    MERGE INTO memory_gap t
+    USING (SELECT #{question} AS question FROM dual) s ON (t.question = s.question)
+     WHEN MATCHED THEN UPDATE SET t.asked = t.asked + 1, t.asked_at = #{now}
+     WHEN NOT MATCHED THEN INSERT (question, asked_at) VALUES (#{question}, #{now})
+  </update>
+
+  <select id="gaps" resultType="study.air.agent.MemoryMapper$Gap">
+    SELECT id, question, asked, asked_at FROM memory_gap WHERE status = 'OPEN' ORDER BY asked DESC, id DESC FETCH FIRST 50 ROWS ONLY
+  </select>
+
+  <update id="closeGap">UPDATE memory_gap SET status = #{status} WHERE id = #{id} AND status = 'OPEN'</update>
+</mapper>

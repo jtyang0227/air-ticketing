@@ -57,8 +57,8 @@ class TicketDesk {
         pnrRows.setStatus(row.id(), Pnr.Status.TICKETED);
     }
 
-    /** 발권한 날에는 수수료 없이 없던 일로 할 수 있다. 돌려줄 결제 줄을 함께 적는다. */
-    List<Payment> voidAll(Pnr.Row row, LocalDateTime now) {
+    /** 발권한 날에는 수수료 없이 없던 일로 할 수 있다. 낸 돈을 모두 돌려준다. */
+    long voidQuote(Pnr.Row row, LocalDateTime now) {
         List<Pnr.Ticket> live = live(row);
         if (live.stream().anyMatch(t -> t.originalNo() != null)) {
             throw BookingException.conflict("VOID_REISSUED", "재발행한 항공권은 무효로 할 수 없습니다. 환불로 정리해야 합니다.");
@@ -66,15 +66,19 @@ class TicketDesk {
         if (!live.getFirst().issuedAt().toLocalDate().equals(now.toLocalDate())) {
             throw BookingException.conflict("VOID_DAY", "무효는 발권한 날에만 할 수 있습니다. 환불로 정리해야 합니다.");
         }
-        List<Pnr.Segment> segments = pnrRows.segments(row.id());
-        if (openSegments(live).size() != segments.size()) {
+        if (openSegments(live).size() != pnrRows.segments(row.id()).size()) {
             throw BookingException.conflict("COUPON_USED", "이미 탑승한 구간이 있어 무효로 할 수 없습니다.");
         }
-        long paid = fares.stored(row.id()).total();
+        return fares.stored(row.id()).total();
+    }
+
+    /** 돌려줄 결제 줄을 함께 적는다. */
+    List<Payment> voidAll(Pnr.Row row, LocalDateTime now) {
+        long paid = voidQuote(row, now);
         tickets.markCoupons(row.id(), "VOID");
         tickets.markTickets(row.id(), "VOID");
         tickets.sell(row.id(), "VOID", -paid, now);
-        pnrs.close(row, Pnr.Closing.VOID, segments);
+        pnrs.close(row, Pnr.Closing.VOID, pnrRows.segments(row.id()));
         return refunds.request(row.id(), Payment.Purpose.VOID, paid);
     }
 

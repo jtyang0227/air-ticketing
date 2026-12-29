@@ -1,0 +1,284 @@
+package study.air.agent;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+
+import study.air.agent.Conversations.Conversation;
+import study.air.agent.Conversations.Travellers;
+import study.air.agent.Proposals.Proposal;
+import study.air.common.BookingException;
+import study.air.pnr.Pnr;
+import study.air.pnr.PnrService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 묻는 말에 답하고, 할 일을 제안하는 상담 에이전트.
+ * 질문이 오면 기억에서 가까운 규칙을 꺼내 함께 보여 주고, 모델이 도구를 쓰겠다고 하면 대신 써서 결과를 돌려준다.
+ * 모델이 쓴 답은 그대로 믿지 않고, 금액과 근거 번호가 도구나 기억에서 나온 것인지 코드로 확인한 뒤에 내보낸다.
+ */
+@Service
+public class AirAgent {
+    /** looked는 답하기 전에 쓴 도구, bookings는 이 대화에서 열린 예약번호다. */
+    record Reply(String text, List<Source> sources, Proposal proposal, List<Look> looked, List<String> bookings) {
+    }
+
+    record Source(String id, String title, String from) {
+    }
+
+    record Look(String tool, JsonNode arguments) {
+    }
+
+    private static final int MAX_STEPS = 8;
+    private static final int RECALL = 6;
+    /** 101,700원, 10만 1,700원, 9만 7천 원을 모두 읽는다. */
+    private static final Pattern WON = Pattern.compile("(?:(\\d[\\d,]*)\\s*만\\s*)?(?:(\\d[\\d,]*)\\s*(천)?\\s*)?원");
+    private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*");
+    private static final Pattern NOTE_ID = Pattern.compile("[A-Z]{3,5}-\\d{2}");
+    /** 손님이 말에 섞어 적은 전화번호, 카드 번호, 주민등록번호. */
+    private static final Pattern PRIVATE_NUMBER = Pattern.compile("01\\d[- ]?\\d{3,4}[- ]?\\d{4}|(\\d{4}[- ]?){3}\\d{4}|\\d{6}-?[1-4]\\d{6}");
+    private static final DateTimeFormatter NOW = DateTimeFormatter.ofPattern("yyyy-MM-dd EEEE HH:mm", Locale.KOREAN);
+
+    private static final String INSTRUCTIONS = """
+            너는 가상 항공사 ZX항공의 상담원 AIR다. 지금은 %s(한국 시각)이다.
+
+            1. 값, 남은 좌석, 환불 금액, 예약 상태는 이번 대화에서 도구로 확인한 것만 말한다. 숫자를 직접 더하거나 어림하지 않는다. 여러 명의 값은 quote_fare로, 돌려받는 돈은 quote_refund로 묻는다.
+            2. %s
+            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 원하면 propose로 제안하고, 화면의 확인 단추를 눌러야 끝난다고 말한다. 이미 했다고 말하지 않는다. 항공권을 돌려받는 길이 둘이면 더 많이 돌려받는 쪽을 권한다.
+            4. 이름, 전화번호, 생일, 카드 번호를 묻지 않는다. 탈 사람과 예약번호는 손님이 화면 왼쪽 칸에 적는다.
+            5. 한국어 존댓말로 짧게, 손님이 물은 것부터 답한다. 금액은 101,700원처럼 숫자로 쓴다. 제목, 굵은 글씨, 표, 화살표를 쓰지 않고, HELD나 NO_SEATS 같은 코드 이름은 쉬운 말로 바꾼다.
+
+            이 대화에서 열린 예약: %s
+            탈 사람: %s
+            """;
+    private static final String WITH_MEMORY = "규칙은 기억에 적힌 것만 말하고, 그 문장 끝에 근거 번호를 [TKT-07]처럼 적는다. 기억의 '적용'은 우리 항공사가 그렇게 한다는 뜻이고, '참고'는 업계 이야기일 뿐 우리 항공사에는 없다는 뜻이다. "
+            + "함께 온 기억으로 모자라면 look_up_rules로 한 번 더 찾는다. 그래도 없으면 짐작하지 말고 모른다고 말하고 note_unknown으로 적어 둔다.";
+    private static final String WITHOUT_MEMORY = "규칙은 아는 대로 말한다. 모르면 짐작하지 말고 모른다고 말하고 note_unknown으로 적어 둔다.";
+    private static final String REJECTED = "[화면 알림] 방금 답은 손님에게 보내지 않았다. ";
+    private static final String GIVE_UP = "금액이나 근거를 확인하지 못해 답을 멈췄습니다. 예약 화면에서 직접 확인해 주세요.";
+
+    private final Conversations conversations;
+    private final Memory memory;
+    private final Tools tools;
+    private final Proposals proposals;
+    private final PnrService pnrs;
+    private final Gemini gemini;
+    private final AgentMapper rows;
+    private final AgentProperties settings;
+    private final JsonMapper json;
+    private final Clock clock;
+    private final ArrayNode declarations;
+    /** 제미나이가 느려져도 예약을 받을 자리는 남도록, 한꺼번에 답하는 수를 묶어 둔다. */
+    private final Semaphore room = new Semaphore(20);
+
+    AirAgent(Conversations conversations, Memory memory, Tools tools, Proposals proposals, PnrService pnrs, Gemini gemini, AgentMapper rows,
+             AgentProperties settings, JsonMapper json, Clock clock) {
+        this.conversations = conversations;
+        this.memory = memory;
+        this.tools = tools;
+        this.proposals = proposals;
+        this.pnrs = pnrs;
+        this.gemini = gemini;
+        this.rows = rows;
+        this.settings = settings;
+        this.json = json;
+        this.clock = clock;
+        this.declarations = Tools.declarations(json);
+        if (!settings.memory()) {
+            declarations.removeIf(d -> d.path("name").asString().equals("look_up_rules"));
+        }
+    }
+
+    String start() {
+        return conversations.start();
+    }
+
+    /** 손님이 화면에서 예약번호와 성을 적으면, 맞는지 확인한 뒤 이 대화에서 볼 수 있게 한다. */
+    Pnr open(String id, String locator, String lastName) {
+        return conversations.with(id, talk -> {
+            Pnr pnr = pnrs.retrieve(locator, lastName);
+            talk.bookings().put(pnr.locator(), lastName);
+            conversations.save(talk);
+            return pnr;
+        });
+    }
+
+    void setTravellers(String id, Travellers travellers) {
+        conversations.with(id, talk -> {
+            conversations.save(talk.with(travellers));
+            return null;
+        });
+    }
+
+    Pnr confirm(String id, String token, String cardToken) {
+        return conversations.with(id, talk -> {
+            Pnr pnr = proposals.confirm(talk, token, cardToken);
+            talk.contents().add(says("user", "[화면 알림] 손님이 확인 단추를 눌렀고, 예약 " + pnr.locator() + "의 상태는 이제 " + pnr.status() + "다."));
+            conversations.save(talk);
+            return pnr;
+        });
+    }
+
+    Reply ask(String id, String question) {
+        if (!room.tryAcquire()) {
+            throw BookingException.unavailable("AGENT_FULL", "지금 AIR에게 묻는 분이 많습니다. 잠시 뒤에 다시 말씀해 주세요.");
+        }
+        try {
+            return conversations.with(id, talk -> answer(talk, PRIVATE_NUMBER.matcher(question).replaceAll("(가린 번호)")));
+        } finally {
+            room.release();
+        }
+    }
+
+    private Reply answer(Conversation talk, String question) {
+        int before = talk.contents().size();
+        Set<String> opened = Set.copyOf(talk.bookings().keySet());
+        try {
+            return think(talk, question);
+        } catch (BookingException e) {
+            // 답을 쓰다가 끊겼으면 이 질문은 없던 것으로 한다. 다만 그 전에 잡은 좌석은 그대로 있으므로 알려 준다.
+            while (talk.contents().size() > before) {
+                talk.contents().remove(before);
+            }
+            List<String> held = talk.bookings().keySet().stream().filter(b -> !opened.contains(b)).toList();
+            if (held.isEmpty()) {
+                throw e;
+            }
+            return new Reply("답을 마치지 못했지만 좌석은 잡아 두었습니다. 예약번호는 " + String.join(", ", held) + "입니다. 결제 시한은 예약 화면에서 볼 수 있습니다.",
+                    List.of(), null, List.of(), List.copyOf(talk.bookings().keySet()));
+        } finally {
+            conversations.save(talk);
+        }
+    }
+
+    private Reply think(Conversation talk, String question) {
+        ArrayNode contents = talk.contents();
+        contents.add(says("user", settings.memory() ? question + "\n\n[기억에서 찾은 규칙]\n" + recall(question) : question));
+        List<Look> looked = new ArrayList<>();
+        Proposal proposal = null;
+        boolean corrected = false;
+        for (int step = 1; ; step++) {
+            JsonNode content = gemini.generate(request(talk, step < MAX_STEPS));
+            contents.add(content);
+            ArrayNode results = json.createArrayNode();
+            for (JsonNode part : content.path("parts")) {
+                JsonNode call = part.path("functionCall");
+                if (!call.isMissingNode()) {
+                    Tools.Result result = use(call, talk);
+                    looked.add(new Look(call.path("name").asString(), call.path("args")));
+                    proposal = result.proposal() == null ? proposal : result.proposal();
+                    ObjectNode response = results.addObject().putObject("functionResponse").put("name", call.path("name").asString());
+                    if (call.has("id")) {
+                        response.set("id", call.path("id"));
+                    }
+                    response.putObject("response").set("result", json.valueToTree(result.value()));
+                }
+            }
+            if (!results.isEmpty()) {
+                contents.addObject().put("role", "user").set("parts", results);
+                continue;
+            }
+            String text = content.path("parts").valueStream().filter(p -> !p.path("thought").asBoolean(false)).map(p -> p.path("text").asString("")).collect(Collectors.joining()).trim();
+            String wrong = unfounded(text, contents);
+            if (wrong != null && !corrected && step < MAX_STEPS) {
+                corrected = true;
+                contents.add(says("user", REJECTED + wrong + " 도구나 기억에서 다시 확인해서 고쳐 쓰거나, 그 부분을 빼고 다시 써라."));
+                continue;
+            }
+            if (wrong != null) {
+                text = GIVE_UP;
+                contents.set(contents.size() - 1, says("model", text));
+            }
+            return new Reply(text, sources(text), proposal, looked, List.copyOf(talk.bookings().keySet()));
+        }
+    }
+
+    private Tools.Result use(JsonNode call, Conversation talk) {
+        long start = System.nanoTime();
+        Tools.Result result = tools.run(call.path("name").asString(), call.path("args"), talk);
+        rows.addStep(talk.id(), cut(call.path("name").asString(), 30), cut(call.path("args").toString(), 1000),
+                cut(json.writeValueAsString(result.value()), 2000), (System.nanoTime() - start) / 1_000_000, LocalDateTime.now(clock));
+        return result;
+    }
+
+    private ObjectNode request(Conversation talk, boolean mayUseTools) {
+        Travellers who = talk.travellers();
+        ObjectNode request = json.createObjectNode();
+        request.putObject("systemInstruction").putArray("parts").addObject().put("text", INSTRUCTIONS.formatted(LocalDateTime.now(clock).format(NOW),
+                settings.memory() ? WITH_MEMORY : WITHOUT_MEMORY,
+                talk.bookings().isEmpty() ? "없음" : String.join(", ", talk.bookings().keySet()),
+                who == null ? "아직 적지 않음" : who.passengers().stream().map(p -> p.type().name()).collect(Collectors.joining(", "))));
+        request.set("contents", talk.contents());
+        request.putArray("tools").addObject().set("functionDeclarations", declarations);
+        if (!mayUseTools) {
+            request.putObject("toolConfig").putObject("functionCallingConfig").put("mode", "NONE");
+        }
+        request.putObject("generationConfig").put("temperature", 0);
+        return request;
+    }
+
+    private String recall(String question) {
+        return memory.find(question, RECALL).stream().map(n -> n.id() + " " + n.title() + ": " + n.body()).collect(Collectors.joining("\n"));
+    }
+
+    /** 답에 적힌 금액과 근거 번호가 이번 대화의 도구 결과, 기억, 손님 말 가운데 어디에도 없으면 그 까닭을 돌려준다. */
+    static String unfounded(String text, ArrayNode contents) {
+        if (text.isEmpty()) {
+            return "답이 비어 있다.";
+        }
+        String seen = contents.valueStream().filter(c -> !c.path("role").asString().equals("model")).map(JsonNode::toString)
+                .filter(c -> !c.contains(REJECTED)).collect(Collectors.joining("\n"));
+        Set<Long> numbers = amounts(seen);
+        NUMBER.matcher(seen).results().map(r -> number(r.group())).forEach(numbers::add);
+        List<String> wrong = new ArrayList<>();
+        amounts(text).stream().filter(a -> !numbers.contains(a)).map("%,d원"::formatted).forEach(wrong::add);
+        NOTE_ID.matcher(text).results().map(r -> r.group()).filter(id -> !seen.contains(id)).forEach(wrong::add);
+        return wrong.isEmpty() ? null : "답에 적은 " + String.join(", ", wrong) + "은(는) 도구 결과에도 기억에도 없다.";
+    }
+
+    private static Set<Long> amounts(String text) {
+        Set<Long> amounts = new HashSet<>();
+        Matcher m = WON.matcher(text);
+        while (m.find()) {
+            if (m.group(1) != null || m.group(2) != null) {
+                amounts.add(number(m.group(1)) * 10_000 + number(m.group(2)) * (m.group(3) == null ? 1 : 1_000));
+            }
+        }
+        return amounts;
+    }
+
+    private static long number(String digits) {
+        String plain = digits == null ? "0" : digits.replace(",", "");
+        return plain.length() > 12 ? 0 : Long.parseLong(plain);
+    }
+
+    private List<Source> sources(String text) {
+        Set<String> cited = NOTE_ID.matcher(text).results().map(r -> r.group()).collect(Collectors.toCollection(LinkedHashSet::new));
+        return cited.isEmpty() ? List.of() : memory.all().stream().filter(n -> cited.contains(n.id())).map(n -> new Source(n.id(), n.title(), n.source())).toList();
+    }
+
+    private ObjectNode says(String role, String text) {
+        ObjectNode content = json.createObjectNode().put("role", role);
+        content.putArray("parts").addObject().put("text", text);
+        return content;
+    }
+
+    private static String cut(String text, int length) {
+        return text.length() <= length ? text : text.substring(0, length);
+    }
+}

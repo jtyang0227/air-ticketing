@@ -6,3 +6,4 @@ air:
   seed: false
   jobs: false
   pay.delay: 0ms
+  agent.key: ""

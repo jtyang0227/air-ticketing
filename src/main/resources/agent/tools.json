@@ -1,0 +1,117 @@
+[
+  {
+    "name": "search_flights",
+    "description": "하루의 항공편과 등급마다의 값, 남은 좌석을 찾는다. total은 어른 한 명의 총액이고, waitlist가 참이면 대기만 된다. 살 수 있는 편이 없으면 앞뒤 사흘의 최저가(nearDays)도 함께 온다.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "origin": {"type": "string", "enum": ["GMP", "PUS", "CJU"], "description": "GMP 김포(서울), PUS 김해(부산), CJU 제주"},
+        "destination": {"type": "string", "enum": ["GMP", "PUS", "CJU"]},
+        "date": {"type": "string", "description": "출발하는 날. 2027-01-05처럼 적는다"},
+        "seats": {"type": "integer", "description": "필요한 좌석 수. 안고 타는 유아는 빼고 센다"}
+      },
+      "required": ["origin", "destination", "date"]
+    }
+  },
+  {
+    "name": "quote_fare",
+    "description": "고른 편의 총액을 인원까지 넣어 지금 값으로 매긴다. 두 명 이상의 값이나 왕복 값은 직접 더하지 말고 이 도구로 묻는다.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "segments": {"type": "array", "description": "타는 순서대로", "items": {"type": "object", "properties": {
+          "flightId": {"type": "integer"},
+          "bookingClass": {"type": "string", "enum": ["Y", "M", "K"], "description": "Y 일반, M 할인, K 특가"}
+        }, "required": ["flightId", "bookingClass"]}},
+        "adults": {"type": "integer"},
+        "children": {"type": "integer"},
+        "infants": {"type": "integer", "description": "안고 타는 두 살 미만 유아"}
+      },
+      "required": ["segments", "adults"]
+    }
+  },
+  {
+    "name": "price_position",
+    "description": "그날의 값이 앞뒤 두 주 가운데 싼 편인지 비싼 편인지 알려 준다. rank는 싼 순서로 몇 번째 날인지다. 등급을 적지 않으면 그날 가장 싼 등급으로 견준다.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "origin": {"type": "string", "enum": ["GMP", "PUS", "CJU"]},
+        "destination": {"type": "string", "enum": ["GMP", "PUS", "CJU"]},
+        "date": {"type": "string", "description": "2027-01-05처럼 적는다"},
+        "bookingClass": {"type": "string", "enum": ["Y", "M", "K"]}
+      },
+      "required": ["origin", "destination", "date"]
+    }
+  },
+  {
+    "name": "fare_rules",
+    "description": "일반, 할인, 특가마다 환불과 변경의 조건과 수수료, 결제까지 주는 시간, 그리고 운임에 더해 받는 세금과 수수료를 알려 준다.",
+    "parameters": {"type": "object", "properties": {}}
+  },
+  {
+    "name": "read_booking",
+    "description": "손님이 화면에서 연 예약의 지금 상태를 읽는다.",
+    "parameters": {"type": "object", "properties": {"locator": {"type": "string", "description": "예약번호 여섯 자리"}}, "required": ["locator"]}
+  },
+  {
+    "name": "quote_refund",
+    "description": "항공권이 나온 예약을 지금 없던 일로 하면 얼마를 돌려받는지 알려 준다. voidNow는 무효로 할 때 돌려받는 돈이고, 비어 있으면 whyNotVoid의 까닭으로 무효로 할 수 없다. refund는 환불로 할 때다.",
+    "parameters": {"type": "object", "properties": {"locator": {"type": "string"}}, "required": ["locator"]}
+  },
+  {
+    "name": "quote_reissue",
+    "description": "항공권이 나온 예약의 한 구간을 다른 편으로 바꾸면 얼마를 더 내는지 알려 준다. charge는 변경 수수료까지 더한 값이고, 0보다 작으면 그만큼 돌려받는다.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "locator": {"type": "string"},
+        "segmentNo": {"type": "integer", "description": "바꿀 구간의 번호. 1부터"},
+        "flightId": {"type": "integer", "description": "새로 탈 편"},
+        "bookingClass": {"type": "string", "enum": ["Y", "M"]}
+      },
+      "required": ["locator", "segmentNo", "flightId", "bookingClass"]
+    }
+  },
+  {
+    "name": "hold_seats",
+    "description": "손님이 고른 편의 좌석을 잡아 예약을 만든다. 화면에 적힌 사람이 모두 탄다. 돈은 들지 않고, 시한 안에 결제하지 않으면 저절로 취소된다. 손님이 예약해 달라고 했을 때만 쓴다.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "segments": {"type": "array", "items": {"type": "object", "properties": {
+          "flightId": {"type": "integer"},
+          "bookingClass": {"type": "string", "enum": ["Y", "M", "K"]}
+        }, "required": ["flightId", "bookingClass"]}},
+        "expectedTotal": {"type": "integer", "description": "quote_fare로 확인해 손님에게 말한 총액"},
+        "waitlist": {"type": "boolean", "description": "매진된 편에 대기를 걸 때만 참"}
+      },
+      "required": ["segments", "expectedTotal"]
+    }
+  },
+  {
+    "name": "propose",
+    "description": "돈이 움직이는 일을 손님에게 제안한다. 손님 화면에 금액과 확인 단추가 나온다. 이 도구는 아무것도 실행하지 않고, 손님이 단추를 눌러야 실행된다. ISSUE는 결제와 발권, CANCEL은 결제 전 예약의 취소, VOID는 발권한 날의 무효, REFUND는 환불, REISSUE는 편 변경이다. REISSUE에는 바꿀 구간과 새 편도 적는다.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "action": {"type": "string", "enum": ["ISSUE", "CANCEL", "VOID", "REFUND", "REISSUE"]},
+        "locator": {"type": "string"},
+        "segmentNo": {"type": "integer"},
+        "flightId": {"type": "integer"},
+        "bookingClass": {"type": "string", "enum": ["Y", "M"]}
+      },
+      "required": ["action", "locator"]
+    }
+  },
+  {
+    "name": "look_up_rules",
+    "description": "기억에서 규칙을 찾는다. 질문을 앞뒤 말 없이도 알아들을 수 있는 짧은 문장으로 적는다.",
+    "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}
+  },
+  {
+    "name": "note_unknown",
+    "description": "기억과 도구로 답할 수 없는 질문을 적어 둔다. 직원이 나중에 답을 채운다. 손님의 이름이나 번호는 빼고 적는다.",
+    "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}
+  }
+]

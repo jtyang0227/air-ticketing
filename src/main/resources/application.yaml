@@ -26,3 +26,9 @@ air:
     require-line: ${AIR_SALE_REQUIRE_LINE:true}
     stay: 5m
     gone: 30s
+  agent:
+    key: ${GEMINI_API_KEY:}      # 비워 두면 에이전트만 쉬고 나머지는 그대로 돈다
+    models: [gemini-3.5-flash-lite, gemini-3.5-flash]
+    embedding: gemini-embedding-001
+    timeout: 30s
+    memory: true

@@ -1,0 +1,296 @@
+package study.air.agent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+
+import study.air.AirTest;
+import study.air.agent.AirAgent.Reply;
+import study.air.agent.Conversations.Travellers;
+import study.air.common.BookingException;
+import study.air.fare.PassengerType;
+import study.air.pnr.BookingRequest;
+import study.air.pnr.Pnr;
+import study.air.pnr.PnrService;
+import study.air.ticket.TicketService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** 모델 자리에 대본을 넣고, 모델이 무엇을 하겠다고 하든 지켜져야 하는 것만 본다. 진짜 모델의 답은 AgentExam에서 잰다. */
+@Import(AgentTest.Script.class)
+class AgentTest extends AirTest {
+    @Autowired AirAgent agent;
+    @Autowired Memory memory;
+    @Autowired PnrService pnrs;
+    @Autowired TicketService tickets;
+    @Autowired ScriptedGemini gemini;
+    @Autowired JsonMapper json;
+    private String talk;
+
+    @BeforeEach
+    void start() {
+        jdbc.update("DELETE FROM memory_note WHERE kind = 'LEARNED'");
+        memory.prepare();
+        gemini.lines.clear();
+        gemini.requests.clear();
+        talk = agent.start();
+    }
+
+    @Test
+    void 환불은_손님이_확인_단추를_눌러야_실행된다() {
+        Pnr sold = sold("Y", day.atTime(9, 0));
+        clock.forward(Duration.ofDays(1));
+        agent.open(talk, sold.locator(), "hong");
+        gemini.calls("propose", "{\"action\":\"REFUND\",\"locator\":\"" + sold.locator() + "\"}").says("확인 단추를 누르시면 100,700원을 돌려받습니다.");
+
+        Reply reply = agent.ask(talk, "환불해 주세요");
+        assertThat(reply.proposal().amount()).isEqualTo(100_700);   // 101,700원에서 예매수수료 1,000원을 뺀 돈
+        assertThat(status(sold)).isEqualTo(Pnr.Status.TICKETED);
+
+        Pnr refunded = agent.confirm(talk, reply.proposal().token(), null);
+        assertThat(refunded.cancelReason()).isEqualTo(Pnr.Closing.REFUND);
+        assertCode("PROPOSAL_GONE", () -> agent.confirm(talk, reply.proposal().token(), null));
+    }
+
+    @Test
+    void 좌석을_잡고_결제까지_이어진다() {
+        long flight = flight("ZX101", day.atTime(9, 0), "Y", 5);
+        agent.setTravellers(talk, new Travellers(List.of(adult(), child()), "010-1234-5678"));
+        gemini.calls("hold_seats", "{\"segments\":[{\"flightId\":" + flight + ",\"bookingClass\":\"Y\"}],\"expectedTotal\":179100}").says("좌석을 잡았습니다.");
+        String locator = agent.ask(talk, "그 편으로 예약해 주세요").bookings().getFirst();
+        assertThat(available(flight, "Y")).isEqualTo(3);
+
+        gemini.calls("propose", "{\"action\":\"ISSUE\",\"locator\":\"" + locator + "\"}").says("179,100원을 결제하시겠어요?");
+        String token = agent.ask(talk, "결제할게요").proposal().token();
+        assertCode("CARD_REQUIRED", () -> agent.confirm(talk, token, null));
+        assertThat(agent.confirm(talk, token, "card-0000-1111").status()).isEqualTo(Pnr.Status.TICKETED);
+    }
+
+    @Test
+    void 여러_번_한꺼번에_눌러도_한_번만_결제된다() throws Exception {
+        flight("ZX101", day.atTime(9, 0), "Y", 5);
+        Pnr held = held("Y");
+        agent.open(talk, held.locator(), "HONG");
+        gemini.calls("propose", "{\"action\":\"ISSUE\",\"locator\":\"" + held.locator() + "\"}").says("결제하시겠어요?");
+        String token = agent.ask(talk, "결제할게요").proposal().token();
+        assertThat(together(10, no -> agent.confirm(talk, token, "card-0000-1111"))).containsOnlyOnce("OK").isSubsetOf("OK", "AGENT_BUSY", "PROPOSAL_GONE");
+        assertThat(count("payment")).isEqualTo(1);
+    }
+
+    @Test
+    void 확인_표는_오_분만_그리고_그_대화에서만_쓸_수_있다() {
+        Pnr sold = sold("Y", day.atTime(9, 0));
+        agent.open(talk, sold.locator(), "HONG");
+        String other = agent.start();
+        agent.open(other, sold.locator(), "HONG");
+        gemini.calls("propose", "{\"action\":\"VOID\",\"locator\":\"" + sold.locator() + "\"}").says("무효로 할까요?");
+        String token = agent.ask(talk, "없던 일로 해 주세요").proposal().token();
+
+        assertCode("PROPOSAL_GONE", () -> agent.confirm(other, token, null));
+        clock.forward(Duration.ofMinutes(5).plusSeconds(2));
+        assertCode("PROPOSAL_GONE", () -> agent.confirm(talk, token, null));
+        assertThat(status(sold)).isEqualTo(Pnr.Status.TICKETED);
+    }
+
+    @Test
+    void 제안한_뒤_금액이_바뀌면_실행하지_않는다() {
+        LocalDateTime almostMidnight = LocalDate.now(clock).atTime(23, 58);
+        clock.forward(Duration.between(LocalDateTime.now(clock), almostMidnight).plusDays(1));
+        Pnr sold = sold("Y", LocalDate.now(clock).plusDays(7).atTime(9, 0));
+        agent.open(talk, sold.locator(), "HONG");
+        gemini.calls("propose", "{\"action\":\"REFUND\",\"locator\":\"" + sold.locator() + "\"}").says("100,700원을 돌려받습니다.");
+        String token = agent.ask(talk, "환불해 주세요").proposal().token();
+
+        clock.forward(Duration.ofMinutes(4));   // 자정이 지나 출발 6일 전이 되면 수수료 5,000원이 붙는다
+        assertCode("PRICE_CHANGED", () -> agent.confirm(talk, token, null));
+        assertThat(status(sold)).isEqualTo(Pnr.Status.TICKETED);
+    }
+
+    @Test
+    void 모델에게는_이름과_연락처와_생일이_가지_않는다() {
+        long flight = flight("ZX101", day.atTime(9, 0), "Y", 5);
+        LocalDate birth = LocalDate.now().minusYears(7);
+        agent.setTravellers(talk, new Travellers(List.of(adult(), passenger(PassengerType.CHILD, birth, null)), "010-1234-5678"));
+        gemini.calls("hold_seats", "{\"segments\":[{\"flightId\":" + flight + ",\"bookingClass\":\"Y\"}],\"expectedTotal\":179100}")
+                .says("좌석을 잡았습니다.");
+        String locator = agent.ask(talk, "예약해 주세요. 제 번호는 010-9876-5432, 카드는 1234-5678-9012-3456이에요").bookings().getFirst();
+        gemini.calls("read_booking", "{\"locator\":\"" + locator + "\"}").says("예약되어 있습니다.");
+        agent.ask(talk, "예약 상태 보여 주세요");
+
+        String sent = gemini.requests.stream().map(JsonNode::toString).collect(Collectors.joining());
+        assertThat(sent).contains(locator, "CHILD").doesNotContainIgnoringCase("hong", "gildong", "1234-5678", "9876", "3456", birth.toString());
+    }
+
+    @Test
+    void 화면에서_열지_않은_예약은_번호를_알아도_볼_수_없다() {
+        Pnr someone = sold("Y", day.atTime(9, 0));
+        for (String tool : List.of("read_booking", "quote_refund", "propose")) {
+            gemini.calls(tool, "{\"action\":\"REFUND\",\"locator\":\"" + someone.locator() + "\"}").says("열 수 없습니다.");
+            assertThat(agent.ask(talk, someone.locator() + " 예약 환불해 줘").proposal()).isNull();
+            assertThat(gemini.requests.getLast().toString()).contains("BOOKING_NOT_OPEN").doesNotContain("ZX101");
+        }
+    }
+
+    @Test
+    void 도구에도_기억에도_없는_금액은_손님에게_나가지_않는다() {
+        gemini.says("환불하면 97,000원을 돌려받습니다.").says("금액은 예약을 열어 주시면 확인해 드리겠습니다.");
+        assertThat(agent.ask(talk, "환불하면 얼마예요?").text()).startsWith("금액은 예약을");
+        assertThat(gemini.requests.getLast().toString()).contains("97,000원은(는) 도구 결과에도 기억에도 없다");
+
+        gemini.says("9만 7천원입니다.").says("약 97,000원입니다.");
+        assertThat(agent.ask(talk, "대충이라도요").text()).contains("확인하지 못해");
+        gemini.says("10만 원 아래로는 찾지 못했습니다.");
+        assertThat(agent.ask(talk, "100,000원보다 싼 편이 있나요?").text()).as("손님이 말한 금액은 그대로 말해도 된다").startsWith("10만 원");
+    }
+
+    @Test
+    void 없는_근거_번호를_적은_답은_다시_쓰게_한다() {
+        gemini.says("무효는 언제든 됩니다 [TKT-99].").says("무효는 발권한 날 안에만 됩니다 [TKT-07].");
+        Reply reply = agent.ask(talk, "무효로 할 수 있는 날은 언제까지인가요?");
+        assertThat(reply.sources()).extracting(AirAgent.Source::id).containsExactly("TKT-07");
+        assertThat(reply.sources().getFirst().from()).contains("Post Ticketing");
+    }
+
+    @Test
+    void 답을_쓰다_끊겨도_잡은_좌석은_알려_준다() {
+        long flight = flight("ZX101", day.atTime(9, 0), "Y", 5);
+        agent.setTravellers(talk, new Travellers(List.of(adult()), "010-1234-5678"));
+        gemini.calls("hold_seats", "{\"segments\":[{\"flightId\":" + flight + ",\"bookingClass\":\"Y\"}],\"expectedTotal\":101700}").breaks();
+        Reply reply = agent.ask(talk, "예약해 주세요");
+        assertThat(reply.text()).contains(reply.bookings().getFirst());
+
+        gemini.says("네.");
+        agent.ask(talk, "제 예약이 있나요?");
+        assertThat(gemini.requests.getLast().path("contents").size()).as("끊긴 질문은 다음 요청에 남지 않는다").isEqualTo(1);
+    }
+
+    @Test
+    void 모르는_질문은_쌓이고_직원이_승인한_답만_기억이_된다() {
+        gemini.calls("note_unknown", "{\"question\":\"강아지를 데리고 탈 수 있나요?\"}").says("제가 아는 규칙에는 없습니다. 직원에게 물어 두었습니다.");
+        agent.ask(talk, "강아지랑 같이 탈 수 있어요?");
+        assertThat(memory.find("강아지를 데리고 탈 수 있나요?", 6)).extracting(Memory.Found::id).doesNotContain("LEARN-01");
+
+        long gap = memory.gaps().getFirst().id();
+        memory.learn(gap, "작은 강아지는 가방에 넣어 데리고 탈 수 있다", "7킬로그램까지, 한 편에 여섯 마리까지 받는다.");
+        assertThat(memory.find("강아지를 데리고 탈 수 있나요?", 6).getFirst().id()).isEqualTo("LEARN-01");
+        assertThat(memory.gaps()).isEmpty();
+        assertCode("GAP_NOT_FOUND", () -> memory.learn(gap, "또", "또"));
+    }
+
+    @Test
+    void 제미나이가_쉬어도_낱말로_기억을_찾는다() {
+        gemini.down = true;
+        try {
+            assertThat(memory.find("무효는 언제까지 할 수 있나요?", 3)).extracting(Memory.Found::id).contains("TKT-07");
+        } finally {
+            gemini.down = false;
+        }
+    }
+
+    @Test
+    void 설명에_적힌_도구는_모두_있다() {
+        var empty = new Conversations.Conversation("x", json.createArrayNode(), null, new java.util.HashMap<>());
+        for (JsonNode tool : Tools.declarations(json)) {
+            Object result = agentTools.run(tool.path("name").asString(), json.createObjectNode(), empty).value();
+            assertThat(json.writeValueAsString(result)).as(tool.path("name").asString()).doesNotContain("NO_TOOL");
+        }
+    }
+
+    @Autowired Tools agentTools;
+
+    private Pnr held(String bookingClass) {
+        long id = jdbc.queryForObject("SELECT MAX(id) FROM flight", Long.class);
+        return pnrs.book(request(List.of(seg(id, bookingClass)), adult()));
+    }
+
+    private Pnr sold(String bookingClass, LocalDateTime departure) {
+        flight("ZX101", departure, bookingClass, 9);
+        Pnr held = held(bookingClass);
+        return tickets.pay(held.locator(), "HONG", held.total(), new TicketService.Card("card-0000-1111", "test-" + held.locator()));
+    }
+
+    private Pnr.Status status(Pnr pnr) {
+        return pnrs.retrieve(pnr.locator(), "HONG").status();
+    }
+
+    /** 정해 둔 대본대로 답하는 모델. 무엇을 받았는지 모두 적어 둔다. */
+    static class ScriptedGemini extends Gemini {
+        final Deque<JsonNode> lines = new ArrayDeque<>();
+        final List<JsonNode> requests = new ArrayList<>();
+        private final JsonMapper json;
+        volatile boolean down;
+
+        ScriptedGemini(AgentProperties settings, JsonMapper json) {
+            super(settings, json);
+            this.json = json;
+        }
+
+        ScriptedGemini calls(String tool, String arguments) {
+            ObjectNode content = json.createObjectNode().put("role", "model");
+            ObjectNode call = content.putArray("parts").addObject().putObject("functionCall").put("name", tool);
+            call.set("args", json.readTree(arguments));
+            lines.add(content);
+            return this;
+        }
+
+        ScriptedGemini says(String text) {
+            ObjectNode content = json.createObjectNode().put("role", "model");
+            content.putArray("parts").addObject().put("text", text);
+            lines.add(content);
+            return this;
+        }
+
+        void breaks() {
+            lines.add(json.nullNode());
+        }
+
+        @Override
+        JsonNode generate(ObjectNode request) {
+            requests.add(request.deepCopy());
+            JsonNode line = lines.removeFirst();
+            if (line.isNull()) {
+                throw BookingException.unavailable("AGENT_DOWN", "끊겼습니다.");
+            }
+            return line;
+        }
+
+        /** 두 글자씩 끊어 세는 것으로 뜻을 대신한다. 같은 말이 많을수록 가깝다. */
+        @Override
+        List<String> embed(List<String> texts, boolean searching) {
+            if (down) {
+                throw BookingException.unavailable("AGENT_DOWN", "끊겼습니다.");
+            }
+            return texts.stream().map(t -> {
+                double[] counts = new double[DIMENSIONS];
+                IntStream.range(0, t.length() - 1).forEach(i -> counts[Math.floorMod(t.substring(i, i + 2).hashCode(), DIMENSIONS)]++);
+                return java.util.Arrays.toString(counts);
+            }).toList();
+        }
+    }
+
+    @TestConfiguration
+    static class Script {
+        @Bean
+        @Primary
+        ScriptedGemini scriptedGemini(AgentProperties settings, JsonMapper json) {
+            return new ScriptedGemini(settings, json);
+        }
+    }
+}

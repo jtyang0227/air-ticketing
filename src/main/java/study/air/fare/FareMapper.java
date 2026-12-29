@@ -14,13 +14,18 @@ public interface FareMapper {
     record ClassFare(long amount, String fareBasis, int childPercent, int ticketingMinutes) {
     }
 
-    record Surcharge(String code, FareItem.Kind kind, long adult, long child, long infant, boolean refundable) {
+    record Brand(String bookingClass, String fareBasis, String name, int childPercent, int ticketingMinutes) {
+    }
+
+    record Surcharge(String code, String name, FareItem.Kind kind, long adult, long child, long infant, boolean refundable) {
     }
 
     record Latest(long id, long total) {
     }
 
     ClassFare classFare(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass);
+
+    List<Brand> brands();
 
     List<Surcharge> surcharges();
 

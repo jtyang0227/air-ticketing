@@ -1,0 +1,247 @@
+package study.air.agent;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Component;
+
+import study.air.agent.Conversations.Conversation;
+import study.air.agent.Proposals.Action;
+import study.air.agent.Proposals.Proposal;
+import study.air.common.BookingException;
+import study.air.fare.FareItem;
+import study.air.fare.Fares;
+import study.air.fare.PassengerType;
+import study.air.fare.Quote;
+import study.air.flight.Availability;
+import study.air.flight.FlightService;
+import study.air.flight.LowestFares;
+import study.air.flight.SeatClass;
+import study.air.pnr.BookingRequest;
+import study.air.pnr.Pnr;
+import study.air.pnr.PnrService;
+import study.air.sale.SaleService;
+import study.air.ticket.RefundQuote;
+import study.air.ticket.ReissueQuote;
+import study.air.ticket.TicketService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+
+/**
+ * 에이전트가 할 수 있는 일. 모델에게 보여 주는 설명은 resources/agent/tools.json에 있다.
+ * 결제, 무효, 환불, 변경, 취소를 실행하는 도구는 일부러 두지 않았고, 돌려주는 값에는 승객의 이름과 연락처를 넣지 않는다.
+ */
+@Component
+class Tools {
+    /** 도구 하나를 쓴 결과. proposal은 손님 화면에만 보낸다. */
+    record Result(Object value, Proposal proposal) {
+    }
+
+    /** 모델에게 보여 주는 예약. 보여 줄 것만 골라 담는다. */
+    record Booking(String locator, Pnr.Status status, Pnr.Closing closedBecause, LocalDateTime payBy, Long total, Map<String, Long> amounts,
+                   List<Pnr.Segment> segments, List<PassengerType> travellers, List<Paper> tickets) {
+        /** 항공권 한 장. 번호는 화면에서만 보여 준다. */
+        record Paper(int traveller, String status, LocalDateTime issuedAt, boolean reissued, List<Pnr.Coupon> coupons) {
+        }
+
+        static Booking of(Pnr p) {
+            return new Booking(p.locator(), p.status(), p.cancelReason(), p.status() == Pnr.Status.HELD ? p.ticketingLimit() : null, p.total(),
+                    p.fare().stream().collect(Collectors.groupingBy(FareItem::code, LinkedHashMap::new, Collectors.summingLong(FareItem::amount))),
+                    p.segments(), p.passengers().stream().map(Pnr.Passenger::type).toList(),
+                    p.tickets().stream().map(t -> new Paper(t.passengerNo(), t.status(), t.issuedAt(), t.originalNo() != null, t.coupons())).toList());
+        }
+    }
+
+    record NearDays(List<Availability> flights, List<LowestFares.Day> nearDays) {
+    }
+
+    /** each는 유형마다 한 명이 내는 돈이다. */
+    record PartyFare(long total, Map<PassengerType, Long> each, int payWithinMinutes) {
+    }
+
+    record Position(LowestFares.Day day, int rank, int comparedDays, long lowest, long middle, long highest, List<LocalDate> cheapestDays) {
+    }
+
+    record WaysBack(Long voidNow, String whyNotVoid, RefundQuote refund) {
+    }
+
+    record Change(long charge, long changeFee, long newTotal) {
+    }
+
+    private record Refused(String error, String message) {
+    }
+
+    private final FlightService flights;
+    private final LowestFares lowest;
+    private final Fares fares;
+    private final PnrService pnrs;
+    private final SaleService sales;
+    private final TicketService tickets;
+    private final Proposals proposals;
+    private final Memory memory;
+
+    Tools(FlightService flights, LowestFares lowest, Fares fares, PnrService pnrs, SaleService sales, TicketService tickets, Proposals proposals, Memory memory) {
+        this.flights = flights;
+        this.lowest = lowest;
+        this.fares = fares;
+        this.pnrs = pnrs;
+        this.sales = sales;
+        this.tickets = tickets;
+        this.proposals = proposals;
+        this.memory = memory;
+    }
+
+    static ArrayNode declarations(JsonMapper json) {
+        try (var file = new ClassPathResource("agent/tools.json").getInputStream()) {
+            return (ArrayNode) json.readTree(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** 업무 규칙으로 거절된 것도 결과로 돌려준다. 모델이 까닭을 읽고 손님에게 설명하거나 다른 방법을 찾는다. */
+    Result run(String name, JsonNode args, Conversation talk) {
+        try {
+            if (name.equals("propose")) {
+                Proposal shown = propose(args, talk);
+                return new Result(Map.of("shown", shown.action(), "amount", shown.amount(), "next", "손님 화면에 확인 단추가 나왔다. 아직 실행되지 않았다."), shown);
+            }
+            return new Result(switch (name) {
+                case "search_flights" -> search(args);
+                case "quote_fare" -> quote(args);
+                case "price_position" -> position(args);
+                case "fare_rules" -> fares.conditions();
+                case "read_booking" -> Booking.of(pnrs.retrieve(text(args, "locator"), talk.lastName(text(args, "locator"))));
+                case "quote_refund" -> waysBack(args, talk);
+                case "quote_reissue" -> change(args, talk);
+                case "hold_seats" -> hold(args, talk);
+                case "look_up_rules" -> memory.find(text(args, "question"), 6);
+                case "note_unknown" -> memory.addGap(text(args, "question"));
+                default -> new Refused("NO_TOOL", name + "라는 도구는 없습니다.");
+            }, null);
+        } catch (BookingException e) {
+            return new Result(new Refused(e.code(), e.getMessage()), null);
+        }
+    }
+
+    private Object search(JsonNode args) {
+        String origin = text(args, "origin");
+        String destination = text(args, "destination");
+        LocalDate date = date(args);
+        List<Availability> found = flights.search(origin, destination, date, args.path("seats").asInt(1));
+        boolean open = found.stream().flatMap(f -> f.classes().stream()).anyMatch(c -> !c.waitlist());
+        return open ? found : new NearDays(found, lowest.between(origin, destination, date.minusDays(3), date.plusDays(3)));
+    }
+
+    private PartyFare quote(JsonNode args) {
+        List<PassengerType> people = new ArrayList<>();
+        people.addAll(Collections.nCopies(count(args, "adults"), PassengerType.ADULT));
+        people.addAll(Collections.nCopies(count(args, "children"), PassengerType.CHILD));
+        people.addAll(Collections.nCopies(count(args, "infants"), PassengerType.HELD_INFANT));
+        Quote quote = fares.quote(people, segments(args).stream().map(BookingRequest.Segment::seat).toList());
+        Map<PassengerType, Long> each = new LinkedHashMap<>();
+        for (PassengerType type : people) {
+            int first = people.indexOf(type) + 1;
+            each.put(type, quote.items().stream().filter(i -> i.passengerNo() == first).mapToLong(FareItem::amount).sum());
+        }
+        return new PartyFare(quote.total(), each, quote.ticketingMinutes());
+    }
+
+    /** 등급마다 조건이 다르므로 같은 등급끼리만 견준다. */
+    private Position position(JsonNode args) {
+        LocalDate date = date(args);
+        String wanted = args.path("bookingClass").asString("");
+        List<LowestFares.Day> days = lowest.between(text(args, "origin"), text(args, "destination"), date.minusDays(14), date.plusDays(14));
+        LowestFares.Day day = days.stream().filter(d -> d.date().equals(date) && (wanted.isEmpty() || d.bookingClass().equals(wanted))).findFirst()
+                .orElseThrow(() -> BookingException.notFound("SOLD_OUT_DAY", "그날은 살 수 있는 좌석이 없습니다."));
+        List<LowestFares.Day> same = days.stream().filter(d -> d.bookingClass().equals(day.bookingClass())).toList();
+        List<Long> prices = same.stream().map(LowestFares.Day::total).sorted().toList();
+        return new Position(day, prices.indexOf(day.total()) + 1, prices.size(), prices.getFirst(), prices.get(prices.size() / 2), prices.getLast(),
+                same.stream().filter(d -> d.total() == prices.getFirst()).map(LowestFares.Day::date).toList());
+    }
+
+    private WaysBack waysBack(JsonNode args, Conversation talk) {
+        String locator = text(args, "locator");
+        String lastName = talk.lastName(locator);
+        RefundQuote refund = tickets.refundQuote(locator, lastName);
+        try {
+            return new WaysBack(tickets.voidQuote(locator, lastName), null, refund);
+        } catch (BookingException e) {
+            return new WaysBack(null, e.getMessage(), refund);
+        }
+    }
+
+    private Change change(JsonNode args, Conversation talk) {
+        String locator = text(args, "locator");
+        ReissueQuote quote = tickets.reissueQuote(locator, talk.lastName(locator), args.path("segmentNo").asInt(), seat(args));
+        return new Change(quote.charge(), quote.changeFee(), quote.newTotal());
+    }
+
+    private Booking hold(JsonNode args, Conversation talk) {
+        Conversations.Travellers who = talk.travellers();
+        if (who == null) {
+            throw BookingException.invalid("NEED_TRAVELLERS", "손님이 화면의 탈 사람 칸을 먼저 채워야 합니다.");
+        }
+        Pnr held = sales.book(new BookingRequest(segments(args), who.passengers(), who.contactPhone(), args.path("expectedTotal").asLong(),
+                args.path("waitlist").asBoolean(false)), null);
+        talk.bookings().put(held.locator(), held.passengers().getFirst().lastName());
+        return Booking.of(held);
+    }
+
+    private Proposal propose(JsonNode args, Conversation talk) {
+        Action action;
+        try {
+            action = Action.valueOf(text(args, "action"));
+        } catch (IllegalArgumentException e) {
+            throw BookingException.invalid("ARGUMENT", "제안할 수 없는 일입니다.");
+        }
+        boolean change = action == Action.REISSUE;
+        return proposals.propose(talk, action, text(args, "locator"), change ? args.path("segmentNo").asInt() : null, change ? seat(args) : null);
+    }
+
+    // ---------- 모델이 적은 값 읽기 ----------
+
+    private static String text(JsonNode args, String name) {
+        String value = args.path(name).asString("").trim();
+        if (value.isEmpty()) {
+            throw BookingException.invalid("ARGUMENT", name + " 값이 필요합니다.");
+        }
+        return value;
+    }
+
+    private static int count(JsonNode args, String name) {
+        return Math.clamp(args.path(name).asInt(0), 0, FlightService.MAX_SEATS);
+    }
+
+    private static LocalDate date(JsonNode args) {
+        try {
+            return LocalDate.parse(text(args, "date"));
+        } catch (DateTimeParseException e) {
+            throw BookingException.invalid("ARGUMENT", "날짜는 2027-01-05처럼 적습니다.");
+        }
+    }
+
+    private static SeatClass seat(JsonNode args) {
+        return new SeatClass(args.path("flightId").asLong(), text(args, "bookingClass"));
+    }
+
+    private static List<BookingRequest.Segment> segments(JsonNode args) {
+        List<BookingRequest.Segment> segments = args.path("segments").valueStream()
+                .map(s -> new BookingRequest.Segment(s.path("flightId").asLong(), text(s, "bookingClass"))).toList();
+        if (segments.isEmpty()) {
+            throw BookingException.invalid("ARGUMENT", "탈 편을 골라야 합니다.");
+        }
+        return segments;
+    }
+}
