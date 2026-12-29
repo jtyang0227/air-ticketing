@@ -32,6 +32,8 @@ const STATE = {
 };
 
 async function show(pnr) {
+  // 결과를 기다리던 결제가 새 항공권 없이 끝났으면 결제되지 않은 것이다.
+  const notPaid = trip?.status === 'TICKETING' && pnr.status !== 'TICKETING' && trip.locator === pnr.locator && trip.tickets.length === pnr.tickets.length;
   trip = pnr;
   clearTimeout(timer);
   brands ??= Object.fromEntries((await api('GET', '/fare-rules')).products.map(p => [p.bookingClass, p.name]));
@@ -39,7 +41,7 @@ async function show(pnr) {
   const rest = make('span', { class: 'num' });
   fill(box,
     make('h1', { style: 'margin-top: 48px' }, `${AIRPORT[first.origin]}에서 ${AIRPORT[first.destination]}로, ${dayName(first.departureAt)} ${clock(first.departureAt)}`),
-    make('p', { style: 'margin-top: 12px' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${STATE[trip.status]()} `, rest),
+    make('p', { style: 'margin-top: 12px' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${notPaid ? '조금 전 결제는 되지 않았고 돈도 나가지 않았습니다. ' : ''}${STATE[trip.status]()} `, rest),
     make('div', { class: 'split' }, make('div', {}, schedule(), people()), make('div', {}, await money())));
   if (trip.status === 'HELD') countDown(rest);
   if (trip.status === 'TICKETING') timer = setTimeout(() => open(trip.locator, owner).catch(() => {}), 2000);

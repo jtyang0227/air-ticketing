@@ -64,7 +64,7 @@ class Checkout {
         if (no.isPresent()) {
             approved(payment, no.get());
         } else {
-            refused(payment, "결제 회사에 승인 기록이 없습니다.");
+            refused(payment, "결제되지 않았고 돈도 나가지 않았습니다. 다시 결제해 주세요.");
         }
     }
 
