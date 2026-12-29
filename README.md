@@ -78,6 +78,16 @@ DB를 처음부터 다시 만들려면 `docker compose down -v` 뒤에 다시 �
 
 2026-12-29에 앱, Oracle, Redis, 부하 도구를 모두 4코어 한 대에서 돌린 값이라 실제 서버의 성능을 말해 주지는 않는다. 같은 조건에서 두 방식을 비교하는 데만 쓴다. 전체 기록은 `load/results/`에 있다.
 
+내 컴퓨터에서 다시 잴 때는 앱을 한 창에 켜 두고 다른 창에서 부하 도구를 돌린다. 처음 몇 번은 느리게 나오므로 1,000명과 3,000명으로 데운 뒤 세 번 잰다. `spring-boot:run`은 빨리 켜지는 대신 느리게 돌므로 여기서는 쓰지 않는다. 맥에서는 재 보지 않았다. 접속 오류가 많으면 인원을 줄인다.
+
+    ./mvnw package -DskipTests
+
+    AIR_SALE_REQUIRE_LINE=false java -jar target/air-ticketing-study-0.1.0.jar   # 대기열 없이
+    java load/SaleDay.java 8000 direct
+
+    java -jar target/air-ticketing-study-0.1.0.jar                               # 대기열
+    java load/SaleDay.java 8000 line
+
 ## AIR 에이전트
 
 규칙을 묻는 말에는 메모리에서 찾은 노트로 답하고, 값이나 예약을 묻는 말에는 예약 시스템을 도구로 불러 확인한다.
