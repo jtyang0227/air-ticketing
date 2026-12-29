@@ -8,10 +8,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -36,58 +40,77 @@ public class CheckIn {
     public record Pass(int passengerNo, String seatNo, int sequenceNo, String code) {
     }
 
+    /** 한 편에서 함께 데이터베이스로 가는 손님 수. 한 명이 잠그고 앉는 동안 한 명은 바로 이어받으려고 기다린다. */
+    private static final int AT_ONCE = 2;
+
     private final BoardingMapper boarding;
     private final PnrService pnrs;
     private final PnrMapper pnrRows;
     private final FlightMapper flights;
+    private final TransactionTemplate tx;
     private final Clock clock;
+    private final List<Semaphore> lines = Stream.generate(() -> new Semaphore(AT_ONCE)).limit(64).toList();
 
-    CheckIn(BoardingMapper boarding, PnrService pnrs, PnrMapper pnrRows, FlightMapper flights, Clock clock) {
+    CheckIn(BoardingMapper boarding, PnrService pnrs, PnrMapper pnrRows, FlightMapper flights, TransactionTemplate tx, Clock clock) {
         this.boarding = boarding;
         this.pnrs = pnrs;
         this.pnrRows = pnrRows;
         this.flights = flights;
+        this.tx = tx;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public SeatMap seats(String locator, String lastName, int segmentNo) {
-        long flightId = segment(pnrs.retrieve(locator, lastName).segments(), segmentNo).flightId();
+        long flightId = segment(pnrs.segments(locator, lastName), segmentNo).flightId();
         int capacity = boarding.capacity(flightId);
         return new SeatMap(capacity, new Cabin(capacity).exitRow(), boarding.taken(flightId));
     }
 
-    /**
-     * 고른 사람들이 함께 되거나 함께 안 된다. 이미 수속한 사람은 자리만 바뀐다. 안고 타는 유아는 어른을 따라간다.
-     * 같은 편의 수속은 항공편 줄을 잠가 한 번에 하나씩 한다. 그래서 자리와 순번이 겹치지 않고, 결항을 알리는 일과도 엇갈리지 않는다.
-     */
-    @Transactional
+    /** 고른 사람들이 함께 되거나 함께 안 된다. 이미 수속한 사람은 자리만 바뀐다. 안고 타는 유아는 어른을 따라간다. */
     public Pnr checkIn(String locator, String lastName, int segmentNo, List<Wish> wishes, boolean helpsAtExit) {
-        Pnr.Row row = pnrs.lock(locator, lastName);
-        Pnr.Segment segment = open(row, segmentNo);
-        long flightId = segment.flightId();
-        List<Traveller> party = boarding.party(row.id(), flightId);
-        Map<Traveller, String> seats = choose(party, wishes, segment, helpsAtExit);
+        return inLine(locator, lastName, segmentNo, (row, segment) -> {
+            long flightId = segment.flightId();
+            List<Traveller> party = boarding.party(row.id(), flightId);
+            Map<Traveller, String> seats = choose(party, wishes, segment, helpsAtExit);
 
-        // 일행끼리 자리를 맞바꾸기도 하므로 모두 일어난 다음에 앉힌다.
-        int last = boarding.lastSequence(flightId);
-        seats.keySet().forEach(boarding::leave);
-        for (Traveller who : seats.keySet()) {
-            boarding.sit(flightId, who, seats.get(who), who.sequenceNo() == null ? ++last : who.sequenceNo(), LocalDateTime.now(clock));
-        }
-        party.stream().filter(p -> seats.containsKey(p) || p.adultNo() != null && seats.keySet().stream().anyMatch(a -> a.passengerNo() == p.adultNo()))
-                .forEach(p -> boarding.mark(p, "CKIN"));
-        return pnrs.view(row.id());
+            // 일행끼리 자리를 맞바꾸기도 하므로 모두 일어난 다음에 앉힌다.
+            int last = boarding.lastSequence(flightId);
+            seats.keySet().forEach(boarding::leave);
+            for (Traveller who : seats.keySet()) {
+                boarding.sit(flightId, who, seats.get(who), who.sequenceNo() == null ? ++last : who.sequenceNo(), LocalDateTime.now(clock));
+            }
+            party.stream().filter(p -> seats.containsKey(p) || p.adultNo() != null && seats.keySet().stream().anyMatch(a -> a.passengerNo() == p.adultNo()))
+                    .forEach(p -> boarding.mark(p, "CKIN"));
+        });
     }
 
     /** 환불하거나 편을 바꾸려면 먼저 수속을 취소해야 한다. 이미 취소했으면 할 일이 없다. */
-    @Transactional
     public Pnr undo(String locator, String lastName, int segmentNo) {
-        Pnr.Row row = pnrs.lock(locator, lastName);
-        Pnr.Segment segment = open(row, segmentNo);
-        requireNotBoarded(boarding.party(row.id(), segment.flightId()));
-        forget(row.id(), segment.flightId());
-        return pnrs.view(row.id());
+        return inLine(locator, lastName, segmentNo, (row, segment) -> {
+            requireNotBoarded(boarding.party(row.id(), segment.flightId()));
+            forget(row.id(), segment.flightId());
+        });
+    }
+
+    /**
+     * 같은 편의 수속은 항공편 줄을 잠그고 한 번에 하나씩 한다. 그래야 자리와 순번이 겹치지 않고, 결항을 알리는 일과도 엇갈리지 않는다.
+     * 그런데 기다리는 손님마다 데이터베이스 연결을 하나씩 쥐고 있으면 연결이 바닥나 검색하는 손님까지 느려진다.
+     * 그래서 먼저 서버 안에서 줄을 서고, 차례가 된 손님만 연결을 얻는다. 여러 서버가 함께 팔아도 자리는 데이터베이스의 잠금이 지킨다.
+     */
+    private Pnr inLine(String locator, String lastName, int segmentNo, BiConsumer<Pnr.Row, Pnr.Segment> work) {
+        long flightId = segment(pnrs.segments(locator, lastName), segmentNo).flightId();
+        Semaphore line = lines.get((int) (flightId % lines.size()));
+        line.acquireUninterruptibly();
+        try {
+            tx.executeWithoutResult(s -> {
+                Pnr.Row row = pnrs.lock(locator, lastName);
+                work.accept(row, open(row, segmentNo));
+            });
+        } finally {
+            line.release();
+        }
+        return pnrs.retrieve(locator, lastName);
     }
 
     /** 수속한 사람마다 탑승권 한 장. */

@@ -134,6 +134,12 @@ public class PnrService {
         return view(authorize(pnrs.find(locator.toUpperCase()), lastName).id());
     }
 
+    /** 예약 전체가 필요하지 않을 때 이름을 확인하고 구간만 읽는다. */
+    @Transactional(readOnly = true)
+    public List<Pnr.Segment> segments(String locator, String lastName) {
+        return pnrs.segments(authorize(pnrs.find(locator.toUpperCase()), lastName).id());
+    }
+
     /** 이미 취소한 예약을 다시 취소해도 좌석은 한 번만 돌아간다. 발권한 예약은 항공권부터 정리해야 한다. */
     @Transactional
     public Pnr cancel(String locator, String lastName) {
