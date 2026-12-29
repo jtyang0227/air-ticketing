@@ -1,0 +1,120 @@
+package study.air.ticket;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import study.air.payment.Payment;
+import study.air.payment.PaymentCompany;
+import study.air.payment.PaymentMapper;
+import study.air.payment.Refunds;
+import study.air.pnr.Pnr;
+import study.air.pnr.PnrMapper;
+
+/**
+ * 결제 회사에 승인을 묻고, 답에 따라 항공권을 만들거나 예약을 되돌린다.
+ * 결제 회사를 부르는 동안에는 DB 트랜잭션을 열어 두지 않는다. 답이 늦어도 다른 손님의 연결을 붙잡지 않기 위해서다.
+ */
+@Component
+class Checkout {
+    private static final Logger log = LoggerFactory.getLogger(Checkout.class);
+
+    private final PaymentCompany company;
+    private final PaymentMapper payments;
+    private final Refunds refunds;
+    private final TicketDesk desk;
+    private final PnrMapper pnrs;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+
+    Checkout(PaymentCompany company, PaymentMapper payments, Refunds refunds, TicketDesk desk, PnrMapper pnrs, TransactionTemplate tx, Clock clock) {
+        this.company = company;
+        this.payments = payments;
+        this.refunds = refunds;
+        this.desk = desk;
+        this.pnrs = pnrs;
+        this.tx = tx;
+        this.clock = clock;
+    }
+
+    void ask(Payment payment, String cardToken) {
+        try {
+            approved(payment, company.approve(payment.id(), payment.amount(), cardToken));
+        } catch (PaymentCompany.Declined e) {
+            refused(payment, e.getMessage());
+        } catch (PaymentCompany.NoAnswer e) {
+            // 승인됐는지 모르므로 성공도 실패도 아니다. 예약을 그대로 두고 PaymentRecovery가 확인하게 한다.
+            payments.finish(payment.id(), Payment.Status.UNKNOWN, null, e.getMessage(), LocalDateTime.now(clock));
+        }
+    }
+
+    /** 결과를 모르는 채로 남은 결제를 결제 회사에 물어 끝낸다. 여러 서버가 함께 해도 finish가 한 번만 통과시킨다. */
+    void recover(Payment payment) throws PaymentCompany.NoAnswer {
+        if (payment.type() == Payment.Type.CANCEL) {
+            refunds.send(payment);
+            return;
+        }
+        Optional<String> no = company.find(payment.id());
+        if (no.isPresent()) {
+            approved(payment, no.get());
+        } else {
+            refused(payment, "결제 회사에 승인 기록이 없습니다.");
+        }
+    }
+
+    private void approved(Payment payment, String pgNo) {
+        try {
+            tx.executeWithoutResult(s -> {
+                Pnr.Row row = pnrs.lock(payment.pnrId());
+                LocalDateTime now = LocalDateTime.now(clock);
+                if (payments.finish(payment.id(), Payment.Status.DONE, pgNo, null, now) == 0) {
+                    return;
+                }
+                switch (payment.purpose()) {
+                    case ISSUE -> desk.issue(row, now);
+                    case REISSUE -> desk.finishReissue(row, payment, now);
+                    default -> throw new IllegalStateException("승인할 일이 아닙니다: " + payment);
+                }
+            });
+        } catch (RuntimeException e) {
+            log.error("결제 {}은 승인됐지만 항공권을 만들지 못해 승인을 취소합니다.", payment.id(), e);
+            undo(payment, pgNo);
+        }
+    }
+
+    private void refused(Payment payment, String reason) {
+        tx.executeWithoutResult(s -> {
+            Pnr.Row row = pnrs.lock(payment.pnrId());
+            if (payments.finish(payment.id(), Payment.Status.FAILED, null, reason, LocalDateTime.now(clock)) == 1) {
+                backToBefore(row, payment);
+            }
+        });
+    }
+
+    /** 돈만 받고 항공권이 없는 상태로 끝나지 않게 한다. */
+    private void undo(Payment payment, String pgNo) {
+        List<Payment> cancels = tx.execute(s -> {
+            Pnr.Row row = pnrs.lock(payment.pnrId());
+            if (payments.finish(payment.id(), Payment.Status.DONE, pgNo, "항공권을 만들지 못함", LocalDateTime.now(clock)) == 0) {
+                return List.<Payment>of();
+            }
+            backToBefore(row, payment);
+            return refunds.request(payment.pnrId(), Payment.Purpose.UNDO, payment.amount());
+        });
+        cancels.forEach(refunds::send);
+    }
+
+    private void backToBefore(Pnr.Row row, Payment payment) {
+        if (payment.purpose() == Payment.Purpose.REISSUE) {
+            desk.abandonReissue(row, payment);
+        } else {
+            pnrs.setStatus(row.id(), Pnr.Status.HELD);
+        }
+    }
+}

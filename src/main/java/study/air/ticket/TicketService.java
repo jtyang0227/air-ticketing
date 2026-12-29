@@ -1,0 +1,174 @@
+package study.air.ticket;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import study.air.common.BookingException;
+import study.air.common.NewId;
+import study.air.fare.Fares;
+import study.air.flight.SeatClass;
+import study.air.payment.Payment;
+import study.air.payment.PaymentMapper;
+import study.air.payment.Refunds;
+import study.air.pnr.Pnr;
+import study.air.pnr.PnrMapper;
+import study.air.pnr.PnrService;
+
+/**
+ * 손님이 하는 발권, 무효, 환불, 재발행의 입구.
+ * 돈을 받을 때는 돈을 먼저 받고 항공권을 만들며, 돌려줄 때는 항공권을 먼저 못 쓰게 하고 돈을 돌려준다.
+ */
+@Service
+public class TicketService {
+    /** 결제창이 준 카드 표와, 화면이 결제할 때마다 한 번 만드는 키. 같은 키로는 한 번만 결제한다. */
+    public record Card(String token, String idempotencyKey) {
+        String last4() {
+            return token.substring(Math.max(0, token.length() - 4));
+        }
+    }
+
+    private final TicketDesk desk;
+    private final Checkout checkout;
+    private final PaymentMapper payments;
+    private final Refunds refunds;
+    private final PnrService pnrs;
+    private final PnrMapper pnrRows;
+    private final Fares fares;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+
+    TicketService(TicketDesk desk, Checkout checkout, PaymentMapper payments, Refunds refunds, PnrService pnrs, PnrMapper pnrRows, Fares fares,
+                  TransactionTemplate tx, Clock clock) {
+        this.desk = desk;
+        this.checkout = checkout;
+        this.payments = payments;
+        this.refunds = refunds;
+        this.pnrs = pnrs;
+        this.pnrRows = pnrRows;
+        this.fares = fares;
+        this.tx = tx;
+        this.clock = clock;
+    }
+
+    /** 결제하고 발권한다. 돌아온 예약이 TICKETING이면 결제 결과를 아직 모르는 것이다. */
+    public Pnr pay(String locator, String lastName, long total, Card card) {
+        Payment opened = tx.execute(s -> {
+            Pnr.Row row = pnrs.lock(locator, lastName);
+            if (alreadyAsked(row, total, card)) {
+                return null;
+            }
+            PnrService.requireHeld(row);
+            if (row.ticketingLimit().isBefore(now())) {
+                throw BookingException.conflict("TIME_LIMIT_PASSED", "발권 시한이 지난 예약입니다.");
+            }
+            PnrService.checkTotal(total, fares.stored(row.id()).total());
+            return open(row, Payment.Purpose.ISSUE, total, card);
+        });
+        return finish(opened, card);
+    }
+
+    /** 이미 무효로 한 예약을 다시 불러도 돈은 한 번만 돌아간다. */
+    public Pnr voidTickets(String locator, String lastName) {
+        return giveBack(locator, lastName, Pnr.Closing.VOID, row -> desk.voidAll(row, now()));
+    }
+
+    public RefundQuote refundQuote(String locator, String lastName) {
+        return tx.execute(s -> desk.refundQuote(ticketed(pnrs.lock(locator, lastName)), now()));
+    }
+
+    /** expected는 손님이 화면에서 확인한 환불 금액이다. 그사이 규정 날짜가 바뀌었으면 멈춘다. */
+    public Pnr refund(String locator, String lastName, long expected) {
+        return giveBack(locator, lastName, Pnr.Closing.REFUND, row -> desk.refund(row, expected, now()));
+    }
+
+    public ReissueQuote reissueQuote(String locator, String lastName, int segmentNo, SeatClass to) {
+        return tx.execute(s -> desk.reissueQuote(ticketed(pnrs.lock(locator, lastName)), segmentNo, to, now()));
+    }
+
+    /** 한 구간을 다른 편으로 바꾼다. 더 받을 돈이 있으면 결제까지 한 뒤에 새 항공권을 만든다. */
+    public Pnr reissue(String locator, String lastName, int segmentNo, SeatClass to, long expectedCharge, Card card) {
+        List<Payment> cancels = new ArrayList<>();
+        Payment opened = tx.execute(s -> {
+            Pnr.Row row = pnrs.lock(locator, lastName);
+            if (expectedCharge > 0 && alreadyAsked(row, expectedCharge, card)) {
+                return null;
+            }
+            ReissueQuote quote = desk.reissueQuote(ticketed(row), segmentNo, to, now());
+            PnrService.checkTotal(expectedCharge, quote.charge());
+            if (quote.charge() <= 0) {
+                cancels.addAll(desk.reissueNow(row, segmentNo, to, quote, now()));
+                return null;
+            }
+            if (card == null) {
+                throw BookingException.invalid("CARD_REQUIRED", "추가 요금을 결제할 카드가 필요합니다.");
+            }
+            Payment payment = open(row, Payment.Purpose.REISSUE, quote.charge(), card);
+            desk.beginReissue(row, segmentNo, to, payment.id());
+            return payment;
+        });
+        cancels.forEach(refunds::send);
+        return expectedCharge > 0 ? finish(opened, card) : pnrs.retrieve(locator, lastName);
+    }
+
+    private Pnr giveBack(String locator, String lastName, Pnr.Closing reason, Function<Pnr.Row, List<Payment>> work) {
+        List<Payment> cancels = tx.execute(s -> {
+            Pnr.Row row = pnrs.lock(locator, lastName);
+            return row.cancelReason() == reason ? List.<Payment>of() : work.apply(ticketed(row));
+        });
+        cancels.forEach(refunds::send);
+        return pnrs.retrieve(locator, lastName);
+    }
+
+    /** 같은 키로 이미 시작한 결제가 있는지 본다. 예약을 잠근 뒤에 보므로 동시에 온 두 번째 요청은 여기서 걸린다. */
+    private boolean alreadyAsked(Pnr.Row row, long amount, Card card) {
+        Payment before = card == null ? null : payments.findByKey(card.idempotencyKey());
+        if (before == null) {
+            return false;
+        }
+        if (before.pnrId() != row.id() || before.amount() != amount) {
+            throw BookingException.invalid("KEY_REUSED", "다른 결제에 쓴 키입니다.");
+        }
+        return true;
+    }
+
+    private Payment open(Pnr.Row row, Payment.Purpose purpose, long amount, Card card) {
+        NewId key = new NewId();
+        payments.insertApprove(key, row.id(), purpose, amount, card.idempotencyKey(), card.last4(), now());
+        pnrRows.setStatus(row.id(), Pnr.Status.TICKETING);
+        return payments.find(key.getId());
+    }
+
+    private Pnr finish(Payment opened, Card card) {
+        if (opened != null) {
+            checkout.ask(opened, card.token());
+        }
+        Payment payment = payments.findByKey(card.idempotencyKey());
+        if (payment.status() == Payment.Status.FAILED) {
+            throw BookingException.conflict("PAYMENT_FAILED", payment.reason());
+        }
+        if (payments.undone(payment.id())) {
+            throw BookingException.conflict("ISSUE_FAILED", "항공권을 만들지 못해 결제를 취소했습니다. 돈은 빠져나가지 않습니다.");
+        }
+        return tx.execute(s -> pnrs.view(payment.pnrId()));
+    }
+
+    private static Pnr.Row ticketed(Pnr.Row row) {
+        if (row.status() == Pnr.Status.TICKETING) {
+            throw PnrService.paying();
+        }
+        if (row.status() != Pnr.Status.TICKETED) {
+            throw BookingException.conflict("NOT_TICKETED", "항공권이 나온 예약이 아닙니다.");
+        }
+        return row;
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock);
+    }
+}

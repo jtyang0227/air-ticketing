@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.fare.FareMapper">
+  <select id="classFare" resultType="study.air.fare.FareMapper$ClassFare">
+    SELECT i.amount, b.fare_basis, b.child_percent, b.ticketing_minutes
+      FROM inventory i JOIN fare_brand b ON b.booking_class = i.booking_class
+     WHERE i.flight_id = #{flightId} AND i.booking_class = #{bookingClass}
+  </select>
+
+  <select id="surcharges" resultType="study.air.fare.FareMapper$Surcharge">
+    SELECT code, kind, adult, child, infant, refundable FROM surcharge ORDER BY kind DESC, code
+  </select>
+
+  <select id="rule" resultType="study.air.fare.FareRule">
+    SELECT fare_basis, category, min_days, allowed, fee
+      FROM fare_rule
+     WHERE fare_basis = #{fareBasis} AND category = #{category} AND min_days &lt;= #{days}
+     ORDER BY min_days DESC FETCH FIRST ROW ONLY
+  </select>
+
+  <select id="rules" resultType="study.air.fare.FareRule">
+    SELECT fare_basis, category, min_days, allowed, fee FROM fare_rule ORDER BY fare_basis, category, min_days DESC
+  </select>
+
+  <insert id="store" useGeneratedKeys="true" keyProperty="key.id" keyColumn="ID">
+    INSERT INTO stored_fare (pnr_id, total, priced_at) VALUES (#{pnrId}, #{total}, #{now})
+  </insert>
+
+  <insert id="storeItems">
+    INSERT INTO stored_fare_item (stored_fare_id, passenger_no, segment_no, code, kind, amount, refundable)
+    <foreach collection="items" item="i" separator=" UNION ALL ">
+      SELECT #{id}, #{i.passengerNo}, #{i.segmentNo}, #{i.code}, #{i.kind}, #{i.amount}, #{i.refundable} FROM dual
+    </foreach>
+  </insert>
+
+  <select id="latest" resultType="study.air.fare.FareMapper$Latest">
+    SELECT MAX(id) AS id, MAX(total) KEEP (DENSE_RANK LAST ORDER BY id) AS total
+      FROM stored_fare WHERE pnr_id = #{pnrId} HAVING COUNT(*) &gt; 0
+  </select>
+
+  <select id="items" resultType="study.air.fare.FareItem">
+    SELECT passenger_no, segment_no, code, kind, amount, refundable
+      FROM stored_fare_item WHERE stored_fare_id = #{storedFareId}
+     ORDER BY passenger_no, segment_no, DECODE(kind, 'FARE', 1, 'TAX', 2, 3), code
+  </select>
+</mapper>

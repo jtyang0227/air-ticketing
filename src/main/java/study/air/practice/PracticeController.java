@@ -49,7 +49,7 @@ class PracticeController {
             String no = "ZX9" + String.format("%02d", ids.size() + 1);
             if (flights.addFlight(no, "GMP", "CJU", departure, departure.plusMinutes(70)) == 1) {
                 long id = flights.findId(no, departure);
-                flights.addInventory(id, "K", request.seats());
+                flights.addInventory(id, "K", request.seats(), 19_900);
                 ids.add(id);
             }
         }

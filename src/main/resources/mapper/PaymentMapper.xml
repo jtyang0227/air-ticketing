@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.payment.PaymentMapper">
+  <insert id="insertApprove" useGeneratedKeys="true" keyProperty="key.id" keyColumn="ID">
+    INSERT INTO payment (pnr_id, type, purpose, amount, status, idempotency_key, card_last4, requested_at)
+    VALUES (#{pnrId}, 'APPROVE', #{purpose}, #{amount}, 'REQUESTED', #{idempotencyKey}, #{cardLast4}, #{now})
+  </insert>
+
+  <insert id="insertCancel" useGeneratedKeys="true" keyProperty="key.id" keyColumn="ID">
+    INSERT INTO payment (pnr_id, type, purpose, approve_id, amount, status, card_last4, requested_at)
+    VALUES ((SELECT pnr_id FROM payment WHERE id = #{approveId}), 'CANCEL', #{purpose}, #{approveId}, #{amount}, 'REQUESTED',
+            (SELECT card_last4 FROM payment WHERE id = #{approveId}), #{now})
+  </insert>
+
+  <sql id="payment">SELECT id, pnr_id, type, purpose, approve_id, amount, status, card_last4, pg_no, reason FROM payment</sql>
+
+  <select id="find" resultType="study.air.payment.Payment"><include refid="payment"/> WHERE id = #{id}</select>
+
+  <select id="findByKey" resultType="study.air.payment.Payment"><include refid="payment"/> WHERE idempotency_key = #{key}</select>
+
+  <update id="finish">
+    UPDATE payment
+       SET status = #{status}, pg_no = #{pgNo,jdbcType=VARCHAR}, reason = #{reason,jdbcType=VARCHAR},
+           finished_at = CASE WHEN #{status} IN ('DONE', 'FAILED') THEN #{now} END
+     WHERE id = #{id} AND status IN ('REQUESTED', 'UNKNOWN')
+  </update>
+
+  <select id="undone" resultType="boolean">
+    SELECT COUNT(*) FROM payment WHERE approve_id = #{approveId} AND purpose = 'UNDO'
+  </select>
+
+  <select id="refundable" resultType="study.air.payment.PaymentMapper$Refundable">
+    SELECT a.id, a.amount - NVL(SUM(c.amount), 0) AS remaining
+      FROM payment a
+      LEFT JOIN payment c ON c.approve_id = a.id AND c.status &lt;&gt; 'FAILED'
+     WHERE a.pnr_id = #{pnrId} AND a.type = 'APPROVE' AND a.status = 'DONE'
+     GROUP BY a.id, a.amount
+    HAVING a.amount &gt; NVL(SUM(c.amount), 0)
+     ORDER BY a.id DESC
+  </select>
+
+  <!-- 조건을 인덱스(payment_open_ix)와 똑같이 적어야 인덱스를 쓴다. -->
+  <select id="open" resultType="study.air.payment.Payment">
+    <include refid="payment"/>
+     WHERE CASE WHEN status IN ('REQUESTED', 'UNKNOWN') THEN requested_at END &lt; #{before}
+     ORDER BY id FETCH FIRST 200 ROWS ONLY
+  </select>
+</mapper>

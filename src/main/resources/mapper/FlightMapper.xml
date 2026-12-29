@@ -3,15 +3,15 @@
 <mapper namespace="study.air.flight.FlightMapper">
   <select id="search" resultType="study.air.flight.Availability$Row">
     SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at,
-           i.booking_class, i.available
+           i.booking_class, b.name AS brand, i.amount AS fare, i.amount + (SELECT SUM(adult) FROM surcharge) AS total, i.available
       FROM flight f
       JOIN inventory i ON i.flight_id = f.id
+      JOIN fare_brand b ON b.booking_class = i.booking_class
      WHERE f.origin = #{origin}
        AND f.destination = #{destination}
        AND f.departure_at &gt;= #{from}
        AND f.departure_at &lt; #{to}
-       AND i.available &gt;= #{seats}
-     ORDER BY f.departure_at, f.id, i.booking_class
+     ORDER BY f.departure_at, f.id, i.amount DESC
   </select>
 
   <select id="find" resultType="study.air.flight.Flight">
@@ -44,8 +44,8 @@
   </select>
 
   <insert id="addInventory">
-    INSERT INTO inventory (flight_id, booking_class, capacity, available)
-    VALUES (#{flightId}, #{bookingClass}, #{seats}, #{seats})
+    INSERT INTO inventory (flight_id, booking_class, capacity, available, amount)
+    VALUES (#{flightId}, #{bookingClass}, #{seats}, #{seats}, #{amount})
   </insert>
 
   <select id="available" resultType="int">

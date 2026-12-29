@@ -3,27 +3,34 @@
 <mapper namespace="study.air.pnr.PnrMapper">
   <insert id="insert">
     INSERT INTO pnr (locator, status, contact_phone, ticketing_option, ticketing_limit, created_at)
-    VALUES (#{locator}, 'HELD', #{contactPhone}, 'DELAY_TO_CANCEL', #{ticketingLimit}, #{now})
+    VALUES (#{locator}, #{status}, #{contactPhone}, #{option}, #{limit}, #{now})
   </insert>
 
   <insert id="insertPassenger">
-    INSERT INTO passenger (pnr_id, passenger_no, type, last_name, first_name, associated_adult_no)
-    VALUES (#{pnrId}, #{no}, #{p.type}, UPPER(#{p.lastName}), UPPER(#{p.firstName}), #{p.associatedAdult,jdbcType=INTEGER})
+    INSERT INTO passenger (pnr_id, passenger_no, type, last_name, first_name, birth_date, associated_adult_no)
+    VALUES (#{pnrId}, #{no}, #{p.type}, UPPER(#{p.lastName}), UPPER(#{p.firstName}), #{p.birthDate,jdbcType=DATE},
+            #{p.associatedAdult,jdbcType=INTEGER})
   </insert>
 
   <insert id="insertSegment">
     INSERT INTO pnr_segment (pnr_id, segment_no, flight_id, booking_class, seats)
-    VALUES (#{pnrId}, #{no}, #{flightId}, #{bookingClass}, #{seats})
+    VALUES (#{pnrId}, #{no}, #{seat.flightId}, #{seat.bookingClass}, #{seats})
   </insert>
 
-  <sql id="row">SELECT id, locator, status, contact_phone, ticketing_option, ticketing_limit FROM pnr WHERE locator = #{locator}</sql>
+  <sql id="row">SELECT id, locator, status, cancel_reason, contact_phone, ticketing_option, ticketing_limit FROM pnr</sql>
 
-  <select id="find" resultType="study.air.pnr.Pnr$Row"><include refid="row"/></select>
+  <select id="find" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE locator = #{locator}</select>
 
-  <select id="findForUpdate" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> FOR UPDATE</select>
+  <select id="get" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE id = #{id}</select>
+
+  <select id="findForUpdate" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE locator = #{locator} FOR UPDATE</select>
+
+  <select id="lock" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE id = #{id} FOR UPDATE</select>
+
+  <select id="lockIfFree" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE id = #{id} FOR UPDATE SKIP LOCKED</select>
 
   <select id="segments" resultType="study.air.pnr.Pnr$Segment">
-    SELECT s.segment_no, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, s.booking_class, s.seats
+    SELECT s.segment_no, s.flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, s.booking_class, s.seats
       FROM pnr_segment s
       JOIN flight f ON f.id = s.flight_id
      WHERE s.pnr_id = #{pnrId}
@@ -35,11 +42,56 @@
       FROM passenger WHERE pnr_id = #{pnrId} ORDER BY passenger_no
   </select>
 
-  <select id="seatHolds" resultType="study.air.pnr.Pnr$SeatHold">
-    SELECT flight_id, booking_class, seats FROM pnr_segment WHERE pnr_id = #{pnrId} ORDER BY flight_id, booking_class
+  <select id="tickets" resultType="study.air.pnr.PnrMapper$TicketRow">
+    SELECT ticket_no, passenger_no, status, original_no, issued_at
+      FROM ticket WHERE pnr_id = #{pnrId} ORDER BY passenger_no, ticket_no
   </select>
 
-  <update id="cancel">
-    UPDATE pnr SET status = 'CANCELLED', cancelled_at = #{now} WHERE id = #{id}
+  <select id="coupons" resultType="study.air.pnr.PnrMapper$CouponRow">
+    SELECT c.ticket_no, c.coupon_no, c.segment_no, f.flight_no, f.departure_at, c.booking_class, c.status
+      FROM ticket t
+      JOIN coupon c ON c.ticket_no = t.ticket_no
+      JOIN flight f ON f.id = c.flight_id
+     WHERE t.pnr_id = #{pnrId}
+     ORDER BY c.ticket_no, c.coupon_no
+  </select>
+
+  <update id="setStatus">UPDATE pnr SET status = #{status} WHERE id = #{id}</update>
+
+  <update id="setLimit">UPDATE pnr SET ticketing_limit = #{limit}, ticketing_option = #{option} WHERE id = #{id}</update>
+
+  <update id="confirm">UPDATE pnr SET status = 'HELD', ticketing_limit = #{limit} WHERE id = #{id}</update>
+
+  <update id="changeSegment">
+    UPDATE pnr_segment SET flight_id = #{to.flightId}, booking_class = #{to.bookingClass} WHERE pnr_id = #{id} AND segment_no = #{no}
   </update>
+
+  <update id="close">
+    UPDATE pnr SET status = 'CANCELLED', cancel_reason = #{reason}, cancelled_at = #{now} WHERE id = #{id}
+  </update>
+
+  <select id="waiting" resultType="long">
+    SELECT p.id
+      FROM pnr_segment s
+      JOIN pnr p ON p.id = s.pnr_id
+     WHERE s.flight_id = #{flightId} AND s.booking_class = #{bookingClass} AND p.status = 'WAITLISTED'
+     ORDER BY p.id
+  </select>
+
+  <select id="openSeatsWithWaiting" resultType="study.air.flight.SeatClass">
+    SELECT DISTINCT i.flight_id, i.booking_class
+      FROM pnr p
+      JOIN pnr_segment s ON s.pnr_id = p.id
+      JOIN inventory i ON i.flight_id = s.flight_id AND i.booking_class = s.booking_class
+     WHERE CASE WHEN p.status IN ('HELD', 'WAITLISTED') THEN p.ticketing_limit END IS NOT NULL
+       AND p.status = 'WAITLISTED'
+       AND i.available &gt;= s.seats
+  </select>
+
+  <!-- 조건을 인덱스(pnr_limit_ix)와 똑같이 적어야 인덱스를 쓴다. -->
+  <select id="overdue" resultType="long">
+    SELECT id FROM pnr
+     WHERE CASE WHEN status IN ('HELD', 'WAITLISTED') THEN ticketing_limit END &lt; #{now}
+     FETCH FIRST 500 ROWS ONLY
+  </select>
 </mapper>

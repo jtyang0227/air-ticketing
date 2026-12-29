@@ -6,26 +6,62 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import study.air.flight.SeatClass;
+
 @Mapper
 public interface PnrMapper {
-    void insert(@Param("locator") String locator, @Param("contactPhone") String contactPhone,
-                @Param("ticketingLimit") LocalDateTime ticketingLimit, @Param("now") LocalDateTime now);
+    record TicketRow(String ticketNo, int passengerNo, String status, String originalNo, LocalDateTime issuedAt) {
+    }
+
+    record CouponRow(String ticketNo, int couponNo, int segmentNo, String flightNo, LocalDateTime departureAt, String bookingClass, String status) {
+        Pnr.Coupon coupon() {
+            return new Pnr.Coupon(couponNo, segmentNo, flightNo, departureAt, bookingClass, status);
+        }
+    }
+
+    void insert(@Param("locator") String locator, @Param("status") Pnr.Status status, @Param("contactPhone") String contactPhone,
+                @Param("option") String option, @Param("limit") LocalDateTime limit, @Param("now") LocalDateTime now);
 
     void insertPassenger(@Param("pnrId") long pnrId, @Param("no") int no, @Param("p") BookingRequest.Passenger passenger);
 
-    void insertSegment(@Param("pnrId") long pnrId, @Param("no") int no, @Param("flightId") long flightId,
-                       @Param("bookingClass") String bookingClass, @Param("seats") int seats);
+    void insertSegment(@Param("pnrId") long pnrId, @Param("no") int no, @Param("seat") SeatClass seat, @Param("seats") int seats);
 
     Pnr.Row find(String locator);
 
+    Pnr.Row get(long id);
+
     /** 같은 예약을 동시에 바꾸지 못하게 줄을 잠그고 읽는다. */
     Pnr.Row findForUpdate(String locator);
+
+    Pnr.Row lock(long id);
+
+    /** 다른 사람이 잠그고 있으면 기다리지 않고 빈 값을 돌려준다. */
+    Pnr.Row lockIfFree(long id);
 
     List<Pnr.Segment> segments(long pnrId);
 
     List<Pnr.Passenger> passengers(long pnrId);
 
-    List<Pnr.SeatHold> seatHolds(long pnrId);
+    List<TicketRow> tickets(long pnrId);
 
-    void cancel(@Param("id") long id, @Param("now") LocalDateTime now);
+    List<CouponRow> coupons(long pnrId);
+
+    void setStatus(@Param("id") long id, @Param("status") Pnr.Status status);
+
+    void setLimit(@Param("id") long id, @Param("limit") LocalDateTime limit, @Param("option") String option);
+
+    /** 대기 예약을 좌석을 잡은 예약으로 바꾼다. */
+    void confirm(@Param("id") long id, @Param("limit") LocalDateTime limit);
+
+    void changeSegment(@Param("id") long id, @Param("no") int no, @Param("to") SeatClass to);
+
+    void close(@Param("id") long id, @Param("reason") Pnr.Closing reason, @Param("now") LocalDateTime now);
+
+    /** 이 좌석을 기다리는 예약을 먼저 온 순서로. */
+    List<Long> waiting(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass);
+
+    /** 좌석이 남았는데 기다리는 손님도 있는 등급. 대기를 넣는 순간과 취소가 엇갈렸을 때 생긴다. */
+    List<SeatClass> openSeatsWithWaiting();
+
+    List<Long> overdue(@Param("now") LocalDateTime now);
 }

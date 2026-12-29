@@ -20,6 +20,8 @@ mybatis:
 air:
   seed: true
   practice: true
+  jobs: true
+  pay.delay: 300ms      # 결제 회사 흉내가 답할 때까지 걸리는 시간
   sale:
     require-line: ${AIR_SALE_REQUIRE_LINE:true}
     stay: 5m

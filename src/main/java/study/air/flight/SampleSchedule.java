@@ -16,14 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnBooleanProperty("air.seed")
 class SampleSchedule implements ApplicationRunner {
-    private record Route(String no, String from, String to, String time, int minutes) {
+    /** fare는 평일 낮의 일반 운임이다. */
+    private record Route(String no, String from, String to, String time, int minutes, long fare) {
     }
 
     private static final List<Route> ROUTES = List.of(
-            new Route("ZX101", "GMP", "CJU", "07:10", 70), new Route("ZX105", "GMP", "CJU", "12:30", 70),
-            new Route("ZX109", "GMP", "CJU", "18:40", 70), new Route("ZX102", "CJU", "GMP", "09:05", 70),
-            new Route("ZX106", "CJU", "GMP", "14:20", 70), new Route("ZX110", "CJU", "GMP", "20:30", 70),
-            new Route("ZX301", "PUS", "CJU", "10:00", 55), new Route("ZX302", "CJU", "PUS", "16:10", 55));
+            new Route("ZX101", "GMP", "CJU", "07:10", 70, 89000), new Route("ZX105", "GMP", "CJU", "12:30", 70, 89000),
+            new Route("ZX109", "GMP", "CJU", "18:40", 70, 89000), new Route("ZX102", "CJU", "GMP", "09:05", 70, 89000),
+            new Route("ZX106", "CJU", "GMP", "14:20", 70, 89000), new Route("ZX110", "CJU", "GMP", "20:30", 70, 89000),
+            new Route("ZX301", "PUS", "CJU", "10:00", 55, 71000), new Route("ZX302", "CJU", "PUS", "16:10", 55, 71000));
 
     private final FlightMapper flights;
     private final Clock clock;
@@ -31,6 +32,16 @@ class SampleSchedule implements ApplicationRunner {
     SampleSchedule(FlightMapper flights, Clock clock) {
         this.flights = flights;
         this.clock = clock;
+    }
+
+    /** 금요일과 주말은 비싸고, 이른 아침과 늦은 저녁은 싸다. */
+    private static int percent(LocalDateTime departure) {
+        int week = switch (departure.getDayOfWeek()) {
+            case FRIDAY, SUNDAY -> 125;
+            case SATURDAY -> 115;
+            default -> 100;
+        };
+        return departure.getHour() < 8 || departure.getHour() >= 20 ? week - 12 : week;
     }
 
     @Override
@@ -42,9 +53,10 @@ class SampleSchedule implements ApplicationRunner {
                 LocalDateTime departure = today.plusDays(day).atTime(LocalTime.parse(r.time()));
                 if (flights.addFlight(r.no(), r.from(), r.to(), departure, departure.plusMinutes(r.minutes())) == 1) {
                     long id = flights.findId(r.no(), departure);
-                    flights.addInventory(id, "Y", 60);
-                    flights.addInventory(id, "M", 30);
-                    flights.addInventory(id, "K", 4);
+                    long fare = r.fare() * percent(departure) / 100;
+                    flights.addInventory(id, "Y", 60, fare / 100 * 100);
+                    flights.addInventory(id, "M", 30, fare * 7 / 10 / 100 * 100);
+                    flights.addInventory(id, "K", 4, fare / 3 / 100 * 100);
                 }
             }
         }

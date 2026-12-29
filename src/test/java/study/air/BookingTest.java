@@ -2,10 +2,11 @@ package study.air;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static study.air.pnr.PassengerType.ADULT;
-import static study.air.pnr.PassengerType.CHILD;
-import static study.air.pnr.PassengerType.HELD_INFANT;
+import static study.air.fare.PassengerType.ADULT;
+import static study.air.fare.PassengerType.CHILD;
+import static study.air.fare.PassengerType.HELD_INFANT;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -16,6 +17,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import study.air.common.BookingException;
 import study.air.flight.Availability;
 import study.air.flight.FlightService;
+import study.air.flight.LowestFares;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.LocatorGenerator;
 import study.air.pnr.Pnr;
@@ -24,6 +26,7 @@ import study.air.pnr.PnrService;
 class BookingTest extends AirTest {
     @Autowired PnrService pnrs;
     @Autowired FlightService search;
+    @Autowired LowestFares lowest;
     @MockitoSpyBean LocatorGenerator locators;
 
     @Test
@@ -75,7 +78,7 @@ class BookingTest extends AirTest {
 
         assertThat(outcome).filteredOn("OK"::equals).hasSize(20);
         assertThat(flights.available(flight, "Y")).isEqualTo(4);
-        assertThat(pnrs.retrieve(held.locator(), "HONG").status()).isEqualTo("CANCELLED");
+        assertThat(pnrs.retrieve(held.locator(), "HONG").status()).isEqualTo(Pnr.Status.CANCELLED);
     }
 
     @Test
@@ -157,15 +160,46 @@ class BookingTest extends AirTest {
     }
 
     @Test
-    void 검색은_그날_편만_남은_좌석이_충분한_등급만_아홉_자리까지_보여_준다() {
+    void 검색은_그날_편의_값과_남은_좌석을_아홉_자리까지_보여_주고_모자라면_대기를_알려_준다() {
         long flight = flight("ZX101", day.atTime(9, 0), "Y", 60);
-        flights.addInventory(flight, "K", 1);
+        flights.addInventory(flight, "K", 1, 19_900);
         flight("ZX101", day.plusDays(1).atTime(0, 0), "Y", 60);
 
         List<Availability> found = search.search("gmp", "cju", day, 2);
 
         assertThat(found).hasSize(1);
-        assertThat(found.getFirst().classes()).containsExactly(new Availability.ClassSeats("Y", 9));
+        assertThat(found.getFirst().classes()).containsExactly(
+                new Availability.ClassSeats("Y", "일반", 89_000, 101_700, 9, false),
+                new Availability.ClassSeats("K", "특가", 19_900, 32_600, 1, true));
         assertThat(search.search("CJU", "GMP", day, 1)).isEmpty();
+    }
+
+    @Test
+    void 어린이와_유아는_예약하는_날이_아니라_출발하는_날의_나이로_본다() {
+        long flight = flight("ZX101", day.atTime(9, 0), "Y", 60);
+        List<BookingRequest.Segment> s = List.of(seg(flight, "Y"));
+
+        // 출발하는 날이 바로 두 번째 생일이면 유아가 아니고, 하루 뒤면 아직 유아다.
+        assertCode("PASSENGER_AGE", () -> pnrs.book(request(s, adult(), passenger(HELD_INFANT, day.minusYears(2), 1))));
+        pnrs.book(request(s, adult(), passenger(HELD_INFANT, day.minusYears(2).plusDays(1), 1)));
+        assertCode("PASSENGER_AGE", () -> pnrs.book(request(s, adult(), passenger(CHILD, day.minusYears(12), null))));
+        pnrs.book(request(s, adult(), passenger(CHILD, day.minusYears(12).plusDays(1), null)));
+        assertCode("BIRTH_DATE", () -> pnrs.book(request(s, adult(), passenger(CHILD, null, null))));
+    }
+
+    @Test
+    void 최저가_달력은_좌석이_남은_편만_날마다_등급마다_모은다() {
+        long cheap = flight("ZX101", day.atTime(9, 0), "M", 1);
+        long other = flight("ZX105", day.atTime(15, 0), "M", 5);
+        jdbc.update("UPDATE inventory SET amount = 70000 WHERE flight_id = ?", other);
+        flight("ZX101", day.plusDays(1).atTime(9, 0), "Y", 5);
+        lowest.refresh();
+        assertThat(lowest.between("gmp", "cju", day, day.plusDays(1))).containsExactly(
+                new LowestFares.Day(day, "M", "할인", 74_700, 6), new LowestFares.Day(day.plusDays(1), "Y", "일반", 101_700, 5));
+
+        pnrs.book(request(List.of(seg(cheap, "M")), adult()));
+        clock.forward(Duration.ofMinutes(5));
+        lowest.refresh();
+        assertThat(lowest.between("GMP", "CJU", day, day)).containsExactly(new LowestFares.Day(day, "M", "할인", 82_700, 5));
     }
 }

@@ -39,10 +39,11 @@ public class FlightService {
         LocalDateTime from = open.isAfter(dayStart) ? open : dayStart;
 
         Map<Long, Availability> byFlight = new LinkedHashMap<>();
-        for (Availability.Row r : flights.search(origin.toUpperCase(), destination.toUpperCase(), from, dayStart.plusDays(1), seats)) {
+        for (Availability.Row r : flights.search(origin.toUpperCase(), destination.toUpperCase(), from, dayStart.plusDays(1))) {
             byFlight.computeIfAbsent(r.flightId(), id -> new Availability(id, r.flightNo(), r.origin(), r.destination(),
                             r.departureAt(), r.arrivalAt(), new ArrayList<>()))
-                    .classes().add(new Availability.ClassSeats(r.bookingClass(), Math.min(r.available(), MAX_SEATS)));
+                    .classes().add(new Availability.ClassSeats(r.bookingClass(), r.brand(), r.fare(), r.total(), Math.min(r.available(), MAX_SEATS),
+                            r.available() < seats));
         }
         return List.copyOf(byFlight.values());
     }

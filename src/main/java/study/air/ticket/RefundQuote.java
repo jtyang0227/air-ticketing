@@ -1,0 +1,10 @@
+package study.air.ticket;
+
+import java.util.List;
+
+/** 지금 환불하면 돌려받는 돈. */
+public record RefundQuote(long total, List<Line> lines) {
+    /** 승객 한 명의 한 구간. 운임을 돌려주지 않는 규정이어도 세금(tax)은 돌려준다. */
+    public record Line(int passengerNo, int segmentNo, String fareBasis, boolean fareRefundable, long fare, long fee, long tax, long refund) {
+    }
+}

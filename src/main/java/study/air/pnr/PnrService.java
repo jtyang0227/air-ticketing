@@ -1,36 +1,46 @@
 package study.air.pnr;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import study.air.common.BookingException;
+import study.air.fare.Fares;
+import study.air.fare.PassengerType;
+import study.air.fare.Quote;
 import study.air.flight.Flight;
 import study.air.flight.FlightMapper;
 import study.air.flight.FlightService;
+import study.air.flight.SeatClass;
 
 @Service
 public class PnrService {
-    /** 좌석을 잡은 뒤 발권해야 하는 시간(이 가상 항공사의 규칙). */
-    static final Duration HOLD = Duration.ofHours(24);
+    /** 이 인원부터는 단체로 보고, 시한이 지나도 바로 취소하지 않고 직원에게 먼저 알린다. */
+    static final int GROUP = 7;
 
     private final PnrMapper pnrs;
     private final FlightMapper flights;
+    private final Seats seats;
+    private final Fares fares;
     private final LocatorGenerator locators;
     private final Clock clock;
 
-    public PnrService(PnrMapper pnrs, FlightMapper flights, LocatorGenerator locators, Clock clock) {
+    public PnrService(PnrMapper pnrs, FlightMapper flights, Seats seats, Fares fares, LocatorGenerator locators, Clock clock) {
         this.pnrs = pnrs;
         this.flights = flights;
+        this.seats = seats;
+        this.fares = fares;
         this.locators = locators;
         this.clock = clock;
     }
@@ -38,15 +48,29 @@ public class PnrService {
     @Transactional
     public Pnr book(BookingRequest request) {
         LocalDateTime now = LocalDateTime.now(clock);
-        int seats = checkPassengers(request.passengers());
-        Flight first = checkItinerary(request.segments(), now);
+        int count = checkPassengers(request.passengers());
+        List<Flight> itinerary = checkItinerary(request.seats(), now);
+        checkAges(request.passengers(), itinerary);
+        Quote quote = fares.quote(request.types(), request.seats());
+        if (request.expectedTotal() != null) {
+            checkTotal(request.expectedTotal(), quote.total());
+        }
 
-        takeSeats(request.segments(), seats);
-
-        LocalDateTime byHold = now.plus(HOLD);
-        LocalDateTime byDeparture = first.departureAt().minus(FlightService.SALES_CLOSE);
-        String locator = insertWithNewLocator(request.contactPhone(), byHold.isBefore(byDeparture) ? byHold : byDeparture, now);
+        boolean held = !request.waits();
+        if (held) {
+            seats.take(request.seats(), count);
+        } else {
+            requireFull(request.seats(), count);
+        }
+        LocalDateTime departure = itinerary.getFirst().departureAt();
+        LocalDateTime limit = held
+                ? Waitlist.earlier(now.plusMinutes(quote.ticketingMinutes()), departure.minus(FlightService.SALES_CLOSE))
+                : departure.minus(Waitlist.CLOSE);
+        boolean instant = quote.ticketingMinutes() < 60;
+        String option = held && count >= GROUP && !instant ? "DELAY_TO_QUEUE" : "DELAY_TO_CANCEL";
+        String locator = insertWithNewLocator(held ? Pnr.Status.HELD : Pnr.Status.WAITLISTED, request.contactPhone(), option, limit, now);
         long id = pnrs.find(locator).id();
+
         // 유아는 어른을 가리키므로 어른을 먼저 저장한다.
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < request.passengers().size(); i++) {
@@ -55,34 +79,135 @@ public class PnrService {
         order.sort(Comparator.comparing(i -> !request.passengers().get(i).type().seated()));
         order.forEach(i -> pnrs.insertPassenger(id, i + 1, request.passengers().get(i)));
         for (int i = 0; i < request.segments().size(); i++) {
-            BookingRequest.Segment s = request.segments().get(i);
-            pnrs.insertSegment(id, i + 1, s.flightId(), s.bookingClass(), seats);
+            pnrs.insertSegment(id, i + 1, request.seats().get(i), count);
         }
-        return load(pnrs.find(locator));
+        if (held) {
+            fares.store(id, quote.items(), now);
+        }
+        return view(id);
+    }
+
+    /** 결제하기 전에 한 구간을 다른 편으로 바꾼다. 여정이 바뀌면 저장한 값은 버리고 다시 매긴다. */
+    @Transactional
+    public Pnr changeSegment(String locator, String lastName, int segmentNo, SeatClass to) {
+        Pnr.Row row = lock(locator, lastName);
+        requireHeld(row);
+        LocalDateTime now = LocalDateTime.now(clock);
+        Pnr.Segment old = replaceable(row.id(), segmentNo, to, now);
+        seats.swap(old.seat(), to, old.seats());
+        pnrs.changeSegment(row.id(), segmentNo, to);
+
+        List<Pnr.Segment> segments = pnrs.segments(row.id());
+        Quote quote = fares.quote(types(row.id()), segments.stream().map(Pnr.Segment::seat).toList());
+        fares.store(row.id(), quote.items(), now);
+        // 편을 바꿀 때마다 시한이 늘어나면 좌석을 끝없이 잡아 둘 수 있으므로, 시한은 줄기만 한다.
+        LocalDateTime limit = Waitlist.earlier(now.plusMinutes(quote.ticketingMinutes()),
+                segments.getFirst().departureAt().minus(FlightService.SALES_CLOSE));
+        pnrs.setLimit(row.id(), Waitlist.earlier(row.ticketingLimit(), limit), row.ticketingOption());
+        return view(row.id());
     }
 
     /** 예약번호만으로는 열어 주지 않고, 승객 한 명의 성까지 맞아야 한다. */
     @Transactional(readOnly = true)
     public Pnr retrieve(String locator, String lastName) {
-        return authorize(pnrs.find(locator.toUpperCase()), lastName);
+        return view(authorize(pnrs.find(locator.toUpperCase()), lastName).id());
     }
 
-    /** 이미 취소한 예약을 다시 취소해도 좌석은 한 번만 돌아간다. */
+    /** 이미 취소한 예약을 다시 취소해도 좌석은 한 번만 돌아간다. 발권한 예약은 항공권부터 정리해야 한다. */
     @Transactional
     public Pnr cancel(String locator, String lastName) {
-        Pnr.Row row = pnrs.findForUpdate(locator.toUpperCase());
-        Pnr pnr = authorize(row, lastName);
-        if (pnr.status().equals("CANCELLED")) {
-            return pnr;
+        Pnr.Row row = lock(locator, lastName);
+        switch (row.status()) {
+            case HELD, WAITLISTED -> close(row, Pnr.Closing.REQUEST, pnrs.segments(row.id()));
+            case TICKETING -> throw paying();
+            case TICKETED -> throw BookingException.conflict("TICKETED_PNR", "이미 항공권이 나온 예약입니다. 무효나 환불로 정리해야 합니다.");
+            case CANCELLED -> { }
         }
-        pnrs.seatHolds(row.id()).forEach(h -> flights.returnSeats(h.flightId(), h.bookingClass(), h.seats()));
-        pnrs.cancel(row.id(), LocalDateTime.now(clock));
-        return load(pnrs.find(row.locator()));
+        return view(row.id());
     }
 
+    // ---------- 아래는 다른 작업이 트랜잭션 안에서 함께 쓰는 부분이다 ----------
+
+    /** 같은 예약을 두 곳에서 동시에 바꾸지 못하게 잠그고, 승객 이름까지 확인한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Pnr.Row lock(String locator, String lastName) {
+        return authorize(pnrs.findForUpdate(locator.toUpperCase()), lastName);
+    }
+
+    /** 예약을 닫고, 아직 타지 않은 구간의 좌석을 돌려준다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void close(Pnr.Row row, Pnr.Closing reason, List<Pnr.Segment> unused) {
+        pnrs.close(row.id(), reason, LocalDateTime.now(clock));
+        if (row.status() != Pnr.Status.WAITLISTED) {
+            seats.giveBack(unused.stream().map(Pnr.Segment::seat).toList(), unused.getFirst().seats());
+        }
+    }
+
+    public static void requireHeld(Pnr.Row row) {
+        switch (row.status()) {
+            case HELD -> { }
+            case WAITLISTED -> throw BookingException.conflict("WAITLISTED_PNR", "아직 좌석이 확정되지 않은 대기 예약입니다.");
+            case TICKETING -> throw paying();
+            case TICKETED -> throw BookingException.conflict("ALREADY_TICKETED", "이미 항공권이 나온 예약입니다.");
+            case CANCELLED -> throw BookingException.conflict("PNR_CANCELLED", "취소된 예약입니다.");
+        }
+    }
+
+    public static BookingException paying() {
+        return BookingException.conflict("PAYMENT_IN_PROGRESS", "결제 결과를 확인하는 중입니다. 잠시 뒤에 다시 열어 보세요.");
+    }
+
+    public static void checkTotal(long seen, long now) {
+        if (seen != now) {
+            throw BookingException.conflict("PRICE_CHANGED", "보신 금액은 %,d원인데 지금은 %,d원입니다.".formatted(seen, now));
+        }
+    }
+
+    /** 바꾸려는 구간을 확인하고 지금 구간을 돌려준다. 특가로는 바꿀 수 없다. 그러지 않으면 특가 대기열을 건너뛰게 된다. */
+    public Pnr.Segment replaceable(long pnrId, int segmentNo, SeatClass to, LocalDateTime now) {
+        List<Pnr.Segment> segments = pnrs.segments(pnrId);
+        if (segmentNo < 1 || segmentNo > segments.size()) {
+            throw BookingException.invalid("SEGMENT_NOT_FOUND", "그 구간은 이 예약에 없습니다.");
+        }
+        Pnr.Segment old = segments.get(segmentNo - 1);
+        if (old.seat().equals(to)) {
+            throw BookingException.invalid("SAME_SEGMENT", "지금과 같은 편, 같은 등급입니다.");
+        }
+        if (fares.quote(List.of(PassengerType.ADULT), List.of(to)).ticketingMinutes() < 60) {
+            throw BookingException.conflict("SALE_FARE", "특가로는 바꿀 수 없습니다.");
+        }
+        Flight next = flights.find(to.flightId());
+        if (!next.origin().equals(old.origin()) || !next.destination().equals(old.destination())) {
+            throw BookingException.invalid("ROUTE", "출발지와 도착지가 같은 편으로만 바꿀 수 있습니다.");
+        }
+        List<SeatClass> itinerary = new ArrayList<>(segments.stream().map(Pnr.Segment::seat).toList());
+        itinerary.set(segmentNo - 1, to);
+        checkOrder(itinerary);
+        checkOpen(next, now);
+        return old;
+    }
+
+    public List<PassengerType> types(long pnrId) {
+        return pnrs.passengers(pnrId).stream().map(Pnr.Passenger::type).toList();
+    }
+
+    public Pnr view(long id) {
+        Pnr.Row row = pnrs.get(id);
+        Fares.Stored stored = fares.stored(id);
+        Map<String, List<Pnr.Coupon>> coupons = pnrs.coupons(id).stream().collect(Collectors.groupingBy(PnrMapper.CouponRow::ticketNo,
+                Collectors.mapping(PnrMapper.CouponRow::coupon, Collectors.toList())));
+        List<Pnr.Ticket> tickets = pnrs.tickets(id).stream().map(t -> new Pnr.Ticket(t.ticketNo(), t.passengerNo(), t.status(),
+                t.originalNo(), t.issuedAt(), coupons.getOrDefault(t.ticketNo(), List.of()))).toList();
+        return new Pnr(row.locator(), row.status(), row.cancelReason(), row.contactPhone(), row.ticketingOption(), row.ticketingLimit(),
+                stored == null ? null : stored.total(), pnrs.segments(id), pnrs.passengers(id),
+                stored == null ? List.of() : stored.items(), tickets);
+    }
+
+    // ---------- 확인 ----------
+
     private int checkPassengers(List<BookingRequest.Passenger> passengers) {
-        int seats = (int) passengers.stream().filter(p -> p.type().seated()).count();
-        if (seats > FlightService.MAX_SEATS) {
+        int count = (int) passengers.stream().filter(p -> p.type().seated()).count();
+        if (count > FlightService.MAX_SEATS) {
             throw BookingException.invalid("SEAT_COUNT", "한 예약에는 좌석을 9석까지 담을 수 있습니다.");
         }
         if (passengers.stream().noneMatch(p -> p.type() == PassengerType.ADULT)) {
@@ -103,45 +228,67 @@ public class PnrService {
                 throw BookingException.invalid("INFANT_ADULT", "유아마다 안고 탈 어른이 한 명씩 있어야 합니다.");
             }
         }
-        return seats;
+        return count;
     }
 
-    private Flight checkItinerary(List<BookingRequest.Segment> segments, LocalDateTime now) {
-        Flight first = null;
-        Flight previous = null;
-        for (BookingRequest.Segment s : segments) {
+    /** 손님이 고른 유형을 그대로 믿지 않고 생일로 확인한다. 어른은 생일을 적었을 때만 본다. */
+    private static void checkAges(List<BookingRequest.Passenger> passengers, List<Flight> itinerary) {
+        for (BookingRequest.Passenger p : passengers) {
+            if (p.birthDate() == null) {
+                if (p.type() != PassengerType.ADULT) {
+                    throw BookingException.invalid("BIRTH_DATE", "어린이와 유아는 생일을 적어야 합니다.");
+                }
+            } else if (!itinerary.stream().allMatch(f -> p.type().fits(p.birthDate(), f.departureAt().toLocalDate()))) {
+                throw BookingException.invalid("PASSENGER_AGE", p.firstName() + " 승객은 출발하는 날 나이가 고른 유형과 맞지 않습니다.");
+            }
+        }
+    }
+
+    /** 좌석이 있으면 대기로 받지 않는다. 그러지 않으면 대기로 신청해서 특가 대기열을 건너뛸 수 있다. */
+    private void requireFull(List<SeatClass> segments, int count) {
+        if (segments.size() > 1) {
+            throw BookingException.invalid("WAITLIST_SEGMENT", "대기는 한 구간씩 받습니다.");
+        }
+        SeatClass seat = segments.getFirst();
+        if (flights.available(seat.flightId(), seat.bookingClass()) >= count) {
+            throw BookingException.conflict("SEATS_AVAILABLE", "지금 좌석이 있습니다. 대기하지 않고 바로 예약할 수 있습니다.");
+        }
+    }
+
+    private List<Flight> checkItinerary(List<SeatClass> segments, LocalDateTime now) {
+        List<Flight> itinerary = checkOrder(segments);
+        itinerary.forEach(flight -> checkOpen(flight, now));
+        return itinerary;
+    }
+
+    private List<Flight> checkOrder(List<SeatClass> segments) {
+        List<Flight> itinerary = new ArrayList<>();
+        for (SeatClass s : segments) {
             Flight flight = flights.find(s.flightId());
             if (flight == null) {
                 throw BookingException.notFound("FLIGHT_NOT_FOUND", "항공편을 찾을 수 없습니다.");
             }
-            if (flight.departureAt().minus(FlightService.SALES_CLOSE).isBefore(now)) {
-                throw BookingException.conflict("SALES_CLOSED", flight.flightNo() + "편은 판매가 끝났습니다.");
-            }
-            if (previous != null && !flight.departureAt().isAfter(previous.arrivalAt())) {
+            if (!itinerary.isEmpty() && !flight.departureAt().isAfter(itinerary.getLast().arrivalAt())) {
                 throw BookingException.invalid("SEGMENT_ORDER", "다음 구간은 앞 구간이 도착한 뒤에 출발해야 합니다.");
             }
-            first = first == null ? flight : first;
-            previous = flight;
+            itinerary.add(flight);
         }
-        return first;
+        return itinerary;
     }
 
-    /** 여러 구간을 늘 같은 순서로 잠가서, 두 예약이 서로를 기다리며 멈추는 일(교착)을 막는다. */
-    private void takeSeats(List<BookingRequest.Segment> segments, int seats) {
-        segments.stream()
-                .sorted(Comparator.comparing(BookingRequest.Segment::flightId).thenComparing(BookingRequest.Segment::bookingClass))
-                .forEach(s -> {
-                    if (flights.takeSeats(s.flightId(), s.bookingClass(), seats) == 0) {
-                        throw BookingException.conflict("NO_SEATS", s.bookingClass() + " 등급에 남은 좌석이 모자랍니다.");
-                    }
-                });
+    private static void checkOpen(Flight flight, LocalDateTime now) {
+        if (flight.departureAt().minus(FlightService.SALES_CLOSE).isBefore(now)) {
+            throw BookingException.conflict("SALES_CLOSED", flight.flightNo() + "편은 판매가 끝났습니다.");
+        }
     }
 
-    private String insertWithNewLocator(String phone, LocalDateTime limit, LocalDateTime now) {
+    // ---------- 저장 ----------
+
+    private String insertWithNewLocator(Pnr.Status status, String phone, String option, LocalDateTime limit, LocalDateTime now) {
         for (int attempt = 0; attempt < 5; attempt++) {
             String locator = locators.next();
             try {
-                pnrs.insert(locator, phone, limit, now);
+                pnrs.insert(locator, status, phone, option, limit, now);
                 return locator;
             } catch (DuplicateKeyException e) {
                 // Oracle은 실패한 문장만 되돌리므로 같은 트랜잭션에서 다른 번호로 다시 시도할 수 있다.
@@ -150,18 +297,10 @@ public class PnrService {
         throw new IllegalStateException("예약번호를 만들지 못했습니다.");
     }
 
-    private Pnr authorize(Pnr.Row row, String lastName) {
-        if (row != null) {
-            Pnr pnr = load(row);
-            if (pnr.passengers().stream().anyMatch(p -> p.lastName().equalsIgnoreCase(lastName.trim()))) {
-                return pnr;
-            }
+    private Pnr.Row authorize(Pnr.Row row, String lastName) {
+        if (row != null && pnrs.passengers(row.id()).stream().anyMatch(p -> p.lastName().equalsIgnoreCase(lastName.trim()))) {
+            return row;
         }
         throw BookingException.notFound("PNR_NOT_FOUND", "예약번호와 성이 맞는 예약이 없습니다.");
-    }
-
-    private Pnr load(Pnr.Row row) {
-        return new Pnr(row.locator(), row.status(), row.contactPhone(), row.ticketingOption(), row.ticketingLimit(),
-                pnrs.segments(row.id()), pnrs.passengers(row.id()));
     }
 }

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.ticket.TicketMapper">
+  <!-- 앞 세 자리 000은 실제 항공사와 겹치지 않는 연습용 번호다. -->
+  <insert id="issue">
+    INSERT INTO ticket (ticket_no, pnr_id, passenger_no, stored_fare_id, status, issued_at)
+    SELECT '000' || LPAD(ticket_no_seq.NEXTVAL, 10, '0'), pnr_id, passenger_no, #{storedFareId}, 'ISSUED', #{now}
+      FROM (SELECT pnr_id, passenger_no FROM passenger WHERE pnr_id = #{pnrId} ORDER BY passenger_no)
+  </insert>
+
+  <insert id="issueFrom">
+    INSERT INTO ticket (ticket_no, pnr_id, passenger_no, stored_fare_id, status, original_no, issued_at)
+    SELECT '000' || LPAD(ticket_no_seq.NEXTVAL, 10, '0'), pnr_id, passenger_no, #{storedFareId}, 'ISSUED', ticket_no, #{now}
+      FROM ticket WHERE ticket_no = #{originalNo}
+  </insert>
+
+  <insert id="openCoupons">
+    INSERT INTO coupon (ticket_no, coupon_no, segment_no, flight_id, booking_class, status)
+    SELECT t.ticket_no, ROW_NUMBER() OVER (PARTITION BY t.ticket_no ORDER BY s.segment_no), s.segment_no, s.flight_id, s.booking_class, 'OPEN'
+      FROM ticket t
+      JOIN pnr_segment s ON s.pnr_id = t.pnr_id
+     WHERE t.pnr_id = #{pnrId} AND t.status = 'ISSUED'
+       AND s.segment_no IN <foreach collection="segmentNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+  </insert>
+
+  <update id="markCoupons">
+    UPDATE coupon SET status = #{status}
+     WHERE status = 'OPEN' AND ticket_no IN (SELECT ticket_no FROM ticket WHERE pnr_id = #{pnrId} AND status = 'ISSUED')
+  </update>
+
+  <update id="markTickets">UPDATE ticket SET status = #{status} WHERE pnr_id = #{pnrId} AND status = 'ISSUED'</update>
+
+  <insert id="sell">
+    INSERT INTO sales_entry (pnr_id, kind, amount, business_date, created_at)
+    VALUES (#{pnrId}, #{kind}, #{amount}, TRUNC(CAST(#{now} AS DATE)), #{now})
+  </insert>
+
+  <insert id="insertReissue" useGeneratedKeys="true" keyProperty="key.id" keyColumn="ID">
+    INSERT INTO reissue (pnr_id, segment_no, flight_id, booking_class, payment_id, status)
+    VALUES (#{pnrId}, #{segmentNo}, #{to.flightId}, #{to.bookingClass}, #{paymentId}, 'PENDING')
+  </insert>
+
+  <select id="pendingReissue" resultType="study.air.ticket.TicketMapper$Pending">
+    SELECT id, segment_no, flight_id, booking_class FROM reissue WHERE payment_id = #{paymentId} AND status = 'PENDING'
+  </select>
+
+  <update id="finishReissue">UPDATE reissue SET status = #{status} WHERE id = #{id}</update>
+</mapper>

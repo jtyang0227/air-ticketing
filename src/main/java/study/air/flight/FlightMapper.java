@@ -9,8 +9,7 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface FlightMapper {
     List<Availability.Row> search(@Param("origin") String origin, @Param("destination") String destination,
-                                  @Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
-                                  @Param("seats") int seats);
+                                  @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     Flight find(long id);
 
@@ -24,7 +23,8 @@ public interface FlightMapper {
 
     long findId(@Param("flightNo") String flightNo, @Param("departureAt") LocalDateTime departureAt);
 
-    void addInventory(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass, @Param("seats") int seats);
+    void addInventory(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass, @Param("seats") int seats,
+                      @Param("amount") long amount);
 
     int available(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass);
 }

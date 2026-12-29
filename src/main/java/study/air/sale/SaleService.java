@@ -15,15 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 import study.air.common.BookingException;
 import study.air.common.NewId;
 import study.air.common.Shared;
+import study.air.flight.SeatClass;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.Pnr;
 import study.air.pnr.PnrService;
 
 @Service
 public class SaleService {
-    private record Seat(long flightId, String bookingClass) {
-    }
-
     private final SaleMapper sales;
     private final WaitingLine line;
     private final SaleProperties settings;
@@ -31,7 +29,7 @@ public class SaleService {
     private final Clock clock;
     /** 몇 명이 몰려도 특가 하나의 남은 좌석은 서버마다 1초에 한 번만 DB에서 읽는다. */
     private final Map<Long, Shared<SaleBoard>> boards = new ConcurrentHashMap<>();
-    private volatile Shared<Map<Seat, Sale>> seatsOnSale;
+    private volatile Shared<Map<SeatClass, Sale>> seatsOnSale;
 
     public SaleService(SaleMapper sales, WaitingLine line, SaleProperties settings, PnrService pnrs, Clock clock) {
         this.sales = sales;
@@ -63,8 +61,8 @@ public class SaleService {
 
     /** 특가 좌석이 들어 있으면 입장한 사람만 예약하게 하고, 아니면 바로 예약한다. */
     public Pnr book(BookingRequest request, String token) {
-        Map<Seat, Sale> onSale = seatsOnSale.get();
-        Sale sale = request.segments().stream().map(s -> onSale.get(new Seat(s.flightId(), s.bookingClass())))
+        Map<SeatClass, Sale> onSale = seatsOnSale.get();
+        Sale sale = request.segments().stream().map(s -> onSale.get(s.seat()))
                 .filter(Objects::nonNull).findFirst().orElse(null);
         LocalDateTime now = LocalDateTime.now(clock);
         if (sale == null || !now.isBefore(sale.closesAt())) {
@@ -73,7 +71,7 @@ public class SaleService {
         if (now.isBefore(sale.opensAt())) {
             throw notOpen(sale);
         }
-        if (!settings.requireLine()) {
+        if (!settings.requireLine() || request.waits()) {
             return pnrs.book(request);
         }
         if (token == null || !line.startBooking(sale.id(), token)) {
@@ -126,14 +124,14 @@ public class SaleService {
         return new SaleBoard(sale, sales.items(saleId));
     }
 
-    private Map<Seat, Sale> readSeats() {
+    private Map<SeatClass, Sale> readSeats() {
         LocalDateTime now = LocalDateTime.now(clock);
         Map<Long, Sale> byId = new HashMap<>();
         sales.notClosed(now).forEach(s -> byId.put(s.id(), s));
-        Map<Seat, Sale> seats = new HashMap<>();
+        Map<SeatClass, Sale> seats = new HashMap<>();
         for (SaleMapper.SeatOnSale s : sales.seatsNotClosed(now)) {
             if (byId.containsKey(s.saleId())) {
-                seats.put(new Seat(s.flightId(), s.bookingClass()), byId.get(s.saleId()));
+                seats.put(new SeatClass(s.flightId(), s.bookingClass()), byId.get(s.saleId()));
             }
         }
         return seats;

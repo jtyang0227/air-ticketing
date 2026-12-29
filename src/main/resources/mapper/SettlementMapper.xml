@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.settlement.SettlementMapper">
+  <sql id="total">
+    COUNT(CASE type WHEN 'APPROVE' THEN 1 END) AS approvals, NVL(SUM(CASE type WHEN 'APPROVE' THEN amount END), 0) AS approved,
+    COUNT(CASE type WHEN 'CANCEL' THEN 1 END) AS cancels, NVL(SUM(CASE type WHEN 'CANCEL' THEN amount END), 0) AS cancelled
+  </sql>
+
+  <select id="paid" resultType="study.air.settlement.Settlement$Total">
+    SELECT <include refid="total"/> FROM payment WHERE status = 'DONE' AND finished_at &gt;= #{from} AND finished_at &lt; #{to}
+  </select>
+
+  <select id="company" resultType="study.air.settlement.Settlement$Total">
+    SELECT <include refid="total"/> FROM pg_transaction WHERE done_at &gt;= #{from} AND done_at &lt; #{to}
+  </select>
+
+  <select id="sold" resultType="study.air.settlement.Settlement$Sold">
+    SELECT kind, COUNT(*) AS count, SUM(amount) AS amount FROM sales_entry
+     WHERE business_date = CAST(#{from} AS DATE) GROUP BY kind ORDER BY kind
+  </select>
+
+  <!-- 두 장부를 처음부터 잇지 않는다. 그날 줄만 각각 읽어 한 줄로 쌓고, 주문번호마다 금액을 더해 다른 것만 남긴 다음 자세히 찾는다. -->
+  <select id="different" resultType="study.air.settlement.SettlementMapper$Pair">
+    WITH that_day AS (
+      SELECT id AS order_no, type, amount AS ours, 0 AS company FROM payment
+       WHERE status = 'DONE' AND finished_at &gt;= #{from} AND finished_at &lt; #{to}
+       UNION ALL
+      SELECT order_no, type, 0, amount FROM pg_transaction
+       WHERE done_at &gt;= #{from} AND done_at &lt; #{to}
+    ), different AS (
+      SELECT order_no FROM that_day GROUP BY order_no
+      HAVING SUM(ours) &lt;&gt; SUM(company) OR MIN(type) &lt;&gt; MAX(type)
+    )
+    SELECT d.order_no, r.locator, p.status AS our_status, p.amount AS ours, NVL(p.finished_at, p.requested_at) AS our_time,
+           g.amount AS company, g.done_at AS company_time
+      FROM different d
+      LEFT JOIN payment p ON p.id = d.order_no
+      LEFT JOIN pnr r ON r.id = p.pnr_id
+      LEFT JOIN pg_transaction g ON g.order_no = d.order_no
+     ORDER BY d.order_no
+  </select>
+
+  <select id="salesDifferent" resultType="study.air.settlement.SettlementMapper$Unsold">
+    SELECT s.pnr_id, r.locator, NVL(p.paid, 0) AS paid, s.sold
+      FROM (SELECT pnr_id, SUM(amount) AS sold FROM sales_entry
+             WHERE pnr_id IN (SELECT pnr_id FROM sales_entry WHERE business_date = CAST(#{from} AS DATE)) GROUP BY pnr_id) s
+      JOIN pnr r ON r.id = s.pnr_id
+      LEFT JOIN (SELECT pnr_id, SUM(CASE type WHEN 'APPROVE' THEN amount ELSE -amount END) AS paid FROM payment
+                  WHERE status = 'DONE' OR (type = 'CANCEL' AND status &lt;&gt; 'FAILED') GROUP BY pnr_id) p ON p.pnr_id = s.pnr_id
+     WHERE NVL(p.paid, 0) &lt;&gt; s.sold
+     ORDER BY s.pnr_id
+  </select>
+</mapper>

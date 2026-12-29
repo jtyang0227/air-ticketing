@@ -4,3 +4,5 @@ spring:
   data.redis.database: 1
 air:
   seed: false
+  jobs: false
+  pay.delay: 0ms

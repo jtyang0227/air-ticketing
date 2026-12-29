@@ -10,9 +10,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class FlightController {
     private final FlightService service;
+    private final LowestFares lowest;
 
-    FlightController(FlightService service) {
+    FlightController(FlightService service, LowestFares lowest) {
         this.service = service;
+        this.lowest = lowest;
+    }
+
+    /** 앞뒤로 가장 싼 날을 고르게 하는 달력. 매진된 날은 빠진다. */
+    @GetMapping("/api/fares/calendar")
+    List<LowestFares.Day> calendar(@RequestParam String origin, @RequestParam String destination, @RequestParam LocalDate from,
+                                   @RequestParam(defaultValue = "31") int days) {
+        return lowest.between(origin, destination, from, from.plusDays(Math.clamp(days, 1, 92) - 1L));
     }
 
     @GetMapping("/api/flights")

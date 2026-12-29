@@ -15,6 +15,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 
 import study.air.common.BookingException;
 import study.air.pnr.PnrService;
+import study.air.pnr.Pnr;
 import study.air.sale.Place;
 import study.air.sale.Sale;
 import study.air.sale.SaleProperties;
@@ -57,15 +58,15 @@ class SaleTest extends AirTest {
     @Test
     void 차례가_되지_않은_표로는_특가를_예약할_수_없지만_일반_등급은_줄_없이_예약한다() {
         long flight = flight("ZX901", day.atTime(9, 0), "K", 4);
-        flights.addInventory(flight, "Y", 10);
+        flights.addInventory(flight, "Y", 10, 89_000);
         long sale = sale(flight, -1, 1);
         Place first = sales.enter(sale);
         Place second = sales.enter(sale);
 
         assertCode("LINE_REQUIRED", () -> sales.book(request(List.of(seg(flight, "K")), adult()), null));
         assertCode("LINE_REQUIRED", () -> sales.book(request(List.of(seg(flight, "K")), adult()), second.token()));
-        assertThat(sales.book(request(List.of(seg(flight, "Y")), adult()), null).status()).isEqualTo("HELD");
-        assertThat(sales.book(request(List.of(seg(flight, "K")), adult()), first.token()).status()).isEqualTo("HELD");
+        assertThat(sales.book(request(List.of(seg(flight, "Y")), adult()), null).status()).isEqualTo(Pnr.Status.HELD);
+        assertThat(sales.book(request(List.of(seg(flight, "K")), adult()), first.token()).status()).isEqualTo(Pnr.Status.HELD);
     }
 
     @Test
