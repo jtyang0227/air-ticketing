@@ -241,6 +241,13 @@ class AgentTest extends AirTest {
         assertThat(memory.find("강아지를 데리고 탈 수 있나요?", 6).getFirst().id()).isEqualTo("LEARN-%02d".formatted(gap));
         assertThat(memory.gaps()).isEmpty();
         assertCode("GAP_NOT_FOUND", () -> memory.learn(gap, "또", "또"));
+
+        gemini.says("죄송합니다만, 기내 와이파이에 대해서는 알고 있는 정보가 없습니다.");
+        assertThat(agent.ask(talk, "기내에서 와이파이가 되나요?").text()).as("돌려 말해도 적어 둔다").endsWith("직원이 답을 채우도록 적어 두었습니다.");
+        assertThat(memory.gaps()).extracting(MemoryMapper.Gap::question).containsExactly("기내에서 와이파이가 되나요?");
+
+        gemini.says("돌려받을 금액은 예약번호와 성을 넣어 주셔야 알려 드릴 수 있고, 지금은 확인할 수 없습니다.");
+        assertThat(agent.ask(talk, "얼마나 돌려받아요?").text()).as("예약을 보여 달라는 말은 모르는 것이 아니다").doesNotContain("적어 두었습니다");
     }
 
     @Test

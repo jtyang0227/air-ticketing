@@ -79,6 +79,8 @@ public class AirAgent {
             + "함께 온 기억으로 모자라면 look_up_rules로 한 번 더 찾는다. 그래도 없으면 짐작하지 말고 \"모르겠습니다.\"라고만 쓴다. 직원에게 전하는 일은 화면이 알아서 한다.";
     private static final String WITHOUT_MEMORY = "규칙은 아는 대로 말한다. 모르면 짐작하지 말고 \"모르겠습니다.\"라고만 쓴다. 직원에게 전하는 일은 화면이 알아서 한다.";
     private static final String UNKNOWN = "모르겠습니다";
+    /** 시킨 대로 "모르겠습니다"라고 하지 않고 돌려 말하는 모델도 있다. 예약번호를 넣어 달라는 말은 모른다는 뜻이 아니다. */
+    private static final Pattern SOUNDS_UNKNOWN = Pattern.compile("(?s)(?!.*예약번호).*((정보|내용|규칙|규정)[이가은는]? 없|답(변)?[을를]? ?드릴 수 없|(알|확인할) 수 없습니다).*");
     private static final String REJECTED = "[화면 알림] 방금 답은 손님에게 보내지 않았다. ";
     private static final String GIVE_UP = "금액이나 근거를 확인하지 못해 답을 멈췄습니다. 예약 화면에서 직접 확인해 주세요.";
     /** 답은 버려도 제안의 금액은 코드가 계산해 단추 위에 적으므로, 단추는 그대로 쓸 수 있다. */
@@ -220,7 +222,10 @@ public class AirAgent {
             }
             text = NOT_A_NOTE.matcher(text).replaceAll("");
             text = PLAIN_WON.matcher(text).replaceAll(m -> "%,d원".formatted(number(m.group(1))));
-            return new Reply(text.contains(UNKNOWN) ? askStaff(question, text) : text, sources(text), proposal, looked, List.copyOf(talk.bookings().keySet()));
+            List<Source> sources = sources(text);
+            boolean onlyRules = proposal == null && looked.stream().allMatch(l -> l.tool().equals("look_up_rules"));
+            boolean unknown = text.contains(UNKNOWN) || onlyRules && sources.isEmpty() && SOUNDS_UNKNOWN.matcher(text).matches();
+            return new Reply(unknown ? askStaff(question, text) : text, sources, proposal, looked, List.copyOf(talk.bookings().keySet()));
         }
     }
 
