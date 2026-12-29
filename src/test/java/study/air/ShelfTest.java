@@ -97,6 +97,22 @@ class ShelfTest extends AirTest {
         assertThat(seats()).isEmpty();
     }
 
+    /** 빈 데이터베이스로 처음 켜면 이렇게 된다. Oracle이 도중에 조인 방법을 바꾸는 계획을 고르고, 그 계획은 커밋 번호 하나를 잃어버린다. */
+    @Test
+    void 표가_비었을_때_세운_실행_계획으로도_모든_편이_보인다() {
+        for (int i = 0; i < 60; i++) {
+            flight("ZX101", day.atTime(9, 0).plusMinutes(i), "Y", 5);
+        }
+        List<String> tables = List.of("FLIGHT", "INVENTORY");
+        tables.forEach(t -> jdbc.execute("BEGIN DBMS_STATS.SET_TABLE_STATS(USER, '" + t + "', numrows => 1, numblks => 1, no_invalidate => FALSE); END;"));
+        try {
+            shelf.refill();
+            assertThat(seats()).hasSize(60);
+        } finally {
+            tables.forEach(t -> jdbc.execute("BEGIN DBMS_STATS.DELETE_TABLE_STATS(USER, '" + t + "', no_invalidate => FALSE); END;"));
+        }
+    }
+
     private List<Integer> seats() {
         return shown().stream().map(ClassSeats::bookableSeats).toList();
     }

@@ -99,7 +99,7 @@ class SlowQueries {
                     SELECT id FROM pnr WHERE CASE WHEN status IN ('HELD', 'WAITLISTED') THEN ticketing_limit END < LOCALTIMESTAMP FETCH FIRST 500 ROWS ONLY""", 5)};
 
     static final String CHANGED = """
-            SELECT f.id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled,
+            SELECT /*+ NO_ADAPTIVE_PLAN */ f.id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled,
                    i.booking_class, b.name, i.amount, i.amount + s.adult AS total, i.available, GREATEST(f.ORA_ROWSCN, i.ORA_ROWSCN, b.ORA_ROWSCN, s.scn) AS scn
               FROM flight f JOIN inventory i ON i.flight_id = f.id JOIN fare_brand b ON b.booking_class = i.booking_class
              CROSS JOIN (SELECT SUM(adult) AS adult, MAX(ORA_ROWSCN) AS scn FROM surcharge) s
