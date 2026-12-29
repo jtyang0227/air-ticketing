@@ -34,6 +34,8 @@ public class Rebooking {
     static final int WAIVED_DELAY = 60;
     /** 원래 시각에서 이 안에 뜨는 편으로만 옮긴다. 더 늦은 편으로는 마음대로 옮기지 않고 손님이 고르게 한다. */
     private static final Duration WITHIN = Duration.ofHours(24);
+    /** 알린 지 이만큼 지나지 않은 것은 3초마다 살피고, 나머지는 1분마다 살핀다. */
+    private static final Duration JUST_ANNOUNCED = Duration.ofMinutes(10);
     private static final Logger log = LoggerFactory.getLogger(Rebooking.class);
 
     private record Done(Outcome outcome, Long toFlightId, String notice) {
@@ -63,8 +65,21 @@ public class Rebooking {
     }
 
     @Scheduled(fixedDelay = 3_000)
+    public void runJustAnnounced() {
+        run(LocalDateTime.now(clock).minus(JUST_ANNOUNCED));
+    }
+
+    /**
+     * 결제가 늦게 끝난 예약이나, 서버가 모두 꺼져 있는 동안 남은 예약까지 찾는다.
+     * 앞으로 떠날 편의 결항을 모두 살피는데 2천 건쯤 쌓이면 한 번에 0.4초가 걸려서 1분에 한 번만 한다.
+     */
+    @Scheduled(fixedDelay = 60_000)
     public void run() {
-        for (Disruption d : disruptions.unfinished(LocalDateTime.now(clock))) {
+        run(null);
+    }
+
+    private void run(LocalDateTime since) {
+        for (Disruption d : disruptions.unfinished(LocalDateTime.now(clock), since)) {
             for (long pnrId : disruptions.untouched(d)) {
                 try {
                     if (!tx.execute(s -> handle(d, pnrId))) {

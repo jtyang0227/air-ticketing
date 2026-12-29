@@ -21,6 +21,7 @@
       FROM disruption d
       JOIN flight f ON f.id = d.flight_id
      WHERE f.departure_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') &gt; CASE d.kind WHEN 'DELAY' THEN #{now} ELSE #{now} - INTERVAL '1' DAY END
+       <if test="since != null">AND d.announced_at &gt;= #{since}</if>
        AND NOT EXISTS (SELECT 1 FROM disruption n WHERE n.flight_id = d.flight_id AND n.id &gt; d.id)
        AND EXISTS (SELECT /*+ LEADING(s p) USE_NL(p) */ 1 FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
                     WHERE s.flight_id = d.flight_id AND <include refid="ready"/> AND <include refid="untouched"/>)

@@ -242,6 +242,20 @@ class DisruptionTest extends AirTest {
     }
 
     @Test
+    void 알린_지_오래된_결항에_남은_예약은_1분마다_도는_차례가_처리한다() {
+        long lost = flight("ZX101", day.atTime(9, 0), "Y", 9);
+        flight("ZX105", day.atTime(12, 30), "Y", 9);
+        Pnr paid = ticketed(lost, "Y", adult());
+        disruptions.cancel(lost, Reason.WEATHER);
+        clock.forward(Duration.ofMinutes(11));   // 서버가 모두 꺼져 있었다
+
+        rebooking.runJustAnnounced();
+        assertThat(flightOf(paid)).isEqualTo("ZX101");
+        rebooking.run();
+        assertThat(flightOf(paid)).isEqualTo("ZX105");
+    }
+
+    @Test
     void 추가_요금을_결제하는_동안_새_편이_결항하면_원래_편에_남고_돈을_돌려준다() {
         long kept = flight("ZX101", day.atTime(9, 0), "M", 9);
         long lost = flight("ZX105", day.atTime(12, 30), "Y", 9);
