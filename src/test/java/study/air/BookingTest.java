@@ -6,64 +6,34 @@ import static study.air.pnr.PassengerType.ADULT;
 import static study.air.pnr.PassengerType.CHILD;
 import static study.air.pnr.PassengerType.HELD_INFANT;
 
-import java.time.Clock;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import study.air.common.BookingException;
 import study.air.flight.Availability;
-import study.air.flight.FlightMapper;
 import study.air.flight.FlightService;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.LocatorGenerator;
-import study.air.pnr.PassengerType;
 import study.air.pnr.Pnr;
 import study.air.pnr.PnrService;
 
-@SpringBootTest
-@ActiveProfiles("test")
-class BookingTest {
+class BookingTest extends AirTest {
     @Autowired PnrService pnrs;
     @Autowired FlightService search;
-    @Autowired FlightMapper flights;
-    @Autowired JdbcTemplate jdbc;
-    @Autowired Clock clock;
     @MockitoSpyBean LocatorGenerator locators;
-
-    LocalDate day;
-
-    @BeforeEach
-    void clean() {
-        for (String table : List.of("pnr_segment", "passenger", "pnr", "inventory", "flight")) {
-            jdbc.update("DELETE FROM " + table);
-        }
-        day = LocalDate.now(clock).plusDays(10);
-    }
 
     @Test
     void 마지막_한_자리를_100명이_동시에_예약하면_한_명만_성공한다() throws Exception {
         long flight = flight("ZX101", day.atTime(9, 0), "K", 1);
 
-        Outcome outcome = together(100, i -> pnrs.book(request(List.of(seg(flight, "K")), adult())));
+        List<String> outcome = together(100, i -> pnrs.book(request(List.of(seg(flight, "K")), adult())));
 
-        assertThat(outcome.success).isEqualTo(1);
-        assertThat(outcome.noSeats).isEqualTo(99);
+        assertThat(outcome).filteredOn("OK"::equals).hasSize(1);
+        assertThat(outcome).filteredOn("NO_SEATS"::equals).hasSize(99);
         assertThat(flights.available(flight, "K")).isZero();
         assertThat(count("pnr")).isEqualTo(1);
     }
@@ -72,9 +42,9 @@ class BookingTest {
     void 열_자리에_세_명씩_동시에_예약하면_세_건만_들어가고_한_자리가_남는다() throws Exception {
         long flight = flight("ZX101", day.atTime(9, 0), "M", 10);
 
-        Outcome outcome = together(30, i -> pnrs.book(request(List.of(seg(flight, "M")), adult(), adult(), child())));
+        List<String> outcome = together(30, i -> pnrs.book(request(List.of(seg(flight, "M")), adult(), adult(), child())));
 
-        assertThat(outcome.success).isEqualTo(3);
+        assertThat(outcome).filteredOn("OK"::equals).hasSize(3);
         assertThat(flights.available(flight, "M")).isEqualTo(1);
     }
 
@@ -85,11 +55,11 @@ class BookingTest {
         long early = flight("ZX101", day.atTime(7, 0), "Y", 200);
         long latest = flight("ZX120", day.plusDays(1).atTime(7, 0), "Y", 200);
 
-        Outcome outcome = together(60, i -> pnrs.book(i % 2 == 0
+        List<String> outcome = together(60, i -> pnrs.book(i % 2 == 0
                 ? request(List.of(seg(early, "Y"), seg(late, "Y")), adult())
                 : request(List.of(seg(early, "Y"), seg(late, "Y"), seg(latest, "Y")), adult())));
 
-        assertThat(outcome.success).isEqualTo(60);
+        assertThat(outcome).filteredOn("OK"::equals).hasSize(60);
         assertThat(flights.available(early, "Y")).isEqualTo(140);
         assertThat(flights.available(late, "Y")).isEqualTo(140);
         assertThat(flights.available(latest, "Y")).isEqualTo(170);
@@ -101,9 +71,9 @@ class BookingTest {
         Pnr held = pnrs.book(request(List.of(seg(flight, "Y")), adult(), adult()));
         pnrs.book(request(List.of(seg(flight, "Y")), adult()));
 
-        Outcome outcome = together(20, i -> pnrs.cancel(held.locator(), "HONG"));
+        List<String> outcome = together(20, i -> pnrs.cancel(held.locator(), "HONG"));
 
-        assertThat(outcome.success).isEqualTo(20);
+        assertThat(outcome).filteredOn("OK"::equals).hasSize(20);
         assertThat(flights.available(flight, "Y")).isEqualTo(4);
         assertThat(pnrs.retrieve(held.locator(), "HONG").status()).isEqualTo("CANCELLED");
     }
@@ -113,7 +83,7 @@ class BookingTest {
         long go = flight("ZX101", day.atTime(9, 0), "Y", 5);
         long back = flight("ZX102", day.plusDays(2).atTime(9, 0), "Y", 0);
 
-        assertCode("NO_SEATS", request(List.of(seg(go, "Y"), seg(back, "Y")), adult()));
+        assertCode("NO_SEATS", () -> pnrs.book(request(List.of(seg(go, "Y"), seg(back, "Y")), adult())));
 
         assertThat(flights.available(go, "Y")).isEqualTo(5);
         assertThat(count("pnr")).isZero();
@@ -135,11 +105,11 @@ class BookingTest {
         long flight = flight("ZX101", day.atTime(9, 0), "Y", 60);
         List<BookingRequest.Segment> s = List.of(seg(flight, "Y"));
 
-        assertCode("ADULT_REQUIRED", request(s, child()));
-        assertCode("INFANT_ADULT", request(s, adult(), infant(null)));
-        assertCode("INFANT_ADULT", request(s, adult(), child(), infant(2)));
-        assertCode("INFANT_ADULT", request(s, adult(), infant(1), infant(1)));
-        assertCode("SEAT_COUNT", request(s, java.util.stream.Stream.generate(BookingTest::adult).limit(10).toArray(BookingRequest.Passenger[]::new)));
+        assertCode("ADULT_REQUIRED", () -> pnrs.book(request(s, child())));
+        assertCode("INFANT_ADULT", () -> pnrs.book(request(s, adult(), infant(null))));
+        assertCode("INFANT_ADULT", () -> pnrs.book(request(s, adult(), child(), infant(2))));
+        assertCode("INFANT_ADULT", () -> pnrs.book(request(s, adult(), infant(1), infant(1))));
+        assertCode("SEAT_COUNT", () -> pnrs.book(request(s, java.util.stream.Stream.generate(BookingTest::adult).limit(10).toArray(BookingRequest.Passenger[]::new))));
         assertThat(flights.available(flight, "Y")).isEqualTo(60);
     }
 
@@ -153,7 +123,7 @@ class BookingTest {
         assertThat(pnrs.book(request(List.of(seg(far, "Y")), adult())).ticketingLimit())
                 .isBetween(now.plusHours(24).minusSeconds(1), now.plusHours(24).plusSeconds(30));
         assertThat(pnrs.book(request(List.of(seg(soon, "Y")), adult())).ticketingLimit()).isEqualTo(now.plusHours(4));
-        assertCode("SALES_CLOSED", request(List.of(seg(closed, "Y")), adult()));
+        assertCode("SALES_CLOSED", () -> pnrs.book(request(List.of(seg(closed, "Y")), adult())));
     }
 
     @Test
@@ -161,8 +131,8 @@ class BookingTest {
         long a = flight("ZX101", day.atTime(9, 0), "Y", 5);
         long b = flight("ZX102", day.atTime(9, 30), "Y", 5);
 
-        assertCode("SEGMENT_ORDER", request(List.of(seg(a, "Y"), seg(b, "Y")), adult()));
-        assertCode("SEGMENT_ORDER", request(List.of(seg(a, "Y"), seg(a, "Y")), adult()));
+        assertCode("SEGMENT_ORDER", () -> pnrs.book(request(List.of(seg(a, "Y"), seg(b, "Y")), adult())));
+        assertCode("SEGMENT_ORDER", () -> pnrs.book(request(List.of(seg(a, "Y"), seg(a, "Y")), adult())));
     }
 
     @Test
@@ -197,86 +167,5 @@ class BookingTest {
         assertThat(found).hasSize(1);
         assertThat(found.getFirst().classes()).containsExactly(new Availability.ClassSeats("Y", 9));
         assertThat(search.search("CJU", "GMP", day, 1)).isEmpty();
-    }
-
-    // ---- 도우미
-
-    record Outcome(int success, int noSeats) {
-    }
-
-    interface Task {
-        Object run(int i);
-    }
-
-    /** n개를 한꺼번에 출발시킨다. 좌석 부족 말고 다른 오류가 나면 시험이 실패한다. */
-    static Outcome together(int n, Task task) throws Exception {
-        AtomicInteger noSeats = new AtomicInteger();
-        CountDownLatch start = new CountDownLatch(1);
-        int success = 0;
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<Boolean>> results = new ArrayList<>();
-            for (int i = 0; i < n; i++) {
-                int no = i;
-                Callable<Boolean> one = () -> {
-                    start.await();
-                    try {
-                        task.run(no);
-                        return true;
-                    } catch (BookingException e) {
-                        if (!e.code().equals("NO_SEATS")) {
-                            throw e;
-                        }
-                        noSeats.incrementAndGet();
-                        return false;
-                    }
-                };
-                results.add(pool.submit(one));
-            }
-            start.countDown();
-            for (Future<Boolean> r : results) {
-                success += r.get(30, TimeUnit.SECONDS) ? 1 : 0;
-            }
-        }
-        return new Outcome(success, noSeats.get());
-    }
-
-    long flight(String no, LocalDateTime departure, String bookingClass, int seats) {
-        flights.addFlight(no, "GMP", "CJU", departure, departure.plusMinutes(70));
-        long id = flights.findId(no, departure);
-        flights.addInventory(id, bookingClass, seats);
-        return id;
-    }
-
-    int count(String table) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
-    }
-
-    void assertCode(String code, BookingRequest request) {
-        assertThatThrownBy(() -> pnrs.book(request))
-                .isInstanceOfSatisfying(BookingException.class, e -> assertThat(e.code()).isEqualTo(code));
-    }
-
-    static BookingRequest request(List<BookingRequest.Segment> segments, BookingRequest.Passenger... passengers) {
-        return new BookingRequest(segments, List.of(passengers), "010-0000-0000");
-    }
-
-    static BookingRequest.Segment seg(long flightId, String bookingClass) {
-        return new BookingRequest.Segment(flightId, bookingClass);
-    }
-
-    static BookingRequest.Passenger adult() {
-        return passenger(ADULT, null);
-    }
-
-    static BookingRequest.Passenger child() {
-        return passenger(CHILD, null);
-    }
-
-    static BookingRequest.Passenger infant(Integer adult) {
-        return passenger(HELD_INFANT, adult);
-    }
-
-    private static BookingRequest.Passenger passenger(PassengerType type, Integer adult) {
-        return new BookingRequest.Passenger(type, "Hong", "Gildong", adult);
     }
 }

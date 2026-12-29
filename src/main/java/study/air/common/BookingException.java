@@ -25,6 +25,10 @@ public class BookingException extends RuntimeException {
         return new BookingException(HttpStatus.CONFLICT, code, message);
     }
 
+    public static BookingException unavailable(String code, String message) {
+        return new BookingException(HttpStatus.SERVICE_UNAVAILABLE, code, message);
+    }
+
     public HttpStatus status() {
         return status;
     }

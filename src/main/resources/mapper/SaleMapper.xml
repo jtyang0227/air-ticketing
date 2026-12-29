@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.sale.SaleMapper">
+  <sql id="sale">SELECT id, name, opens_at, closes_at, admit_limit FROM sale</sql>
+
+  <select id="find" resultType="study.air.sale.Sale"><include refid="sale"/> WHERE id = #{id}</select>
+
+  <select id="notClosed" resultType="study.air.sale.Sale">
+    <include refid="sale"/> WHERE closes_at &gt; #{now} ORDER BY opens_at, id
+  </select>
+
+  <select id="items" resultType="study.air.sale.SaleBoard$Item">
+    SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at,
+           i.booking_class, i.available
+      FROM sale_item s
+      JOIN flight f ON f.id = s.flight_id
+      JOIN inventory i ON i.flight_id = s.flight_id AND i.booking_class = s.booking_class
+     WHERE s.sale_id = #{saleId}
+     ORDER BY f.departure_at, f.id
+  </select>
+
+  <select id="seatsNotClosed" resultType="study.air.sale.SaleMapper$SeatOnSale">
+    SELECT i.sale_id, i.flight_id, i.booking_class
+      FROM sale s JOIN sale_item i ON i.sale_id = s.id
+     WHERE s.closes_at &gt; #{now}
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="key.id" keyColumn="ID">
+    INSERT INTO sale (name, opens_at, closes_at, admit_limit) VALUES (#{name}, #{opensAt}, #{closesAt}, #{admitLimit})
+  </insert>
+
+  <insert id="insertItem">
+    INSERT INTO sale_item (sale_id, flight_id, booking_class) VALUES (#{saleId}, #{flightId}, #{bookingClass})
+  </insert>
+</mapper>

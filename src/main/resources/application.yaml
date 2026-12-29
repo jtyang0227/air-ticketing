@@ -7,11 +7,20 @@ spring:
     hikari:
       maximum-pool-size: 20
       connection-timeout: 10000
+  data.redis:
+    host: ${AIR_REDIS_HOST:localhost}
+    timeout: 1s
 server:
   address: 127.0.0.1
+management.endpoints.web.exposure.include: health,metrics
 mybatis:
   mapper-locations: classpath:mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
 air:
   seed: true
+  practice: true
+  sale:
+    require-line: ${AIR_SALE_REQUIRE_LINE:true}
+    stay: 5m
+    gone: 30s

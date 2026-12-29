@@ -1,5 +1,6 @@
 spring:
   datasource:
     username: air_test
+  data.redis.database: 1
 air:
   seed: false
