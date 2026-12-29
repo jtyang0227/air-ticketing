@@ -28,7 +28,7 @@ air:
     gone: 30s
   agent:
     key: ${GEMINI_API_KEY:}      # 비워 두면 에이전트만 쉬고 나머지는 그대로 돈다
-    models: [gemini-3.5-flash-lite, gemini-3.5-flash]
+    models: [gemini-3.5-flash-lite, gemini-3.1-flash-lite, gemini-3.5-flash]   # 무료 한도는 모델마다 하루 단위로 따로 센다
     embedding: gemini-embedding-001
     timeout: 30s
     recall: 6

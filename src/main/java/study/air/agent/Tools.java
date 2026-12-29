@@ -73,7 +73,7 @@ class Tools {
     record Position(LowestFares.Day day, int rank, int comparedDays, long lowest, long middle, long highest, List<LocalDate> cheapestDays) {
     }
 
-    record WaysBack(Long voidNow, String whyNotVoid, RefundQuote refund) {
+    record WaysBack(String tell, Long voidNow, RefundQuote refund) {
     }
 
     record Change(long charge, long changeFee, long newTotal) {
@@ -181,10 +181,12 @@ class Tools {
         String locator = text(args, "locator");
         String lastName = talk.lastName(locator);
         RefundQuote refund = tickets.refundQuote(locator, lastName);
+        String refundOnly = "환불하면 %,d원을 돌려받는다.".formatted(refund.total());
         try {
-            return new WaysBack(tickets.voidQuote(locator, lastName), null, refund);
+            long all = tickets.voidQuote(locator, lastName);
+            return new WaysBack("오늘 발권해서 무효로 할 수 있고, 그러면 %,d원을 돌려받는다. %s 손님이 해 달라고 했으면 VOID로 propose를 부른다.".formatted(all, refundOnly), all, refund);
         } catch (BookingException e) {
-            return new WaysBack(null, e.getMessage(), refund);
+            return new WaysBack(e.getMessage() + " 그래서 무효는 안 된다. " + refundOnly + " 손님이 해 달라고 했으면 REFUND로 propose를 부른다.", null, refund);
         }
     }
 

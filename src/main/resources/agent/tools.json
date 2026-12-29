@@ -56,7 +56,7 @@
   },
   {
     "name": "quote_refund",
-    "description": "항공권이 나온 예약을 지금 없던 일로 하면 얼마를 돌려받는지 알려 준다. voidNow는 무효로 할 때 돌려받는 돈이고, 비어 있으면 whyNotVoid의 까닭으로 무효로 할 수 없다. refund는 환불로 할 때다.",
+    "description": "항공권이 나온 예약을 지금 없던 일로 하면 얼마를 돌려받는지 알려 준다. tell을 먼저 읽는다. voidNow는 무효로 할 때, refund는 환불로 할 때 돌려받는 돈이다.",
     "parameters": {"type": "object", "properties": {"locator": {"type": "string"}}, "required": ["locator"]}
   },
   {

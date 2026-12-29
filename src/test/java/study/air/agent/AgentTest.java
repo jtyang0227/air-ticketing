@@ -98,6 +98,28 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 해_달라고_했는데_되물으면_바로_확인_단추를_내놓게_한다() {
+        Pnr sold = sold("Y", day.atTime(9, 0));
+        agent.open(talk, sold.locator(), "HONG");
+        gemini.calls("quote_refund", "{\"locator\":\"" + sold.locator() + "\"}").says("101,700원을 돌려받습니다. 무효로 하시겠습니까?")
+                .calls("propose", "{\"action\":\"VOID\",\"locator\":\"" + sold.locator() + "\"}").says("101,700원을 돌려받습니다. 단추를 눌러 주세요.");
+        assertThat(agent.ask(talk, "무효로 해 주세요").proposal().amount()).isEqualTo(101_700);
+
+        gemini.says("무효로 하면 101,700원을 돌려받습니다. 원하시면 말씀해 주세요.");
+        assertThat(agent.ask(talk, "무효로 하면 얼마예요?").proposal()).as("묻기만 했으면 답만 한다").isNull();
+    }
+
+    @Test
+    void 말을_거듭_틀려도_코드가_계산한_확인_단추는_쓸_수_있다() {
+        Pnr sold = sold("Y", day.atTime(9, 0));
+        agent.open(talk, sold.locator(), "HONG");
+        gemini.calls("propose", "{\"action\":\"VOID\",\"locator\":\"" + sold.locator() + "\"}").says("99,000원을 돌려받습니다.").says("무효로 했습니다.").says("다 됐습니다.");
+        Reply reply = agent.ask(talk, "무효로 해 주세요");
+        assertThat(reply.text()).startsWith("아래에 적힌 금액");
+        assertThat(reply.proposal().amount()).isEqualTo(101_700);
+    }
+
+    @Test
     void 여러_번_한꺼번에_눌러도_한_번만_결제된다() throws Exception {
         flight("ZX101", day.atTime(9, 0), "Y", 5);
         Pnr held = held("Y");
@@ -169,7 +191,7 @@ class AgentTest extends AirTest {
         assertThat(agent.ask(talk, "환불하면 얼마예요?").text()).startsWith("금액은 예약을");
         assertThat(gemini.requests.getLast().toString()).contains("97,000원은(는) 도구 결과에도 기억에도 없다");
 
-        gemini.says("9만 7천원입니다.").says("약 97,000원입니다.");
+        gemini.says("9만 7천원입니다.").says("약 97,000원입니다.").says("97,000원쯤입니다.");
         assertThat(agent.ask(talk, "대충이라도요").text()).contains("확인하지 못해");
         gemini.says("10만 원 아래로는 찾지 못했습니다.");
         assertThat(agent.ask(talk, "100,000원보다 싼 편이 있나요?").text()).as("손님이 말한 금액은 그대로 말해도 된다").startsWith("10만 원");

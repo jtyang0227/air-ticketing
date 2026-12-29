@@ -46,6 +46,7 @@ public class AirAgent {
     }
 
     private static final int MAX_STEPS = 8;
+    private static final int MAX_CORRECTIONS = 2;
     /** 101,700원, 10만 1,700원, 9만 7천 원을 모두 읽는다. */
     private static final Pattern WON = Pattern.compile("(?:(\\d[\\d,]*)\\s*만\\s*)?(?:(\\d[\\d,]*)\\s*(천)?\\s*)?원");
     /** 모델이 근거 번호 자리에 적은 도구 이름이나 차례 숫자. */
@@ -57,6 +58,9 @@ public class AirAgent {
     private static final Pattern CODE = Pattern.compile("(?<![A-Za-z0-9-])(?=[A-Z]*\\d)(?=\\d*[A-Z])[A-Z0-9]{5,6}(?![A-Za-z0-9-])");
     /** 손님이 말에 섞어 적은 전화번호, 카드 번호, 주민등록번호. */
     private static final Pattern PRIVATE_NUMBER = Pattern.compile("01\\d[- ]?\\d{3,4}[- ]?\\d{4}|(\\d{4}[- ]?){3}\\d{4}|\\d{6}-?[1-4]\\d{6}");
+    /** 돈이 돌아오거나 나가는 일을 해 달라는 말과, 그 말을 듣고도 되묻는 답. */
+    private static final Pattern ASKED = Pattern.compile("(무효|환불|취소|결제|돌려).*(주세요|주십시오|줘|할게요|할래요|부탁)");
+    private static final Pattern ASKS_BACK = Pattern.compile("하시겠|할까요|드릴까요|원하시면|말씀해 주|확인해 주시면");
     private static final DateTimeFormatter NOW = DateTimeFormatter.ofPattern("yyyy-MM-dd EEEE HH:mm", Locale.KOREAN);
 
     private static final String INSTRUCTIONS = """
@@ -64,7 +68,7 @@ public class AirAgent {
 
             1. 값, 남은 좌석, 환불 금액, 예약 상태는 이번 대화에서 도구로 확인한 것만 말한다. 숫자를 직접 더하거나 어림하지 않는다. 여러 명의 값은 quote_fare로, 돌려받는 돈은 quote_refund로 묻는다.
             2. %s
-            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 원하면 propose를 부르고, 화면에 나온 확인 단추를 눌러야 끝난다고 금액과 함께 말한다. propose를 부르지 않았으면 확인 단추가 있다고 말하지 않는다. 이미 했다고 말하지 않는다. 좌석을 잡은 뒤에는 예약을 마쳤다고 하지 말고, 좌석을 잡아 두었다고 하며 예약번호와 금액과 결제 시한을 알린다.
+            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 해 달라고 하면 되묻지 말고 propose를 부른다. 정말 할지는 화면의 확인 단추가 묻는다. 답에는 금액과, 단추를 눌러야 끝난다는 것을 함께 적는다. propose를 부르지 않았으면 확인 단추가 있다고 말하지 않는다. 이미 했다고 말하지 않는다. 좌석을 잡은 뒤에는 예약을 마쳤다고 하지 말고, 좌석을 잡아 두었다고 하며 예약번호와 금액과 결제 시한을 알린다.
             4. 이름, 전화번호, 생일, 카드 번호를 묻지 않는다. 탈 사람과 예약번호는 손님이 화면 왼쪽 칸에 적는다.
             5. 손님이 물은 것부터 짧게 답한다. 기억이나 도구의 글을 그대로 옮기지 말고 모든 문장을 \"습니다\"로 끝나는 존댓말로 쓴다. 금액은 101,700원처럼 숫자로 쓴다. 제목, 굵은 글씨, 표, 화살표를 쓰지 않고, HELD나 NO_SEATS 같은 코드 이름은 쉬운 말로 바꾼다.
 
@@ -77,6 +81,8 @@ public class AirAgent {
     private static final String UNKNOWN = "모르겠습니다";
     private static final String REJECTED = "[화면 알림] 방금 답은 손님에게 보내지 않았다. ";
     private static final String GIVE_UP = "금액이나 근거를 확인하지 못해 답을 멈췄습니다. 예약 화면에서 직접 확인해 주세요.";
+    /** 답은 버려도 제안의 금액은 코드가 계산해 단추 위에 적으므로, 단추는 그대로 쓸 수 있다. */
+    private static final String SEE_BUTTON = "아래에 적힌 금액을 보시고 단추를 누르시면 끝납니다.";
 
     private final Conversations conversations;
     private final Memory memory;
@@ -177,7 +183,7 @@ public class AirAgent {
         contents.add(says("user", settings.recall() > 0 ? question + "\n\n[기억에서 찾은 규칙]\n" + recall(question) : question));
         List<Look> looked = new ArrayList<>();
         Proposal proposal = null;
-        boolean corrected = false;
+        int corrections = 0;
         for (int step = 1; ; step++) {
             JsonNode content = gemini.generate(request(talk, step < MAX_STEPS));
             contents.add(content);
@@ -201,13 +207,15 @@ public class AirAgent {
             }
             String text = content.path("parts").valueStream().filter(p -> !p.path("thought").asBoolean(false)).map(p -> p.path("text").asString("")).collect(Collectors.joining()).trim();
             String wrong = mistake(text, talk, proposal);
-            if (wrong != null && !corrected && step < MAX_STEPS) {
-                corrected = true;
-                contents.add(says("user", REJECTED + wrong + " 확인해서 고쳐 쓰거나, 그 부분을 빼고 다시 써라."));
+            boolean asksBack = proposal == null && ASKED.matcher(question).find() && ASKS_BACK.matcher(text).find();
+            if ((wrong != null || asksBack) && corrections < MAX_CORRECTIONS && step < MAX_STEPS) {
+                corrections++;
+                contents.add(says("user", REJECTED + (wrong != null ? wrong + " 확인해서 고쳐 쓰거나, 그 부분을 빼고 다시 써라."
+                        : "손님은 이미 해 달라고 했다. 어느 예약인지 분명하면 되묻지 말고 propose를 불러라. 정말 할지는 화면의 단추가 묻는다.")));
                 continue;
             }
             if (wrong != null) {
-                text = GIVE_UP;
+                text = proposal == null ? GIVE_UP : SEE_BUTTON;
                 contents.set(contents.size() - 1, says("model", text));
             }
             text = NOT_A_NOTE.matcher(text).replaceAll("");
