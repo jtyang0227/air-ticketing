@@ -50,7 +50,7 @@ class Tools {
 
     /** 모델에게 보여 주는 예약. 보여 줄 것만 골라 담는다. */
     record Booking(String locator, Pnr.Status status, Pnr.Closing closedBecause, LocalDateTime payBy, Long total, Map<String, Long> amounts,
-                   List<Pnr.Segment> segments, List<PassengerType> travellers, List<Paper> tickets) {
+                   List<Pnr.Segment> segments, List<Pnr.Trouble> troubles, List<PassengerType> travellers, List<Paper> tickets) {
         /** 항공권 한 장. 번호는 화면에서만 보여 준다. */
         record Paper(int traveller, String status, LocalDateTime issuedAt, boolean reissued, List<Pnr.Coupon> coupons) {
         }
@@ -58,7 +58,7 @@ class Tools {
         static Booking of(Pnr p) {
             return new Booking(p.locator(), p.status(), p.cancelReason(), p.status() == Pnr.Status.HELD ? p.ticketingLimit() : null, p.total(),
                     p.fare().stream().collect(Collectors.groupingBy(FareItem::code, LinkedHashMap::new, Collectors.summingLong(FareItem::amount))),
-                    p.segments(), p.passengers().stream().map(Pnr.Passenger::type).toList(),
+                    p.segments(), p.troubles(), p.passengers().stream().map(Pnr.Passenger::type).toList(),
                     p.tickets().stream().map(t -> new Paper(t.passengerNo(), t.status(), t.issuedAt(), t.originalNo() != null, t.coupons())).toList());
         }
     }
@@ -76,7 +76,7 @@ class Tools {
     record WaysBack(String tell, Long voidNow, RefundQuote refund) {
     }
 
-    record Change(long charge, long changeFee, long newTotal) {
+    record Change(long charge, long changeFee, long newTotal, boolean waived) {
     }
 
     private record Refused(String error, String message) {
@@ -181,7 +181,8 @@ class Tools {
         String locator = text(args, "locator");
         String lastName = talk.lastName(locator);
         RefundQuote refund = tickets.refundQuote(locator, lastName);
-        String refundOnly = "환불하면 %,d원을 돌려받는다.".formatted(refund.total());
+        String refundOnly = "환불하면 %,d원을 돌려받는다.%s".formatted(refund.total(),
+                refund.lines().stream().allMatch(RefundQuote.Line::waived) ? " 결항이나 지연 때문이라 수수료 없이 모두 돌려주는 값이다." : "");
         try {
             long all = tickets.voidQuote(locator, lastName);
             return new WaysBack("오늘 발권해서 무효로 할 수 있고, 그러면 %,d원을 돌려받는다. %s 손님이 해 달라고 했으면 VOID로 propose를 부른다.".formatted(all, refundOnly), all, refund);
@@ -193,7 +194,7 @@ class Tools {
     private Change change(JsonNode args, Conversation talk) {
         String locator = text(args, "locator");
         ReissueQuote quote = tickets.reissueQuote(locator, talk.lastName(locator), args.path("segmentNo").asInt(), seat(args));
-        return new Change(quote.charge(), quote.changeFee(), quote.newTotal());
+        return new Change(quote.charge(), quote.changeFee(), quote.newTotal(), quote.waived());
     }
 
     private Booking hold(JsonNode args, Conversation talk) {

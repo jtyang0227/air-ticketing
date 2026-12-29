@@ -5,7 +5,7 @@ import java.util.List;
 
 /** 검색 결과 한 편. */
 public record Availability(long flightId, String flightNo, String origin, String destination,
-                           LocalDateTime departureAt, LocalDateTime arrivalAt, List<ClassSeats> classes) {
+                           LocalDateTime departureAt, LocalDateTime arrivalAt, int delayMinutes, List<ClassSeats> classes) {
     /**
      * total은 어른 한 명의 운임에 세금과 수수료를 더한 값이다. bookableSeats는 실제로 더 남아 있어도 9까지만 보여 준다.
      * waitlist가 참이면 좌석이 모자라 대기만 받을 수 있다.
@@ -15,7 +15,7 @@ public record Availability(long flightId, String flightNo, String origin, String
 
     /** DB에서 읽은 한 줄(항공편 × 등급). */
     public record Row(long flightId, String flightNo, String origin, String destination,
-                      LocalDateTime departureAt, LocalDateTime arrivalAt, String bookingClass, String brand, long fare, long total,
-                      int available) {
+                      LocalDateTime departureAt, LocalDateTime arrivalAt, int delayMinutes, String bookingClass, String brand,
+                      long fare, long total, int available) {
     }
 }

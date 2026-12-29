@@ -32,11 +32,24 @@
   <select id="lockIfFree" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE id = #{id} FOR UPDATE SKIP LOCKED</select>
 
   <select id="segments" resultType="study.air.pnr.Pnr$Segment">
-    SELECT s.segment_no, s.flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, s.booking_class, s.seats
+    SELECT s.segment_no, s.flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, f.delay_minutes,
+           NVL2(f.cancelled_at, 1, 0) AS cancelled, s.booking_class, s.seats, s.waived
       FROM pnr_segment s
       JOIN flight f ON f.id = s.flight_id
      WHERE s.pnr_id = #{pnrId}
      ORDER BY s.segment_no
+  </select>
+
+  <select id="troubles" resultType="study.air.pnr.Pnr$Trouble">
+    SELECT d.kind, d.reason, h.segment_no, f.flight_no, f.departure_at, d.delay_minutes, h.outcome,
+           t.flight_no AS moved_to, t.departure_at AS moved_departure_at, n.body AS message, n.created_at AS told_at
+      FROM disruption_pnr h
+      JOIN disruption d ON d.id = h.disruption_id
+      JOIN notice n ON n.id = h.notice_id
+      JOIN flight f ON f.id = d.flight_id
+      LEFT JOIN flight t ON t.id = h.to_flight_id
+     WHERE h.pnr_id = #{pnrId}
+     ORDER BY d.id DESC
   </select>
 
   <select id="passengers" resultType="study.air.pnr.Pnr$Passenger">
@@ -69,8 +82,10 @@
   <update id="confirm">UPDATE pnr SET status = 'HELD', ticketing_limit = #{limit} WHERE id = #{id}</update>
 
   <update id="changeSegment">
-    UPDATE pnr_segment SET flight_id = #{to.flightId}, booking_class = #{to.bookingClass} WHERE pnr_id = #{id} AND segment_no = #{no}
+    UPDATE pnr_segment SET flight_id = #{to.flightId}, booking_class = #{to.bookingClass}, waived = 0 WHERE pnr_id = #{id} AND segment_no = #{no}
   </update>
+
+  <update id="waive">UPDATE pnr_segment SET waived = 1 WHERE pnr_id = #{id}</update>
 
   <update id="close">
     UPDATE pnr SET status = 'CANCELLED', cancel_reason = #{reason}, cancelled_at = #{now} WHERE id = #{id}

@@ -64,6 +64,7 @@ public class TicketService {
                 return null;
             }
             PnrService.requireHeld(row.status());
+            PnrService.requireFlying(pnrRows.segments(row.id()));
             if (row.ticketingLimit().isBefore(now())) {
                 throw BookingException.conflict("TIME_LIMIT_PASSED", "발권 시한이 지난 예약입니다.");
             }

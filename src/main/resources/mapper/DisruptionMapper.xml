@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.disruption.DisruptionMapper">
+  <insert id="add">
+    INSERT INTO disruption (flight_id, kind, reason, delay_minutes, announced_at) VALUES (#{flightId}, #{kind}, #{reason}, #{minutes}, #{now})
+  </insert>
+
+  <!-- 결항이나 지연 d가 손대야 하는 예약 p. 30분 넘게 늦어지면 알리고, 전에 알린 손님에게는 작은 변경도 알린다. -->
+  <sql id="untouched">
+    NOT EXISTS (SELECT 1 FROM disruption_pnr h WHERE h.disruption_id = d.id AND h.pnr_id = p.id)
+    AND (d.kind = 'CANCEL' OR d.delay_minutes &gt;= 30
+         OR EXISTS (SELECT 1 FROM disruption_pnr h JOIN disruption o ON o.id = h.disruption_id WHERE o.flight_id = d.flight_id AND h.pnr_id = p.id))
+  </sql>
+
+  <sql id="ready">(p.status IN ('HELD', 'TICKETED') OR (d.kind = 'CANCEL' AND p.status = 'WAITLISTED'))</sql>
+
+  <select id="unfinished" resultType="study.air.disruption.Disruption">
+    SELECT d.id, d.flight_id, d.kind, d.reason, d.delay_minutes, d.announced_at
+      FROM disruption d
+      JOIN flight f ON f.id = d.flight_id
+     WHERE f.departure_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') &gt; CASE d.kind WHEN 'DELAY' THEN #{now} ELSE #{now} - INTERVAL '1' DAY END
+       AND NOT EXISTS (SELECT 1 FROM disruption n WHERE n.flight_id = d.flight_id AND n.id &gt; d.id)
+       AND EXISTS (SELECT 1 FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
+                    WHERE s.flight_id = d.flight_id AND <include refid="ready"/> AND <include refid="untouched"/>)
+     ORDER BY f.departure_at, f.id
+  </select>
+
+  <select id="untouched" resultType="long">
+    SELECT p.id
+      FROM disruption d
+      JOIN pnr_segment s ON s.flight_id = d.flight_id
+      JOIN pnr p ON p.id = s.pnr_id
+     WHERE d.id = #{d.id} AND <include refid="ready"/> AND <include refid="untouched"/>
+     ORDER BY p.id
+  </select>
+
+  <select id="lockIfFree" resultType="long">SELECT id FROM disruption WHERE id = #{id} FOR UPDATE SKIP LOCKED</select>
+
+  <select id="handled" resultType="boolean">SELECT COUNT(*) FROM disruption_pnr WHERE disruption_id = #{id} AND pnr_id = #{pnrId}</select>
+
+  <insert id="handle">
+    INSERT INTO disruption_pnr (disruption_id, pnr_id, segment_no, outcome, to_flight_id, notice_id, handled_at)
+    VALUES (#{id}, #{pnrId}, #{segmentNo}, #{outcome}, #{toFlightId,jdbcType=NUMERIC}, #{noticeId}, #{now})
+  </insert>
+
+  <!-- 결제까지 한 시간도 주지 않는 등급이 특가다. 여기로 옮기면 특가 대기열에서 기다리는 손님의 좌석을 쓰게 된다. -->
+  <select id="seatsFor" resultType="study.air.disruption.DisruptionMapper$Seat">
+    SELECT flight_id, booking_class, flight_no, leaves_at, lands_at
+      FROM (SELECT f.id AS flight_id, i.booking_class, f.flight_no,
+                   f.departure_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') AS leaves_at,
+                   f.arrival_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') AS lands_at
+              FROM flight f
+              JOIN inventory i ON i.flight_id = f.id
+              JOIN fare_brand b ON b.booking_class = i.booking_class
+             WHERE f.origin = #{lost.origin} AND f.destination = #{lost.destination}
+               AND f.departure_at &gt;= #{open} AND f.departure_at &lt;= #{until}
+               AND f.cancelled_at IS NULL
+               AND b.ticketing_minutes &gt;= 60
+               AND i.available &gt;= #{lost.seats})
+     WHERE leaves_at &gt;= #{lost.departureAt} AND leaves_at &lt;= #{until}
+     ORDER BY leaves_at, CASE booking_class WHEN #{lost.bookingClass} THEN 0 ELSE 1 END, booking_class
+  </select>
+
+  <select id="day" resultType="study.air.disruption.Operations$Row">
+    SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled, d.reason,
+           (SELECT NVL(SUM(s.seats), 0) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
+             WHERE s.flight_id = f.id AND p.status IN ('HELD', 'TICKETING', 'TICKETED')) AS booked,
+           (SELECT COUNT(*) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
+             WHERE s.flight_id = d.flight_id AND (<include refid="ready"/> OR p.status = 'TICKETING') AND <include refid="untouched"/>) AS remaining,
+           NVL(o.moved, 0) AS moved, NVL(o.choice, 0) AS choice, NVL(o.closed, 0) AS closed, NVL(o.told, 0) AS told
+      FROM flight f
+      LEFT JOIN (SELECT * FROM disruption WHERE id IN (SELECT MAX(id) FROM disruption GROUP BY flight_id)) d ON d.flight_id = f.id
+      LEFT JOIN (SELECT disruption_id, COUNT(CASE outcome WHEN 'MOVED' THEN 1 END) AS moved, COUNT(CASE outcome WHEN 'CHOICE' THEN 1 END) AS choice,
+                        COUNT(CASE outcome WHEN 'CLOSED' THEN 1 END) AS closed, COUNT(CASE outcome WHEN 'TOLD' THEN 1 END) AS told
+                   FROM disruption_pnr GROUP BY disruption_id) o ON o.disruption_id = d.id
+     WHERE f.departure_at &gt;= #{from} AND f.departure_at &lt; #{to}
+     ORDER BY f.departure_at, f.id
+  </select>
+
+  <select id="choosing" resultType="study.air.disruption.Operations$Choosing">
+    SELECT p.locator, f.flight_no, f.departure_at, s.seats, p.contact_phone
+      FROM flight f
+      JOIN pnr_segment s ON s.flight_id = f.id
+      JOIN pnr p ON p.id = s.pnr_id
+     WHERE f.departure_at &gt;= #{from} AND f.departure_at &lt; #{to}
+       AND f.cancelled_at IS NOT NULL
+       AND p.status = 'TICKETED'
+       AND EXISTS (SELECT 1 FROM disruption_pnr h JOIN disruption d ON d.id = h.disruption_id WHERE d.flight_id = f.id AND h.pnr_id = p.id)
+     ORDER BY f.departure_at, p.id
+  </select>
+</mapper>

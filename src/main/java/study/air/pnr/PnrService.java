@@ -1,7 +1,9 @@
 package study.air.pnr;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -172,6 +174,17 @@ public class PnrService {
         }
     }
 
+    /** 결항한 편이 든 예약은 결제를 받지 않는다. */
+    public static void requireFlying(List<Pnr.Segment> segments) {
+        segments.stream().filter(Pnr.Segment::cancelled).findFirst().ifPresent(s -> {
+            throw cancelledFlight(s.flightNo());
+        });
+    }
+
+    private static BookingException cancelledFlight(String flightNo) {
+        return BookingException.conflict("FLIGHT_CANCELLED", flightNo + "편은 결항됐습니다.");
+    }
+
     public static BookingException paying() {
         return BookingException.conflict("PAYMENT_IN_PROGRESS", "결제 결과를 확인하는 중입니다. 잠시 뒤에 다시 열어 보세요.");
     }
@@ -206,6 +219,12 @@ public class PnrService {
         return old;
     }
 
+    /** 그 편이 이 구간의 앞뒤 며칠 안에 떠나는지. */
+    public boolean near(Pnr.Segment segment, SeatClass to, int days) {
+        LocalDate there = flights.find(to.flightId()).departureAt().toLocalDate();
+        return Math.abs(ChronoUnit.DAYS.between(segment.departureAt().toLocalDate(), there)) <= days;
+    }
+
     public List<PassengerType> types(long pnrId) {
         return pnrs.passengers(pnrId).stream().map(Pnr.Passenger::type).toList();
     }
@@ -217,9 +236,11 @@ public class PnrService {
                 Collectors.mapping(PnrMapper.CouponRow::coupon, Collectors.toList())));
         List<Pnr.Ticket> tickets = pnrs.tickets(id).stream().map(t -> new Pnr.Ticket(t.ticketNo(), t.passengerNo(), t.status(),
                 t.originalNo(), t.issuedAt(), coupons.getOrDefault(t.ticketNo(), List.of()))).toList();
+        List<Pnr.Segment> segments = pnrs.segments(id);
+        boolean troubled = row.cancelReason() == Pnr.Closing.DISRUPTION || segments.stream().anyMatch(s -> s.waived() || s.delayMinutes() > 0);
         return new Pnr(row.locator(), row.status(), row.cancelReason(), row.contactPhone(), row.ticketingOption(), row.ticketingLimit(),
-                stored == null ? null : stored.total(), pnrs.refunded(id), pnrs.segments(id), pnrs.passengers(id),
-                stored == null ? List.of() : stored.items(), tickets);
+                stored == null ? null : stored.total(), pnrs.refunded(id), segments, pnrs.passengers(id),
+                stored == null ? List.of() : stored.items(), tickets, troubled ? pnrs.troubles(id) : List.of());
     }
 
     // ---------- 확인 ----------
@@ -280,15 +301,20 @@ public class PnrService {
         return itinerary;
     }
 
+    /** 결항한 구간은 어차피 바꿔야 하므로 앞뒤를 견줄 때 뺀다. */
     private List<Flight> checkOrder(List<SeatClass> segments) {
         List<Flight> itinerary = new ArrayList<>();
+        Flight before = null;
         for (SeatClass s : segments) {
             Flight flight = flights.find(s.flightId());
             if (flight == null) {
                 throw BookingException.notFound("FLIGHT_NOT_FOUND", "항공편을 찾을 수 없습니다.");
             }
-            if (!itinerary.isEmpty() && !flight.departureAt().isAfter(itinerary.getLast().arrivalAt())) {
-                throw BookingException.invalid("SEGMENT_ORDER", "다음 구간은 앞 구간이 도착한 뒤에 출발해야 합니다.");
+            if (!flight.cancelled()) {
+                if (before != null && !flight.leavesAt().isAfter(before.landsAt())) {
+                    throw BookingException.invalid("SEGMENT_ORDER", "다음 구간은 앞 구간이 도착한 뒤에 출발해야 합니다.");
+                }
+                before = flight;
             }
             itinerary.add(flight);
         }
@@ -296,6 +322,9 @@ public class PnrService {
     }
 
     private static void checkOpen(Flight flight, LocalDateTime now) {
+        if (flight.cancelled()) {
+            throw cancelledFlight(flight.flightNo());
+        }
         if (flight.departureAt().minus(FlightService.SALES_CLOSE).isBefore(now)) {
             throw BookingException.conflict("SALES_CLOSED", flight.flightNo() + "편은 판매가 끝났습니다.");
         }

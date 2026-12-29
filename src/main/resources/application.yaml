@@ -10,6 +10,7 @@ spring:
   data.redis:
     host: ${AIR_REDIS_HOST:localhost}
     timeout: 1s
+  task.scheduling.pool.size: 4      # 결항한 편을 처리하는 동안에도 발권 시한과 결제 확인은 제때 돌게 한다
 server:
   address: 127.0.0.1
 management.endpoints.web.exposure.include: health,metrics

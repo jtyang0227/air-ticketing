@@ -43,6 +43,9 @@ public interface PnrMapper {
 
     List<Pnr.Segment> segments(long pnrId);
 
+    /** 나중에 생긴 것부터. */
+    List<Pnr.Trouble> troubles(long pnrId);
+
     List<Pnr.Passenger> passengers(long pnrId);
 
     List<TicketRow> tickets(long pnrId);
@@ -59,6 +62,9 @@ public interface PnrMapper {
     void confirm(@Param("id") long id, @Param("limit") LocalDateTime limit);
 
     void changeSegment(@Param("id") long id, @Param("no") int no, @Param("to") SeatClass to);
+
+    /** 이 예약의 모든 구간을 수수료 없이 바꾸거나 돌려받을 수 있게 한다. */
+    void waive(long id);
 
     void close(@Param("id") long id, @Param("reason") Pnr.Closing reason, @Param("now") LocalDateTime now);
 

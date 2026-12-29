@@ -10,23 +10,38 @@ import study.air.flight.SeatClass;
 /** 예약 기록. total과 fare는 예약할 때 매겨 저장한 값이고, 대기 예약에는 아직 없다. refunded는 무효나 환불로 돌려준 돈이다. */
 public record Pnr(String locator, Status status, Closing cancelReason, String contactPhone, String ticketingOption,
                   LocalDateTime ticketingLimit, Long total, long refunded, List<Segment> segments, List<Passenger> passengers,
-                  List<FareItem> fare, List<Ticket> tickets) {
+                  List<FareItem> fare, List<Ticket> tickets, List<Trouble> troubles) {
 
     /** 대기, 좌석만 잡음, 결제하는 중, 발권함, 취소함. */
     public enum Status {
         WAITLISTED, HELD, TICKETING, TICKETED, CANCELLED
     }
 
-    /** 예약을 닫은 까닭: 손님 요청, 발권 시한, 무효, 환불. */
+    /** 예약을 닫은 까닭: 손님 요청, 발권 시한, 무효, 환불, 결항. */
     public enum Closing {
-        REQUEST, TIME_LIMIT, VOID, REFUND
+        REQUEST, TIME_LIMIT, VOID, REFUND, DISRUPTION
     }
 
+    /** waived면 결항이나 지연 때문에 수수료 없이 한 번 바꾸거나 낸 돈을 모두 돌려받을 수 있다. */
     public record Segment(int segmentNo, long flightId, String flightNo, String origin, String destination,
-                          LocalDateTime departureAt, LocalDateTime arrivalAt, String bookingClass, int seats) {
+                          LocalDateTime departureAt, LocalDateTime arrivalAt, int delayMinutes, boolean cancelled,
+                          String bookingClass, int seats, boolean waived) {
         public SeatClass seat() {
             return new SeatClass(flightId, bookingClass);
         }
+
+        public LocalDateTime leavesAt() {
+            return departureAt.plusMinutes(delayMinutes);
+        }
+
+        public LocalDateTime landsAt() {
+            return arrivalAt.plusMinutes(delayMinutes);
+        }
+    }
+
+    /** 이 예약에 생긴 결항이나 지연. movedTo는 옮겨 준 편이고, 옮기지 않았으면 비어 있다. message는 손님에게 보낸 문자다. */
+    public record Trouble(String kind, String reason, int segmentNo, String flightNo, LocalDateTime departureAt, int delayMinutes,
+                          String outcome, String movedTo, LocalDateTime movedDepartureAt, String message, LocalDateTime toldAt) {
     }
 
     public record Passenger(int passengerNo, PassengerType type, String lastName, String firstName, Integer associatedAdultNo) {

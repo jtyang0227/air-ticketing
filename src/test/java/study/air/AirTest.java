@@ -44,7 +44,7 @@ public abstract class AirTest {
     /** 등급마다의 어른 운임. */
     private static final Map<String, Long> FARE = Map.of("Y", 89_000L, "M", 62_000L, "K", 19_900L);
     /** 자식 표부터 지워야 하므로 순서가 중요하다. */
-    private static final List<String> TABLES = List.of("agent_step", "agent_proposal", "memory_gap", "lowest_fare", "work_queue", "sales_entry", "reissue", "coupon", "ticket", "payment", "pg_transaction",
+    private static final List<String> TABLES = List.of("sms_message", "disruption_pnr", "notice", "disruption", "agent_step", "agent_proposal", "memory_gap", "lowest_fare", "work_queue", "sales_entry", "reissue", "coupon", "ticket", "payment", "pg_transaction",
             "stored_fare_item", "stored_fare", "sale_item", "sale", "pnr_segment", "passenger", "pnr", "inventory", "flight");
 
     @Autowired protected FlightMapper flights;
@@ -64,12 +64,13 @@ public abstract class AirTest {
     protected void booksBalance() {
         assertThat(jdbc.queryForList("""
                 SELECT i.flight_id, i.booking_class FROM inventory i
-                 WHERE i.capacity <> i.available
+                 WHERE i.closed = 0 AND i.capacity <> i.available
                      + (SELECT NVL(SUM(s.seats), 0) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
                          WHERE s.flight_id = i.flight_id AND s.booking_class = i.booking_class AND p.status IN ('HELD', 'TICKETING', 'TICKETED'))
                      + (SELECT NVL(SUM(s.seats), 0) FROM reissue r JOIN pnr_segment s ON s.pnr_id = r.pnr_id AND s.segment_no = r.segment_no
                          WHERE r.flight_id = i.flight_id AND r.booking_class = i.booking_class AND r.status = 'PENDING')"""))
                 .as("정원 = 남은 좌석 + 잡힌 좌석").isEmpty();
+        assertThat(jdbc.queryForList("SELECT flight_id FROM inventory WHERE closed = 1 AND available > 0")).as("결항한 편에는 팔 좌석이 없다").isEmpty();
         assertThat(jdbc.queryForList("""
                 SELECT p.locator FROM pnr p
                  WHERE (SELECT NVL(SUM(CASE type WHEN 'APPROVE' THEN amount ELSE -amount END), 0) FROM payment
@@ -114,7 +115,11 @@ public abstract class AirTest {
     }
 
     protected long flight(String no, LocalDateTime departure, String bookingClass, int seats) {
-        flights.addFlight(no, "GMP", "CJU", departure, departure.plusMinutes(70));
+        return flight(no, "GMP", "CJU", departure, bookingClass, seats);
+    }
+
+    protected long flight(String no, String from, String to, LocalDateTime departure, String bookingClass, int seats) {
+        flights.addFlight(no, from, to, departure, departure.plusMinutes(70));
         long id = flights.findId(no, departure);
         flights.addInventory(id, bookingClass, seats, FARE.getOrDefault(bookingClass, 50_000L));
         return id;

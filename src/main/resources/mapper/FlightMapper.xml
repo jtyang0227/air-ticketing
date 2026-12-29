@@ -3,7 +3,8 @@
 <mapper namespace="study.air.flight.FlightMapper">
   <select id="search" resultType="study.air.flight.Availability$Row">
     SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at,
-           i.booking_class, b.name AS brand, i.amount AS fare, i.amount + (SELECT SUM(adult) FROM surcharge) AS total, i.available
+           f.delay_minutes, i.booking_class, b.name AS brand, i.amount AS fare,
+           i.amount + (SELECT SUM(adult) FROM surcharge) AS total, i.available
       FROM flight f
       JOIN inventory i ON i.flight_id = f.id
       JOIN fare_brand b ON b.booking_class = i.booking_class
@@ -11,12 +12,17 @@
        AND f.destination = #{destination}
        AND f.departure_at &gt;= #{from}
        AND f.departure_at &lt; #{to}
+       AND f.cancelled_at IS NULL
      ORDER BY f.departure_at, f.id, i.amount DESC
   </select>
 
-  <select id="find" resultType="study.air.flight.Flight">
-    SELECT id, flight_no, origin, destination, departure_at, arrival_at FROM flight WHERE id = #{id}
-  </select>
+  <sql id="flight">
+    SELECT id, flight_no, origin, destination, departure_at, arrival_at, delay_minutes, NVL2(cancelled_at, 1, 0) AS cancelled FROM flight
+  </sql>
+
+  <select id="find" resultType="study.air.flight.Flight"><include refid="flight"/> WHERE id = #{id}</select>
+
+  <select id="lock" resultType="study.air.flight.Flight"><include refid="flight"/> WHERE id = #{id} FOR UPDATE</select>
 
   <update id="takeSeats">
     UPDATE inventory
@@ -31,7 +37,15 @@
        SET available = available + #{seats}
      WHERE flight_id = #{flightId}
        AND booking_class = #{bookingClass}
+       AND closed = 0
   </update>
+
+  <update id="cancel">UPDATE flight SET cancelled_at = #{now} WHERE id = #{id}</update>
+
+  <!-- 닫는다는 표시를 flight가 아니라 좌석 줄에 남긴다. 이 줄의 잠금을 기다리던 예약은 잠금이 풀리면 available을 다시 확인하고 물러난다. -->
+  <update id="closeSales">UPDATE inventory SET available = 0, closed = 1 WHERE flight_id = #{id}</update>
+
+  <update id="delay">UPDATE flight SET delay_minutes = #{minutes} WHERE id = #{id}</update>
 
   <insert id="addFlight">
     INSERT INTO flight (flight_no, origin, destination, departure_at, arrival_at)

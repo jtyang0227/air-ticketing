@@ -41,7 +41,7 @@ public class FlightService {
         Map<Long, Availability> byFlight = new LinkedHashMap<>();
         for (Availability.Row r : flights.search(origin.toUpperCase(), destination.toUpperCase(), from, dayStart.plusDays(1))) {
             byFlight.computeIfAbsent(r.flightId(), id -> new Availability(id, r.flightNo(), r.origin(), r.destination(),
-                            r.departureAt(), r.arrivalAt(), new ArrayList<>()))
+                            r.departureAt(), r.arrivalAt(), r.delayMinutes(), new ArrayList<>()))
                     .classes().add(new Availability.ClassSeats(r.bookingClass(), r.brand(), r.fare(), r.total(), Math.min(r.available(), MAX_SEATS),
                             r.available() < seats));
         }

@@ -26,7 +26,10 @@ import study.air.pnr.Seats;
 /** 항공권을 만들고, 없던 일로 하고, 돌려주고, 바꾼다. 모두 예약을 잠근 트랜잭션 안에서 부른다. */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
-class TicketDesk {
+public class TicketDesk {
+    /** 결항이나 지연을 겪은 손님이 수수료 없이 바꿀 수 있는 날의 폭. 지금 편에서 앞뒤로 센다. */
+    public static final int WAIVED_DAYS = 7;
+
     private final TicketMapper tickets;
     private final PnrService pnrs;
     private final PnrMapper pnrRows;
@@ -47,9 +50,10 @@ class TicketDesk {
     void issue(Pnr.Row row, LocalDateTime now) {
         requirePaying(row);
         List<Pnr.Segment> segments = pnrRows.segments(row.id());
-        if (!now.isBefore(segments.getFirst().departureAt())) {
+        if (!now.isBefore(segments.getFirst().leavesAt())) {
             throw new IllegalStateException(row.locator() + ": 이미 떠난 편이라 발권할 수 없습니다.");
         }
+        PnrService.requireFlying(segments);
         Fares.Stored fare = fares.stored(row.id());
         tickets.issue(row.id(), fare.id(), now);
         tickets.openCoupons(row.id(), segments.stream().map(Pnr.Segment::segmentNo).toList());
@@ -82,7 +86,7 @@ class TicketDesk {
         return refunds.request(row.id(), Payment.Purpose.VOID, paid);
     }
 
-    /** 타지 않은 구간만 규정대로 계산한다. */
+    /** 타지 않은 구간만 규정대로 계산한다. 결항이나 지연을 겪은 구간은 수수료까지 낸 돈을 모두 돌려준다. */
     RefundQuote refundQuote(Pnr.Row row, LocalDateTime now) {
         Set<Integer> open = openSegments(live(row));
         List<FareItem> items = fares.stored(row.id()).items();
@@ -95,12 +99,14 @@ class TicketDesk {
                 if (fare.segmentNo() != segment.segmentNo() || fare.kind() != FareItem.Kind.FARE) {
                     continue;
                 }
-                FareRule rule = fares.rule(fare.code(), FareRule.REFUND, segment.departureAt(), now);
-                long tax = items.stream().filter(i -> i.passengerNo() == fare.passengerNo() && i.segmentNo() == fare.segmentNo() && i.refundable())
-                        .mapToLong(FareItem::amount).sum();
-                long fee = rule.allowed() ? Math.min(rule.fee(), fare.amount()) : 0;
-                long refund = (rule.allowed() ? fare.amount() - fee : 0) + tax;
-                lines.add(new RefundQuote.Line(fare.passengerNo(), fare.segmentNo(), fare.code(), rule.allowed(), fare.amount(), fee, tax, refund));
+                boolean waived = segment.waived();
+                FareRule rule = fares.rule(fare.code(), FareRule.REFUND, segment.leavesAt(), now);
+                boolean allowed = waived || rule.allowed();
+                long extras = items.stream().filter(i -> i.passengerNo() == fare.passengerNo() && i.segmentNo() == fare.segmentNo()
+                        && i.kind() != FareItem.Kind.FARE && (waived || i.refundable())).mapToLong(FareItem::amount).sum();
+                long fee = allowed && !waived ? Math.min(rule.fee(), fare.amount()) : 0;
+                long refund = (allowed ? fare.amount() - fee : 0) + extras;
+                lines.add(new RefundQuote.Line(fare.passengerNo(), fare.segmentNo(), fare.code(), allowed, fare.amount(), fee, extras, refund, waived));
             }
         }
         return new RefundQuote(lines.stream().mapToLong(RefundQuote.Line::refund).sum(), lines);
@@ -124,14 +130,17 @@ class TicketDesk {
             throw BookingException.conflict("COUPON_USED", "이미 탑승한 구간은 바꿀 수 없습니다.");
         }
         Fares.Stored stored = fares.stored(row.id());
+        if (old.waived() && pnrs.near(old, to, WAIVED_DAYS)) {
+            return ReissueQuote.free(stored.total(), stored.items());
+        }
         String basis = stored.items().stream().filter(i -> i.segmentNo() == segmentNo && i.kind() == FareItem.Kind.FARE).findFirst().orElseThrow().code();
-        FareRule rule = fares.rule(basis, FareRule.REISSUE, old.departureAt(), now);
+        FareRule rule = fares.rule(basis, FareRule.REISSUE, old.leavesAt(), now);
         if (!rule.allowed()) {
             throw BookingException.conflict("REISSUE_NOT_ALLOWED", "이 운임은 지금 다른 편으로 바꿀 수 없습니다.");
         }
         List<FareItem> items = fares.requote(stored.items(), pnrs.types(row.id()), segmentNo, to, rule.fee());
         long total = FareItem.total(items);
-        return new ReissueQuote(total - stored.total(), rule.fee() * old.seats(), total, items);
+        return new ReissueQuote(total - stored.total(), rule.fee() * old.seats(), total, false, items);
     }
 
     /** 추가 요금을 결제하는 동안 새 편의 좌석을 먼저 잡아 둔다. */
@@ -167,6 +176,16 @@ class TicketDesk {
         seats.swap(old.seat(), to, old.seats());
         exchange(row, segmentNo, to, quote, now);
         return quote.charge() == 0 ? List.of() : refunds.request(row.id(), Payment.Purpose.REISSUE, -quote.charge());
+    }
+
+    /** 결항한 구간을 우리가 다른 편으로 옮긴다. 돈은 움직이지 않고 운임 규정도 산 그대로다. 새 편의 좌석은 부르는 쪽이 이미 잡았다. */
+    public void move(Pnr.Row row, int segmentNo, SeatClass to, LocalDateTime now) {
+        Fares.Stored fare = fares.stored(row.id());
+        exchange(row, segmentNo, to, ReissueQuote.free(fare.total(), fare.items()), now);
+    }
+
+    public void undoCheckIn(Pnr.Row row, int segmentNo) {
+        tickets.undoCheckIn(row.id(), segmentNo);
     }
 
     /** 옛 항공권은 교환됨으로 남기고, 새 번호를 만들어 원래 번호를 적는다. 이미 탄 구간은 새 항공권에 넣지 않는다. */
