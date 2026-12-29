@@ -4,6 +4,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,9 +14,9 @@ import java.util.regex.Pattern;
 /**
  * 고치기 전과 뒤의 쿼리를 번갈아 재서 걸린 시간의 중간값, 읽은 블록 수, 실제 실행 계획을 보여 준다.
  * 1년 치 데이터(load/big-data.sql)를 넣은 air_load에서만 돌린다.
- *   java -cp ~/.m2/repository/com/oracle/database/jdbc/ojdbc11/<버전>/ojdbc11-<버전>.jar load/SlowQueries.java [settlement|sales|limit|calendar|unanswered|board|trouble|departed]
+ *   java -cp ~/.m2/repository/com/oracle/database/jdbc/ojdbc11/<버전>/ojdbc11-<버전>.jar load/SlowQueries.java [settlement|sales|limit|shelf|unanswered|board|trouble|departed]
  * board는 직원의 운항 화면, trouble은 결항을 겪은 손님의 내 예약 화면이다. 둘은 load/Storm.java로 결항을 만들어 둔 다음에 잰다. board는 결항이 가장 많은 날을 읽는다.
- * departed는 떠난 편을 마무리하려고 찾는 쿼리다.
+ * departed는 떠난 편을 마무리하려고 찾는 쿼리, shelf는 검색 진열대가 1초마다 돌리는 쿼리다.
  */
 class SlowQueries {
     /** prepare는 재기 전에 한 번 돌리는 준비다. 뒤에 만든 인덱스를 앞 쿼리가 쓰지 못하게 가릴 때 쓴다. */
@@ -97,21 +98,16 @@ class SlowQueries {
             new Query("3. 살필 예약만 담은 작은 인덱스", """
                     SELECT id FROM pnr WHERE CASE WHEN status IN ('HELD', 'WAITLISTED') THEN ticketing_limit END < LOCALTIMESTAMP FETCH FIRST 500 ROWS ONLY""", 5)};
 
-    static final Query[] CALENDAR = {
-            new Query("1. 항공편과 좌석을 그때그때 모으기(노선 하나, 31일)", """
-                    SELECT TRUNC(f.departure_at) AS d, i.booking_class, MIN(i.amount) AS amount, SUM(i.available) AS seats
-                      FROM flight f JOIN inventory i ON i.flight_id = f.id
-                     WHERE f.origin = 'GMP' AND f.destination = 'CJU' AND f.departure_at >= SYSDATE AND f.departure_at < TRUNC(SYSDATE) + 31 AND i.available > 0
-                     GROUP BY TRUNC(f.departure_at), i.booking_class""", 5,
-                    "DELETE FROM lowest_fare", """
-                    INSERT INTO lowest_fare (origin, destination, departure_date, booking_class, amount, seats, updated_at)
-                    SELECT f.origin, f.destination, TRUNC(f.departure_at), i.booking_class, MIN(i.amount), SUM(i.available), LOCALTIMESTAMP
-                      FROM flight f JOIN inventory i ON i.flight_id = f.id
-                     WHERE f.departure_at > SYSDATE AND i.available > 0
-                     GROUP BY f.origin, f.destination, TRUNC(f.departure_at), i.booking_class"""),
-            new Query("2. 요약 표에서 읽기", """
-                    SELECT departure_date, booking_class, amount, seats FROM lowest_fare
-                     WHERE origin = 'GMP' AND destination = 'CJU' AND departure_date >= TRUNC(SYSDATE) AND departure_date < TRUNC(SYSDATE) + 31""", 5)};
+    static final String CHANGED = """
+            SELECT f.id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled,
+                   i.booking_class, b.name, i.amount, i.amount + s.adult AS total, i.available, GREATEST(f.ORA_ROWSCN, i.ORA_ROWSCN, b.ORA_ROWSCN, s.scn) AS scn
+              FROM flight f JOIN inventory i ON i.flight_id = f.id JOIN fare_brand b ON b.booking_class = i.booking_class
+             CROSS JOIN (SELECT SUM(adult) AS adult, MAX(ORA_ROWSCN) AS scn FROM surcharge) s
+             WHERE f.departure_at >= :today AND GREATEST(f.ORA_ROWSCN, i.ORA_ROWSCN, b.ORA_ROWSCN, s.scn) > %s""";
+
+    static final Query[] SHELF = {
+            new Query("1. 검색 진열대를 처음 채우기: 앞으로 떠날 편을 모두 읽기", CHANGED.formatted("0"), 3),
+            new Query("2. 1초마다: 그동안 바뀐 것만 읽기", CHANGED.formatted(":scn"), 5)};
 
     static final String UNANSWERED_SQL = """
             SELECT id, pnr_id, type, purpose, approve_id, amount, status, card_last4, pg_no, reason FROM payment
@@ -201,6 +197,8 @@ class SlowQueries {
     static LocalDateTime stormy;
     /** 결항을 겪은 예약 하나. */
     static long troubled;
+    /** 지금까지 커밋한 것 가운데 진열대에 놓이는 표를 바꾼 가장 큰 번호. */
+    static long seen;
 
     public static void main(String[] args) throws Exception {
         String what = args.length == 0 ? "settlement" : args[0];
@@ -209,7 +207,7 @@ class SlowQueries {
             Query[] queries = switch (what) {
                 case "sales" -> SALES;
                 case "limit" -> LIMIT;
-                case "calendar" -> CALENDAR;
+                case "shelf" -> SHELF;
                 case "unanswered" -> UNANSWERED;
                 case "board" -> BOARD;
                 case "trouble" -> TROUBLES;
@@ -229,6 +227,14 @@ class SlowQueries {
                 try (ResultSet r = s.executeQuery("SELECT MAX(pnr_id) FROM disruption_pnr")) {
                     r.next();
                     troubled = r.getLong(1);
+                }
+            }
+            if (what.equals("shelf")) {
+                try (ResultSet r = s.executeQuery("""
+                        SELECT GREATEST((SELECT MAX(ORA_ROWSCN) FROM flight), (SELECT MAX(ORA_ROWSCN) FROM inventory),
+                                        (SELECT MAX(ORA_ROWSCN) FROM fare_brand), (SELECT MAX(ORA_ROWSCN) FROM surcharge)) FROM dual""")) {
+                    r.next();
+                    seen = r.getLong(1);
                 }
             }
             for (Query q : queries) {
@@ -266,11 +272,13 @@ class SlowQueries {
     /** :now 같은 값은 앱처럼 따로 넘긴다. 문장에 적어 넣으면 옵티마이저가 그 값을 보고 앱에서와 다른 계획을 고르기도 한다. */
     static int run(Connection c, String sql) throws SQLException {
         List<Object> values = new ArrayList<>();
-        String text = Pattern.compile(":(now|from|to|pnr)\\b").matcher(sql).replaceAll(m -> {
+        String text = Pattern.compile(":(now|today|from|to|pnr|scn)\\b").matcher(sql).replaceAll(m -> {
             values.add(switch (m.group(1)) {
                 case "from" -> stormy;
                 case "to" -> stormy.plusDays(1);
                 case "pnr" -> troubled;
+                case "scn" -> seen;
+                case "today" -> LocalDate.now().atStartOfDay();
                 default -> LocalDateTime.now().minusMinutes(1);
             });
             return "?";

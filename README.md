@@ -113,7 +113,7 @@ DB를 처음부터 다시 만들려면 `docker compose down -v` 뒤에 다시 �
     ops/servers.sh up        # 서버 두 대와 균형기. http://localhost:8000
     java load/Restart.java   # 다른 창에서. 특가가 열리면 ops/servers.sh deploy
 
-표를 고치는 배포는 두 번 실패하고서야 방법을 찾았다. 무엇을 어떻게 재었고 무엇을 고쳤는지는 [docs/서버-바꾸기.md](docs/서버-바꾸기.md)에 있다.
+표를 고치는 배포는 두 번 실패하고서야 방법을 찾았고, 쓰지 않게 된 표를 지우는 일은 한 버전 뒤로 미뤄야 했다. 무엇을 어떻게 재었고 무엇을 고쳤는지는 [docs/서버-바꾸기.md](docs/서버-바꾸기.md)에 있다.
 
 ## 결항한 날
 

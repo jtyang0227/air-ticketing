@@ -45,7 +45,7 @@ public abstract class AirTest {
     /** 등급마다의 어른 운임. */
     private static final Map<String, Long> FARE = Map.of("Y", 89_000L, "M", 62_000L, "K", 19_900L);
     /** 자식 표부터 지워야 하므로 순서가 중요하다. */
-    private static final List<String> TABLES = List.of("sms_message", "disruption_pnr", "notice", "disruption", "agent_step", "agent_proposal", "memory_gap", "lowest_fare", "work_queue", "sales_entry", "reissue", "boarding", "coupon", "ticket", "payment", "pg_transaction",
+    private static final List<String> TABLES = List.of("sms_message", "disruption_pnr", "notice", "disruption", "agent_step", "agent_proposal", "memory_gap", "work_queue", "sales_entry", "reissue", "boarding", "coupon", "ticket", "payment", "pg_transaction",
             "stored_fare_item", "stored_fare", "sale_item", "sale", "pnr_segment", "passenger", "pnr", "inventory", "flight");
 
     @Autowired protected FlightMapper flights;
