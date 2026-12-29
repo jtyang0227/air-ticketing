@@ -13,8 +13,9 @@ import java.util.regex.Pattern;
 /**
  * 고치기 전과 뒤의 쿼리를 번갈아 재서 걸린 시간의 중간값, 읽은 블록 수, 실제 실행 계획을 보여 준다.
  * 1년 치 데이터(load/big-data.sql)를 넣은 air_load에서만 돌린다.
- *   java -cp ~/.m2/repository/com/oracle/database/jdbc/ojdbc11/<버전>/ojdbc11-<버전>.jar load/SlowQueries.java [settlement|sales|limit|calendar|unanswered|board]
- * board는 직원의 운항 화면이다. load/Storm.java로 결항을 만들어 둔 다음에 재면, 결항이 가장 많은 날을 읽는다.
+ *   java -cp ~/.m2/repository/com/oracle/database/jdbc/ojdbc11/<버전>/ojdbc11-<버전>.jar load/SlowQueries.java [settlement|sales|limit|calendar|unanswered|board|trouble|departed]
+ * board는 직원의 운항 화면, trouble은 결항을 겪은 손님의 내 예약 화면이다. 둘은 load/Storm.java로 결항을 만들어 둔 다음에 잰다. board는 결항이 가장 많은 날을 읽는다.
+ * departed는 떠난 편을 마무리하려고 찾는 쿼리다.
  */
 class SlowQueries {
     /** prepare는 재기 전에 한 번 돌리는 준비다. 뒤에 만든 인덱스를 앞 쿼리가 쓰지 못하게 가릴 때 쓴다. */
@@ -166,8 +167,40 @@ class SlowQueries {
                      WHERE f.departure_at >= :from AND f.departure_at < :to AND h.outcome = 'CHOICE' AND p.status = 'TICKETED'
                      ORDER BY f.departure_at, p.id""", 5)};
 
+    static final String TROUBLES_SQL = """
+            SELECT %s d.kind, d.reason, h.segment_no, f.flight_no, f.departure_at, d.delay_minutes, h.outcome, t.flight_no, t.departure_at, n.body, n.sent_at
+              FROM disruption_pnr h JOIN disruption d ON d.id = h.disruption_id JOIN notice n ON n.id = h.notice_id JOIN flight f ON f.id = d.flight_id
+              LEFT JOIN flight t ON t.id = h.to_flight_id
+             WHERE h.pnr_id = :pnr ORDER BY d.id DESC""";
+
+    static final Query[] TROUBLES = {
+            new Query("1. 손님이 겪은 결항: 순서를 옵티마이저에게 맡기기", TROUBLES_SQL.formatted(""), 5),
+            new Query("2. 손님이 겪은 결항: 그 예약에서 시작하게 하기", TROUBLES_SQL.formatted("/*+ LEADING(h) INDEX(h disruption_pnr_pnr_ix) USE_NL(d n f t) */"), 5)};
+
+    static final String OPEN = "CASE WHEN departed = 0 THEN flight_id END";
+    static final String LEFT_NOW = "f.cancelled_at IS NULL AND f.departure_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') <= :now";
+
+    static final Query[] DEPARTED = {
+            new Query("1. 떠난 편: 마무리하지 않은 편에 드는지 보기", "SELECT f.id FROM flight f WHERE f.id IN (SELECT %1$s FROM boarding WHERE %1$s IS NOT NULL) AND %2$s".formatted(OPEN, LEFT_NOW), 5,
+                    // 결항하지 않은 편의 항공권은 모두 탄 것으로 적고, 하루치인 120편만 아직 마무리하지 않은 것으로 둔다.
+                    """
+                    INSERT INTO boarding (ticket_no, coupon_no, flight_id, seat_no, sequence_no, checked_in_at, departed)
+                    SELECT ticket_no, coupon_no, flight_id, (TRUNC((n - 1) / 6) + 1) || SUBSTR('ABCDEF', MOD(n - 1, 6) + 1, 1), n, LOCALTIMESTAMP, 1
+                      FROM (SELECT c.ticket_no, c.coupon_no, c.flight_id, ROW_NUMBER() OVER (PARTITION BY c.flight_id ORDER BY c.ticket_no) AS n
+                              FROM coupon c JOIN ticket t ON t.ticket_no = c.ticket_no JOIN flight f ON f.id = c.flight_id
+                             WHERE t.status = 'ISSUED' AND f.cancelled_at IS NULL)
+                     WHERE NOT EXISTS (SELECT 1 FROM boarding)""",
+                    "UPDATE boarding SET departed = 1 WHERE departed = 0",
+                    "UPDATE boarding SET departed = 0 WHERE flight_id IN (SELECT flight_id FROM boarding GROUP BY flight_id ORDER BY COUNT(*) DESC, flight_id FETCH FIRST 120 ROWS ONLY)"),
+            new Query("2. 떠난 편: 마무리하지 않은 편을 먼저 추려 하나씩 찾아가기", """
+                    SELECT /*+ NO_MERGE(b) LEADING(b) USE_NL(f) */ f.id
+                      FROM (SELECT DISTINCT %1$s AS flight_id FROM boarding WHERE %1$s IS NOT NULL) b JOIN flight f ON f.id = b.flight_id
+                     WHERE %2$s""".formatted(OPEN, LEFT_NOW), 5)};
+
     /** 결항이 가장 많은 날. */
     static LocalDateTime stormy;
+    /** 결항을 겪은 예약 하나. */
+    static long troubled;
 
     public static void main(String[] args) throws Exception {
         String what = args.length == 0 ? "settlement" : args[0];
@@ -179,6 +212,8 @@ class SlowQueries {
                 case "calendar" -> CALENDAR;
                 case "unanswered" -> UNANSWERED;
                 case "board" -> BOARD;
+                case "trouble" -> TROUBLES;
+                case "departed" -> DEPARTED;
                 default -> SETTLEMENT;
             };
             if (what.equals("board")) {
@@ -188,6 +223,12 @@ class SlowQueries {
                     }
                     stormy = r.getObject(1, LocalDateTime.class);
                     System.out.printf("%s, 결항 %d편%n", stormy.toLocalDate(), r.getInt(2));
+                }
+            }
+            if (what.equals("trouble")) {
+                try (ResultSet r = s.executeQuery("SELECT MAX(pnr_id) FROM disruption_pnr")) {
+                    r.next();
+                    troubled = r.getLong(1);
                 }
             }
             for (Query q : queries) {
@@ -222,13 +263,14 @@ class SlowQueries {
         }
     }
 
-    /** :now, :from, :to는 앱처럼 값으로 넘긴다. 문장에 적어 넣으면 옵티마이저가 그 값을 보고 앱에서와 다른 계획을 고르기도 한다. */
+    /** :now 같은 값은 앱처럼 따로 넘긴다. 문장에 적어 넣으면 옵티마이저가 그 값을 보고 앱에서와 다른 계획을 고르기도 한다. */
     static int run(Connection c, String sql) throws SQLException {
-        List<LocalDateTime> values = new ArrayList<>();
-        String text = Pattern.compile(":(now|from|to)\\b").matcher(sql).replaceAll(m -> {
+        List<Object> values = new ArrayList<>();
+        String text = Pattern.compile(":(now|from|to|pnr)\\b").matcher(sql).replaceAll(m -> {
             values.add(switch (m.group(1)) {
                 case "from" -> stormy;
                 case "to" -> stormy.plusDays(1);
+                case "pnr" -> troubled;
                 default -> LocalDateTime.now().minusMinutes(1);
             });
             return "?";

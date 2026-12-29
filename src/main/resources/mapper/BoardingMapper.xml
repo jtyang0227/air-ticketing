@@ -39,12 +39,13 @@
     DELETE FROM boarding WHERE flight_id = #{flightId} AND ticket_no IN (SELECT ticket_no FROM ticket WHERE pnr_id = #{pnrId})
   </delete>
 
-  <!-- 조건을 인덱스(boarding_open_ix)와 똑같이 적어야 인덱스를 쓴다. 결항한 편의 수속은 예약을 옮길 때 함께 없앤다. -->
+  <!-- 조건을 인덱스(boarding_open_ix)와 똑같이 적어야 인덱스를 쓴다. 마무리할 편은 많아야 하루치라 먼저 추려서 하나씩 찾아간다. 맡겨 두면 1년 치 항공편을 다 읽는다.
+       결항한 편의 수속은 예약을 옮길 때 함께 없앤다. -->
   <select id="departed" resultType="long">
-    SELECT f.id FROM flight f
-     WHERE f.id IN (SELECT CASE WHEN departed = 0 THEN flight_id END FROM boarding WHERE CASE WHEN departed = 0 THEN flight_id END IS NOT NULL)
-       AND f.cancelled_at IS NULL
-       AND f.departure_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') &lt;= #{now}
+    SELECT /*+ NO_MERGE(b) LEADING(b) USE_NL(f) */ f.id
+      FROM (SELECT DISTINCT CASE WHEN departed = 0 THEN flight_id END AS flight_id FROM boarding WHERE CASE WHEN departed = 0 THEN flight_id END IS NOT NULL) b
+      JOIN flight f ON f.id = b.flight_id
+     WHERE f.cancelled_at IS NULL AND f.departure_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') &lt;= #{now}
   </select>
 
   <update id="flown">UPDATE coupon SET status = 'FLWN' WHERE flight_id = #{flightId} AND status = 'LFTD'</update>

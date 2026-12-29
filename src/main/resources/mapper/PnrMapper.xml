@@ -40,8 +40,9 @@
      ORDER BY s.segment_no
   </select>
 
+  <!-- 통계에 결항이 0건이면 옵티마이저는 정렬을 아끼려고 결항을 모두 거꾸로 훑는다. 언제나 이 예약의 줄에서 시작하게 한다. -->
   <select id="troubles" resultType="study.air.pnr.Pnr$Trouble">
-    SELECT d.kind, d.reason, h.segment_no, f.flight_no, f.departure_at, d.delay_minutes, h.outcome,
+    SELECT /*+ LEADING(h) INDEX(h disruption_pnr_pnr_ix) USE_NL(d n f t) */ d.kind, d.reason, h.segment_no, f.flight_no, f.departure_at, d.delay_minutes, h.outcome,
            t.flight_no AS moved_to, t.departure_at AS moved_departure_at, n.body AS message, n.sent_at AS told_at
       FROM disruption_pnr h
       JOIN disruption d ON d.id = h.disruption_id
