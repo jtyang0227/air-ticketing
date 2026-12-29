@@ -7,9 +7,9 @@ import study.air.fare.FareItem;
 import study.air.fare.PassengerType;
 import study.air.flight.SeatClass;
 
-/** 예약 기록. total과 fare는 예약할 때 매겨 저장한 값이고, 대기 예약에는 아직 없다. */
+/** 예약 기록. total과 fare는 예약할 때 매겨 저장한 값이고, 대기 예약에는 아직 없다. refunded는 무효나 환불로 돌려준 돈이다. */
 public record Pnr(String locator, Status status, Closing cancelReason, String contactPhone, String ticketingOption,
-                  LocalDateTime ticketingLimit, Long total, List<Segment> segments, List<Passenger> passengers,
+                  LocalDateTime ticketingLimit, Long total, long refunded, List<Segment> segments, List<Passenger> passengers,
                   List<FareItem> fare, List<Ticket> tickets) {
 
     /** 대기, 좌석만 잡음, 결제하는 중, 발권함, 취소함. */

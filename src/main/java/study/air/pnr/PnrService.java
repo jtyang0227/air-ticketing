@@ -199,7 +199,7 @@ public class PnrService {
         List<Pnr.Ticket> tickets = pnrs.tickets(id).stream().map(t -> new Pnr.Ticket(t.ticketNo(), t.passengerNo(), t.status(),
                 t.originalNo(), t.issuedAt(), coupons.getOrDefault(t.ticketNo(), List.of()))).toList();
         return new Pnr(row.locator(), row.status(), row.cancelReason(), row.contactPhone(), row.ticketingOption(), row.ticketingLimit(),
-                stored == null ? null : stored.total(), pnrs.segments(id), pnrs.passengers(id),
+                stored == null ? null : stored.total(), pnrs.refunded(id), pnrs.segments(id), pnrs.passengers(id),
                 stored == null ? List.of() : stored.items(), tickets);
     }
 

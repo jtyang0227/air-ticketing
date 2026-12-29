@@ -47,6 +47,10 @@
       FROM ticket WHERE pnr_id = #{pnrId} ORDER BY passenger_no, ticket_no
   </select>
 
+  <select id="refunded" resultType="long">
+    SELECT NVL(SUM(amount), 0) FROM payment WHERE pnr_id = #{pnrId} AND purpose IN ('VOID', 'REFUND') AND status &lt;&gt; 'FAILED'
+  </select>
+
   <select id="coupons" resultType="study.air.pnr.PnrMapper$CouponRow">
     SELECT c.ticket_no, c.coupon_no, c.segment_no, f.flight_no, f.departure_at, c.booking_class, c.status
       FROM ticket t

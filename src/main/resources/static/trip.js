@@ -61,7 +61,7 @@ function schedule() {
     const picker = make('tr', { hidden: true }, make('td', { colspan: 4 }));
     if (can) change.append(make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker.firstChild); } }, '다른 편으로'));
     return [make('tr', {},
-      make('td', { class: 'num' }, dayName(s.departureAt), make('br'), make('b', {}, clock(s.departureAt)), ` ${clock(s.arrivalAt)} 도착`),
+      make('td', { class: 'num' }, dayName(s.departureAt), make('br'), make('b', {}, clock(s.departureAt)), ' ', make('span', { class: 'whole' }, `${clock(s.arrivalAt)} 도착`)),
       make('td', {}, `${AIRPORT[s.origin]}에서 ${AIRPORT[s.destination]}`, sub(s.flightNo)),
       make('td', {}, brands[s.bookingClass]), change), picker];
   }).flat())));
@@ -139,7 +139,8 @@ async function money() {
   const paid = trip.tickets.length > 0;
   return [make('section', {}, make('h2', {}, paid ? '낸 돈' : trip.status === 'CANCELLED' ? '내지 않은 돈' : '낼 돈'),
     make('table', {}, make('tbody', {}, Object.entries(sums).map(([name, sum]) => make('tr', {}, make('td', {}, name), make('td', { class: 'right' }, won(sum))))),
-      make('tfoot', {}, make('tr', {}, make('td', {}, '모두'), make('td', { class: 'right' }, won(trip.total)))))),
+      make('tfoot', {}, make('tr', {}, make('td', {}, '모두'), make('td', { class: 'right' }, won(trip.total))),
+        trip.refunded > 0 && make('tr', {}, make('td', {}, '돌려받은 돈'), make('td', { class: 'right' }, won(trip.refunded)))))),
   trip.status === 'HELD' && pay(), trip.status === 'TICKETED' && await giveBack()];
 }
 

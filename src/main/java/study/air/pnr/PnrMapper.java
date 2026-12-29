@@ -44,6 +44,8 @@ public interface PnrMapper {
 
     List<TicketRow> tickets(long pnrId);
 
+    long refunded(long pnrId);
+
     List<CouponRow> coupons(long pnrId);
 
     void setStatus(@Param("id") long id, @Param("status") Pnr.Status status);

@@ -14,11 +14,11 @@ import study.air.payment.Payment;
 import study.air.payment.PaymentCompany;
 import study.air.payment.PaymentMapper;
 
-/** 결과를 모르는 채로 1분이 지난 결제를 찾아 끝낸다. 답이 끊겼거나 결제하는 도중에 서버가 꺼졌을 때 남는다. */
+/** 결과를 모르는 채로 30초가 지난 결제를 찾아 끝낸다. 답이 끊겼거나 결제하는 도중에 서버가 꺼졌을 때 남는다. */
 @Component
 public class PaymentRecovery {
     /** 지금 결제하고 있는 손님을 건드리지 않을 만큼. 결제 회사를 부르는 시간 제한보다 길어야 한다. */
-    static final Duration WAIT = Duration.ofMinutes(1);
+    static final Duration WAIT = Duration.ofSeconds(30);
     private static final Logger log = LoggerFactory.getLogger(PaymentRecovery.class);
 
     private final PaymentMapper payments;

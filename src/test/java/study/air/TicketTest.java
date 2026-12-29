@@ -190,6 +190,7 @@ class TicketTest extends AirTest {
 
         assertThat(voided.status()).isEqualTo(Status.CANCELLED);
         assertThat(voided.tickets().getFirst().status()).isEqualTo("VOID");
+        assertThat(voided.refunded()).isEqualTo(one.total());
         assertThat(atCompany()).isEqualTo(two.total());
         assertThat(available(one.segments().getFirst().flightId(), "M")).isEqualTo(8);
         clock.forward(Duration.ofDays(1));
@@ -369,7 +370,7 @@ class TicketTest extends AirTest {
         Pnr paid = pay(book(bookingClass, 9, "ZX" + (100 + count("flight"))), GOOD, "key-refund-" + count("payment"));
         clock.forward(later);
         assertThat(tickets.refundQuote(paid.locator(), "HONG").total()).as(bookingClass + " " + later).isEqualTo(expected);
-        tickets.refund(paid.locator(), "HONG", expected);
+        assertThat(tickets.refund(paid.locator(), "HONG", expected).refunded()).isEqualTo(expected);
         clock.forward(later.negated());
     }
 

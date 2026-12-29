@@ -116,7 +116,7 @@ function fare(flight, kind, open) {
   return make('button', { type: 'button', class: 'fare', 'aria-pressed': String(picked), onclick: () => choose(flight, kind, open) },
     make('span', { class: 'kind small' }, kind.name),
     make('b', {}, open.total.toLocaleString('ko-KR')),
-    make('span', { class: 'soft small' }, open.waitlist ? '매진, 대기 가능' : open.bookableSeats < 9 ? `${open.bookableSeats}석 남음` : '여유 있음'));
+    make('span', { class: 'soft small' }, open.waitlist ? `${open.bookableSeats ? open.bookableSeats + '석뿐' : '매진'}, 대기 가능` : open.bookableSeats < 9 ? `${open.bookableSeats}석 남음` : '여유 있음'));
 }
 
 async function refresh() {
@@ -171,7 +171,7 @@ async function summary() {
       Object.entries(items(quote)).map(([code, sum]) => make('tr', {}, make('td', {}, ITEM[code] ?? '운임'), make('td'), make('td', { class: 'right' }, won(sum))))),
       make('tfoot', {}, make('tr', {}, make('td', {}, '모두'), make('td'), make('td', { class: 'right' }, won(quote.total))))),
     make('p', { class: 'soft small', style: 'margin-top: 12px' }, waiting
-      ? '매진된 편입니다. 좌석이 나면 먼저 신청한 순서로 확정하고, 확정된 뒤 2시간 안에 결제하면 됩니다.'
+      ? '지금은 좌석이 모자란 편입니다. 좌석이 나면 먼저 신청한 순서로 확정하고, 확정된 뒤 2시간 안에 결제하면 됩니다.'
       : `좌석을 잡은 뒤 ${left(quote.ticketingMinutes * 60)} 안에 결제하지 않으면 예약이 저절로 취소됩니다.`),
     !waiting && chosen.length === 1 && make('div', { class: 'actions' }, make('button', { type: 'button', class: 'button quiet', onclick: goBack }, '오는 편도 고르기')),
     make('h2', { style: 'margin-top: 48px' }, '탈 사람'),
