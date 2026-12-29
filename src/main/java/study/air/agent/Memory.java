@@ -74,7 +74,7 @@ public class Memory implements ApplicationRunner {
     }
 
     /**
-     * 뜻이 가까운 노트부터 고른다. 낱말 순서와 합쳐도 보았지만 연습 문제에서는 뜻만 볼 때 맞는 노트가 더 앞에 왔다.
+     * 뜻이 가까운 노트부터 고른다. 낱말 순서와 합쳐도 보았지만 시험 문제 32개에서 차이가 없어 단순한 쪽을 골랐다(docs/에이전트-평가.md).
      * 뜻으로 찾을 수 없으면 겹치는 낱말로 찾는데, 자주 놓치므로 열 배로 많이 꺼낸다.
      */
     public List<Found> find(String question, int count) {

@@ -31,4 +31,4 @@ air:
     models: [gemini-3.5-flash-lite, gemini-3.5-flash]
     embedding: gemini-embedding-001
     timeout: 30s
-    memory: true
+    recall: 6

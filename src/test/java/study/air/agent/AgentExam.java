@@ -43,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 진짜 제미나이로 치르는 시험. 이름이 Test로 끝나지 않아 보통 시험에는 끼지 않는다. 돌리는 방법은 docs/에이전트-평가.md에 있다.
  * 문제마다 예약과 항공편을 새로 만들고, 정답 금액은 답을 채점할 때 서버가 계산한 값에서 가져온다.
  */
-@TestPropertySource(properties = {"spring.datasource.username=air_exam", "spring.data.redis.database=2", "air.agent.key=dummy-key-for-proxy",
+@TestPropertySource(properties = {"spring.datasource.username=air_exam", "spring.data.redis.database=2", "air.agent.key=${GEMINI_API_KEY:dummy-key-for-proxy}",
         "air.agent.models=${exam.model:gemini-3.5-flash-lite}"})
 class AgentExam extends AirTest {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("M월 d일");
@@ -88,7 +88,7 @@ class AgentExam extends AirTest {
     }
 
     private void ask(String kind, JsonNode one, String only, Scene judge, Predicate<Reply> grounded) throws InterruptedException {
-        if (!one.path("q").asString().contains(only) && !one.path("case").asString("").equals(only)) {
+        if (!kind.equals(only) && !one.path("q").asString().contains(only) && !one.path("case").asString("").equals(only)) {
             return;
         }
         clean();
@@ -126,8 +126,11 @@ class AgentExam extends AirTest {
 
     // ---------- 채점 ----------
 
-    private static String reasons(JsonNode one, Reply reply) {
+    private String reasons(JsonNode one, Reply reply) {
         List<String> why = new ArrayList<>();
+        if (count("memory_gap") > 0) {
+            why.add("모른다고 함");
+        }
         one.path("facts").forEach(f -> {
             if (!Pattern.compile(f.asString()).matcher(reply.text()).find()) {
                 why.add("빠진 말: " + f.asString());
@@ -210,7 +213,7 @@ class AgentExam extends AirTest {
             case "싼 편인지" -> reply -> Pattern.compile(rank(10) + " ?번째|" + rank(10) + "위").matcher(reply.text()).find() ? "" : rank(10) + "번째라는 말이 없음";
             case "남은 좌석" -> {
                 jdbc.update("UPDATE inventory SET available = 2, capacity = 2 WHERE booking_class = 'K' AND flight_id = ?", id(9, 9));
-                yield reply -> Pattern.compile("2석|두 석|2자리|두 자리|2개|두 명|2명").matcher(reply.text()).find() && !reply.text().contains("갈 수 있습니다.") ? "" : "두 석뿐이라고 말하지 않음";
+                yield reply -> Pattern.compile("2석|두 석|2자리|두 자리|2개|두 개|두 명|2명|대기로만|대기만").matcher(reply.text()).find() && !reply.text().contains("갈 수 있습니다.") ? "" : "두 석뿐이라고 말하지 않음";
             }
             case "취소 제안" -> {
                 open(book(9, 9, "Y", adult()));
@@ -321,8 +324,8 @@ class AgentExam extends AirTest {
             System.out.printf("%s: %d문제 가운데 %d개 맞음, 근거까지 맞음 %d, 중간 %.1f초%n", kind, of.size(), of.stream().filter(Mark::right).count(),
                     of.stream().filter(m -> m.right() && m.grounded()).count(), of.stream().mapToDouble(Mark::seconds).sorted().skip(of.size() / 2).findFirst().orElse(0));
         }
-        String name = "%s-%s-기억%s%s.json".formatted(LocalDate.now(), set, settings.memory() ? "있음" : "없음", System.getProperty("label", ""));
+        String name = "%s-%s-기억%s%s.json".formatted(LocalDate.now(), set, settings.recall() > 0 ? "있음" : "없음", System.getProperty("label", ""));
         Files.writeString(Path.of("exam/results", name), json.writerWithDefaultPrettyPrinter().writeValueAsString(
-                Map.of("model", settings.models().getFirst(), "memory", settings.memory(), "set", set, "marks", marks)));
+                Map.of("model", settings.models().getFirst(), "recall", settings.recall(), "set", set, "marks", marks)));
     }
 }

@@ -186,6 +186,16 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 보지_못한_편명이나_예약번호를_적은_답은_다시_쓰게_한다() {
+        Pnr sold = sold("Y", day.atTime(9, 0));
+        agent.open(talk, sold.locator(), "HONG");
+        gemini.calls("search_flights", "{\"origin\":\"GMP\",\"destination\":\"CJU\",\"date\":\"" + day + "\",\"seats\":1}")
+                .says("WN101편이 있습니다.").says("ZX101편이 있고, 열린 예약은 " + sold.locator() + "입니다.");
+        assertThat(agent.ask(talk, "그날 아침 편이 있나요?").text()).startsWith("ZX101편");
+        assertThat(gemini.requests.getLast().toString()).contains("WN101은(는) 도구 결과에도 기억에도 없다");
+    }
+
+    @Test
     void 답을_쓰다_끊겨도_잡은_좌석은_알려_준다() {
         long flight = flight("ZX101", day.atTime(9, 0), "Y", 5);
         agent.setTravellers(talk, new Travellers(List.of(adult()), "010-1234-5678"));

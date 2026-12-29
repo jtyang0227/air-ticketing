@@ -82,6 +82,8 @@ class Tools {
     private record Refused(String error, String message) {
     }
 
+    /** 질문과 함께 보낸 노트로 모자랄 때 다시 찾는 수. 처음과 같은 수를 꺼내면 같은 노트만 돌아오므로 세 배로 찾는다. */
+    private static final int LOOK_AGAIN = 18;
     private final FlightService flights;
     private final LowestFares lowest;
     private final Fares fares;
@@ -126,7 +128,7 @@ class Tools {
                 case "quote_refund" -> waysBack(args, talk);
                 case "quote_reissue" -> change(args, talk);
                 case "hold_seats" -> hold(args, talk);
-                case "look_up_rules" -> memory.find(text(args, "question"), 6);
+                case "look_up_rules" -> memory.find(text(args, "question"), LOOK_AGAIN);
                 default -> new Refused("NO_TOOL", name + "라는 도구는 없습니다.");
             }, null);
         } catch (BookingException e) {

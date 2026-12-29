@@ -13,6 +13,7 @@ import java.util.concurrent.Semaphore;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 
@@ -45,13 +46,14 @@ public class AirAgent {
     }
 
     private static final int MAX_STEPS = 8;
-    private static final int RECALL = 6;
     /** 101,700원, 10만 1,700원, 9만 7천 원을 모두 읽는다. */
     private static final Pattern WON = Pattern.compile("(?:(\\d[\\d,]*)\\s*만\\s*)?(?:(\\d[\\d,]*)\\s*(천)?\\s*)?원");
     private static final Pattern TOOL_NAME = Pattern.compile("\\s?\\[[a-z_, ]+]");
     private static final Pattern PLAIN_WON = Pattern.compile("(?<![\\d,])(\\d{4,12})원");
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*");
     private static final Pattern NOTE_ID = Pattern.compile("[A-Z]{3,5}-\\d{2}");
+    /** ZX103 같은 편명과 QNY945 같은 예약번호. */
+    private static final Pattern CODE = Pattern.compile("(?<![A-Za-z0-9-])(?=[A-Z]*\\d)(?=\\d*[A-Z])[A-Z0-9]{5,6}(?![A-Za-z0-9-])");
     /** 손님이 말에 섞어 적은 전화번호, 카드 번호, 주민등록번호. */
     private static final Pattern PRIVATE_NUMBER = Pattern.compile("01\\d[- ]?\\d{3,4}[- ]?\\d{4}|(\\d{4}[- ]?){3}\\d{4}|\\d{6}-?[1-4]\\d{6}");
     private static final DateTimeFormatter NOW = DateTimeFormatter.ofPattern("yyyy-MM-dd EEEE HH:mm", Locale.KOREAN);
@@ -102,7 +104,7 @@ public class AirAgent {
         this.json = json;
         this.clock = clock;
         this.declarations = Tools.declarations(json);
-        if (!settings.memory()) {
+        if (settings.recall() == 0) {
             declarations.removeIf(d -> d.path("name").asString().equals("look_up_rules"));
         }
     }
@@ -171,7 +173,7 @@ public class AirAgent {
 
     private Reply think(Conversation talk, String question) {
         ArrayNode contents = talk.contents();
-        contents.add(says("user", settings.memory() ? question + "\n\n[기억에서 찾은 규칙]\n" + recall(question) : question));
+        contents.add(says("user", settings.recall() > 0 ? question + "\n\n[기억에서 찾은 규칙]\n" + recall(question) : question));
         List<Look> looked = new ArrayList<>();
         Proposal proposal = null;
         boolean corrected = false;
@@ -197,7 +199,7 @@ public class AirAgent {
                 continue;
             }
             String text = content.path("parts").valueStream().filter(p -> !p.path("thought").asBoolean(false)).map(p -> p.path("text").asString("")).collect(Collectors.joining()).trim();
-            String wrong = mistake(text, contents, proposal);
+            String wrong = mistake(text, talk, proposal);
             if (wrong != null && !corrected && step < MAX_STEPS) {
                 corrected = true;
                 contents.add(says("user", REJECTED + wrong + " 확인해서 고쳐 쓰거나, 그 부분을 빼고 다시 써라."));
@@ -231,7 +233,7 @@ public class AirAgent {
         Travellers who = talk.travellers();
         ObjectNode request = json.createObjectNode();
         request.putObject("systemInstruction").putArray("parts").addObject().put("text", INSTRUCTIONS.formatted(LocalDateTime.now(clock).format(NOW),
-                settings.memory() ? WITH_MEMORY : WITHOUT_MEMORY,
+                settings.recall() > 0 ? WITH_MEMORY : WITHOUT_MEMORY,
                 talk.bookings().isEmpty() ? "없음" : String.join(", ", talk.bookings().keySet()),
                 who == null ? "아직 적지 않음" : who.passengers().stream().map(p -> p.type().name()).collect(Collectors.joining(", "))));
         request.set("contents", talk.contents());
@@ -244,11 +246,11 @@ public class AirAgent {
     }
 
     private String recall(String question) {
-        return memory.find(question, RECALL).stream().map(n -> n.id() + " " + n.title() + ": " + n.body()).collect(Collectors.joining("\n"));
+        return memory.find(question, settings.recall()).stream().map(n -> n.id() + " " + n.title() + ": " + n.body()).collect(Collectors.joining("\n"));
     }
 
     /** 답이 도구 결과, 기억, 화면에 나온 제안과 어긋나면 그 까닭을, 괜찮으면 null을 돌려준다. */
-    private static String mistake(String text, ArrayNode contents, Proposal proposal) {
+    private static String mistake(String text, Conversation talk, Proposal proposal) {
         if (text.isEmpty()) {
             return "답이 비어 있다.";
         }
@@ -258,13 +260,14 @@ public class AirAgent {
         if (proposal != null && proposal.amount() != 0 && !amounts(text).contains(Math.abs(proposal.amount()))) {
             return "화면에는 %s %,d원의 확인 단추가 나와 있는데 답에 그 금액이 없다.".formatted(proposal.action(), Math.abs(proposal.amount()));
         }
-        String seen = contents.valueStream().filter(c -> !c.path("role").asString().equals("model")).map(JsonNode::toString)
+        String seen = talk.contents().valueStream().filter(c -> !c.path("role").asString().equals("model")).map(JsonNode::toString)
                 .filter(c -> !c.contains(REJECTED)).collect(Collectors.joining("\n"));
         Set<Long> numbers = amounts(seen);
         NUMBER.matcher(seen).results().map(r -> number(r.group())).forEach(numbers::add);
         List<String> wrong = new ArrayList<>();
         amounts(text).stream().filter(a -> !numbers.contains(a)).map("%,d원"::formatted).forEach(wrong::add);
-        NOTE_ID.matcher(text).results().map(r -> r.group()).filter(id -> !seen.contains(id)).forEach(wrong::add);
+        Stream.of(NOTE_ID, CODE).flatMap(p -> p.matcher(text).results()).map(r -> r.group())
+                .filter(code -> !seen.contains(code) && !talk.bookings().containsKey(code)).forEach(wrong::add);
         return wrong.isEmpty() ? null : "답에 적은 " + String.join(", ", wrong) + "은(는) 도구 결과에도 기억에도 없다.";
     }
 
