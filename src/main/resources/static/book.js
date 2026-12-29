@@ -96,7 +96,7 @@ async function flights() {
         make('div', { class: 'track' }, make('div', { class: 'flight num' + (late ? ' late' : ''), style: late ? `right: ${100 - to}%` : `left: ${from}%` },
           make('i'),
           make('p', {}, make('span', {}, make('b', {}, clock(f.departureAt)), ` ${clock(f.arrivalAt)} 도착`)),
-          make('p', { class: 'soft small' }, make('span', {}, f.flightNo)))),
+          make('p', { class: 'soft small' }, make('span', {}, f.flightNo, f.delayMinutes > 0 && `, ${left(f.delayMinutes * 60)} 늦게 출발`)))),
         kinds.map(k => fare(f, k, f.classes.find(c => c.bookingClass === k.bookingClass))));
     });
     fill(find('#day'), head, rows.length ? rows : make('p', { class: 'none soft' }, '이날은 살 수 있는 편이 없습니다. 위에서 다른 날을 골라 주세요.'));

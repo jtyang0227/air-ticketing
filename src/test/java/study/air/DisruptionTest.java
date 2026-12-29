@@ -373,7 +373,9 @@ class DisruptionTest extends AirTest {
         disruptions.delay(lost, 90, Reason.WEATHER);
         rebooking.run();
         disruptions.cancel(lost, Reason.WEATHER);
+        assertThat(disruptions.on(day).choosing()).as("지연만 알린 손님은 아직 고르는 손님이 아니다").isEmpty();
         rebooking.run();
+        assertThat(disruptions.on(day).choosing()).hasSize(1);
 
         assertThat(sms()).singleElement().asString().contains("결항됐습니다. 하루 안에 뜨는 편에 빈자리가 없어 옮겨 드리지 못했습니다. 앞뒤 7일 안의 다른 편으로 바꾸거나");
     }

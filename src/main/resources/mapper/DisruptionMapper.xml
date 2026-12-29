@@ -85,7 +85,7 @@
      WHERE f.departure_at &gt;= #{from} AND f.departure_at &lt; #{to}
        AND f.cancelled_at IS NOT NULL
        AND p.status = 'TICKETED'
-       AND EXISTS (SELECT 1 FROM disruption_pnr h JOIN disruption d ON d.id = h.disruption_id WHERE d.flight_id = f.id AND h.pnr_id = p.id)
+       AND EXISTS (SELECT 1 FROM disruption_pnr h JOIN disruption d ON d.id = h.disruption_id WHERE d.flight_id = f.id AND h.pnr_id = p.id AND h.outcome = 'CHOICE')
      ORDER BY f.departure_at, p.id
   </select>
 </mapper>

@@ -15,9 +15,10 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 노트가 옮긴 문장이 보관해 둔 아마데우스 원문에 정말 있는지 확인한다. */
+/** 노트가 옮긴 문장이 보관해 둔 자료에 정말 있는지 확인한다. 아마데우스는 원문 그대로이고, 국내 규정은 읽고 옮겨 적은 문장이다. */
 class KnowledgeTest {
     private static final Path REFERENCE = Path.of("reference/amadeus");
+    private static final Path KOREA = Path.of("reference/korea/disruption.md");
     private final Map<String, String> sources = new HashMap<>();
 
     @Test
@@ -43,10 +44,19 @@ class KnowledgeTest {
     private String source(String name) throws IOException {
         String text = sources.get(name);
         if (text == null) {
-            text = name.endsWith(".md") ? guide(name) : specification(name);
+            text = name.endsWith(".md") ? guide(name) : name.matches("[A-Za-z].*") ? specification(name) : regulation(name);
             sources.put(name, text);
         }
         return text;
+    }
+
+    /** 국내 규정은 한 파일에 규정마다 "## 이름"으로 나누어 적어 두었다. */
+    private String regulation(String name) throws IOException {
+        String text = Files.readString(KOREA);
+        int from = text.indexOf("\n## " + name + "\n");
+        assertThat(from).as(name).isPositive();
+        int to = text.indexOf("\n## ", from + 1);
+        return plain(text.substring(from, to < 0 ? text.length() : to));
     }
 
     private String guide(String name) throws IOException {

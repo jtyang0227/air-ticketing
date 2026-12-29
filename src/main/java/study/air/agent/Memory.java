@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import study.air.common.BookingException;
 
 /**
- * 에이전트의 기억. 아마데우스 명세에서 뽑은 규칙 노트로 시작하고, 쓰면서 모르는 질문이 나오면 적어 두었다가
+ * 에이전트의 기억. 아마데우스 명세와 국내 규정에서 뽑은 규칙 노트로 시작하고, 쓰면서 모르는 질문이 나오면 적어 두었다가
  * 사람이 승인한 답만 새 기억으로 더한다.
  */
 @Component

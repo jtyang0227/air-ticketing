@@ -5,8 +5,12 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.http.HttpStatus;
@@ -24,15 +28,19 @@ import study.air.common.BookingException;
 import study.air.fare.PassengerType;
 import study.air.flight.FlightMapper;
 import study.air.pnr.BookingRequest;
+import study.air.pnr.Pnr;
 import study.air.sale.Place;
 import study.air.sale.SaleBoard;
 import study.air.sale.SaleService;
+import study.air.ticket.TicketService;
 
 /** 화면을 보여 주거나 속도를 잴 때 쓰는 연습용 기능. 내 컴퓨터에서만 켠다. */
 @RestController
 @RequestMapping("/api/practice")
 @ConditionalOnBooleanProperty("air.practice")
 class PracticeController {
+    private static final BookingRequest.Passenger GUEST = new BookingRequest.Passenger(PassengerType.ADULT, "GUEST", "PRACTICE", null, null);
+
     record NewSale(@Min(1) @Max(8) int flights, @Min(1) @Max(200) int seats, @Min(0) @Max(3600) int opensInSeconds,
                    @Min(1) @Max(1440) int minutes, @Min(1) @Max(1000) int admitLimit) {
     }
@@ -40,14 +48,48 @@ class PracticeController {
     record Crowd(@Min(1) @Max(3000) int people, @Min(1) @Max(60) int overSeconds) {
     }
 
+    record Guests(@Min(1) @Max(200) int seats) {
+    }
+
     private final FlightMapper flights;
     private final SaleService sales;
+    private final TicketService tickets;
     private final Clock clock;
 
-    PracticeController(FlightMapper flights, SaleService sales, Clock clock) {
+    PracticeController(FlightMapper flights, SaleService sales, TicketService tickets, Clock clock) {
         this.flights = flights;
         this.sales = sales;
+        this.tickets = tickets;
         this.clock = clock;
+    }
+
+    /** 가짜 손님들이 한 명에서 네 명씩 이 편의 항공권을 산다. 결항을 연습하려면 타고 갈 손님이 있어야 한다. 팔린 좌석 수를 돌려준다. */
+    @PostMapping("/flights/{id}/guests")
+    int guests(@PathVariable long id, @Valid @RequestBody Guests request) {
+        AtomicInteger sold = new AtomicInteger();
+        try (var pool = Executors.newFixedThreadPool(10, Thread.ofVirtual().factory())) {
+            for (int left = request.seats(); left > 0; ) {
+                int party = Math.min(left, ThreadLocalRandom.current().nextInt(1, 5));
+                left -= party;
+                pool.submit(() -> buy(id, party) ? sold.addAndGet(party) : 0);
+            }
+        }
+        return sold.get();
+    }
+
+    private boolean buy(long flightId, int party) {
+        List<String> classes = new ArrayList<>(List.of("Y", "Y", "M", "K"));
+        Collections.shuffle(classes, ThreadLocalRandom.current());
+        for (String bookingClass : classes) {
+            try {
+                Pnr held = sales.book(new BookingRequest(List.of(new BookingRequest.Segment(flightId, bookingClass)), Collections.nCopies(party, GUEST), "010-0000-0000", null, null), null);
+                tickets.pay(held.locator(), GUEST.lastName(), held.total(), new TicketService.Card("practice-card-0001", "guest-" + UUID.randomUUID()));
+                return true;
+            } catch (BookingException e) {
+                // 그 등급에는 자리가 없거나 줄을 서야 한다. 다른 등급을 본다.
+            }
+        }
+        return false;
     }
 
     /** 특가 전용 임시편을 만들고, 몇 초 뒤에 열리는 특가를 하나 연다. */
@@ -98,7 +140,7 @@ class PracticeController {
             if (!open.isEmpty()) {
                 SaleBoard.Item pick = open.get(ThreadLocalRandom.current().nextInt(open.size()));
                 sales.book(new BookingRequest(List.of(new BookingRequest.Segment(pick.flightId(), pick.bookingClass())),
-                        List.of(new BookingRequest.Passenger(PassengerType.ADULT, "GUEST", "PRACTICE", null, null)), "010-0000-0000", null, null), place.token());
+                        List.of(GUEST), "010-0000-0000", null, null), place.token());
             }
         } catch (BookingException e) {
             // 그사이 매진됐거나 특가가 끝났다. 가짜 손님은 그냥 떠난다.

@@ -16,6 +16,7 @@ const SAMPLES = [
   `${shortDay(dayAfter(8))} 김포에서 제주 가는 가장 싼 편은 얼마예요?`,
   '특가로 산 표는 환불하면 한 푼도 못 받나요?',
   '일곱 살 아이 값은 어른이랑 같아요?',
+  '타려던 비행기가 결항되면 어떻게 돼요?',
   '강아지를 데리고 탈 수 있나요?',
 ];
 fill(find('#samples'), SAMPLES.map(s => make('li', {}, make('button', { type: 'button', class: 'link', onclick: () => ask(s) }, s))));
@@ -71,7 +72,7 @@ function proposal(p) {
   const pays = (p.action === 'ISSUE' || p.action === 'REISSUE') && p.amount > 0;
   const card = pays && cards();
   const wrong = make('p', { class: 'error', role: 'alert' });
-  const amount = p.amount === 0 ? '' : pays ? `${won(p.amount)}을 냅니다. ` : `${won(Math.abs(p.amount))}을 돌려받습니다. `;
+  const amount = p.amount === 0 ? (p.action === 'REISSUE' ? '더 내실 돈이 없습니다. ' : '') : pays ? `${won(p.amount)}을 냅니다. ` : `${won(Math.abs(p.amount))}을 돌려받습니다. `;
   const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, wrong, async () => {
     const pnr = await api('POST', `/agent/conversations/${await id()}/confirm`, { token: p.token, cardToken: card ? cardToken(card) : null });
     const owner = pnr.passengers[0].lastName;

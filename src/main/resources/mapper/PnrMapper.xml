@@ -42,7 +42,7 @@
 
   <select id="troubles" resultType="study.air.pnr.Pnr$Trouble">
     SELECT d.kind, d.reason, h.segment_no, f.flight_no, f.departure_at, d.delay_minutes, h.outcome,
-           t.flight_no AS moved_to, t.departure_at AS moved_departure_at, n.body AS message, n.created_at AS told_at
+           t.flight_no AS moved_to, t.departure_at AS moved_departure_at, n.body AS message, n.sent_at AS told_at
       FROM disruption_pnr h
       JOIN disruption d ON d.id = h.disruption_id
       JOIN notice n ON n.id = h.notice_id

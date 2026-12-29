@@ -83,6 +83,13 @@ export function dayAfter(days) {
   return moved.toISOString().slice(0, 10);
 }
 
+/** 지연까지 셈한 시각. */
+export function later(iso, minutes) {
+  const moved = new Date(iso + 'Z');
+  moved.setUTCMinutes(moved.getUTCMinutes() + minutes);
+  return moved.toISOString().slice(0, 19);
+}
+
 /** 남은 초를 3시간 5분, 4분 20초처럼 적는다. */
 export function left(seconds) {
   const s = Math.max(0, Math.floor(seconds));

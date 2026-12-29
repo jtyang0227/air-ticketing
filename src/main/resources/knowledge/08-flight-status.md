@@ -20,7 +20,7 @@
 
 출처: OnDemandFlightStatus_v2 Timing
 뜻: 예정 시각을 덮어쓰지 않고 지연을 따로 쌓는다. 지연 보상이나 환불을 판단할 때 처음 예정 시각이 필요하기 때문이다.
-우리 항공사: 참고. 운항 상태는 아직 다루지 않는다.
+우리 항공사: 적용. 예정 시각은 그대로 두고 늦어지는 시간을 따로 적는다. 화면에는 예정 시각과 새 시각을 함께 보여 준다. 한 시간 이상 늦어지면 수수료 없이 바꾸거나 모두 돌려받을 수 있다.
 
 ## FLT-04 파는 회사와 나르는 회사가 다를 수 있다
 > including both operating and marketing details when applicable

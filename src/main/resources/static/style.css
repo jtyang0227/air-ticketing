@@ -190,6 +190,25 @@ tr.old td { color: var(--soft); }
 }
 
 /* 직원 */
+h2.sentence { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.6; }
+.flying { table-layout: fixed; }
+.flying th:first-child { width: 26%; }
+.flying th:nth-child(2) { width: 14%; }
+.flying th:last-child { width: 120px; }
+.flying .acts button + button { margin-left: 16px; }
+.flying .under form { max-width: 640px; padding: 8px 0 20px; }
+.flying .under .fields { margin-top: 12px; }
+.flying .under :is(select, input):focus-visible { outline-offset: -1px; }
+@media (max-width: 860px) {
+  .flying th:first-child { width: 30%; }
+  .flying th:nth-child(2) { width: 52px; white-space: normal; }
+  .flying th:last-child { width: 44px; }
+  .flying .acts button { display: block; margin-left: auto; }
+  .flying .acts button + button { margin: 8px 0 0 auto; }
+  .flying .under td:first-child { white-space: normal; }
+}
+.check { display: flex; gap: 10px; align-items: baseline; margin-top: 16px; cursor: pointer; }
+.check input { accent-color: var(--plum); width: 16px; height: 16px; flex: none; transform: translateY(2px); }
 @media (max-width: 860px) { .scroll table { font-size: 14px; } .scroll th, .scroll td { padding-right: 10px; } .scroll td:first-child { white-space: nowrap; } .scroll .sub { font-size: 12px; white-space: normal; } }
 .gap { padding: 20px 0; border-bottom: 1px solid var(--line); max-width: 640px; display: grid; gap: 12px; }
 .gap .actions { margin-top: 0; }

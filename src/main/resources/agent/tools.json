@@ -1,7 +1,7 @@
 [
   {
     "name": "search_flights",
-    "description": "하루의 항공편과 등급마다의 값, 남은 좌석을 찾는다. total은 어른 한 명의 총액이고, waitlist가 참이면 대기만 된다. 살 수 있는 편이 없으면 앞뒤 사흘의 최저가(nearDays)도 함께 오므로, 그 가운데 싼 날과 값도 손님에게 알려 준다.",
+    "description": "하루의 항공편과 등급마다의 값, 남은 좌석을 찾는다. total은 어른 한 명의 총액이고, waitlist가 참이면 대기만 된다. delayMinutes는 예정보다 늦게 뜨는 시간(분)이다. 살 수 있는 편이 없으면 앞뒤 사흘의 최저가(nearDays)도 함께 오므로, 그 가운데 싼 날과 값도 손님에게 알려 준다.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -51,7 +51,7 @@
   },
   {
     "name": "read_booking",
-    "description": "손님이 화면에서 연 예약의 지금 상태를 읽는다.",
+    "description": "손님이 화면에서 연 예약의 지금 상태를 읽는다. troubles는 결항이나 지연 때문에 손님에게 보낸 문자이고 맨 앞이 새 소식이다. 구간의 waived가 참이면 결항이나 지연 때문에 앞뒤 7일 안의 편으로 한 번 수수료 없이 바꾸거나 낸 돈을 모두 돌려받을 수 있다.",
     "parameters": {"type": "object", "properties": {"locator": {"type": "string", "description": "예약번호 여섯 자리"}}, "required": ["locator"]}
   },
   {
@@ -61,7 +61,7 @@
   },
   {
     "name": "quote_reissue",
-    "description": "항공권이 나온 예약의 한 구간을 다른 편으로 바꾸면 얼마를 더 내는지 알려 준다. charge는 변경 수수료까지 더한 값이고, 0보다 작으면 그만큼 돌려받는다.",
+    "description": "항공권이 나온 예약의 한 구간을 다른 편으로 바꾸면 얼마를 더 내는지 알려 준다. charge는 변경 수수료까지 더한 값이고, 0보다 작으면 그만큼 돌려받는다. waived가 참이면 결항이나 지연 때문에 돈을 더 내지 않고 바꾼다.",
     "parameters": {
       "type": "object",
       "properties": {

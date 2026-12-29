@@ -39,7 +39,7 @@ public record Pnr(String locator, Status status, Closing cancelReason, String co
         }
     }
 
-    /** 이 예약에 생긴 결항이나 지연. movedTo는 옮겨 준 편이고, 옮기지 않았으면 비어 있다. message는 손님에게 보낸 문자다. */
+    /** 이 예약에 생긴 결항이나 지연. movedTo는 옮겨 준 편이고, 옮기지 않았으면 비어 있다. message는 손님에게 보내는 문자이고, toldAt은 보낸 때다. */
     public record Trouble(String kind, String reason, int segmentNo, String flightNo, LocalDateTime departureAt, int delayMinutes,
                           String outcome, String movedTo, LocalDateTime movedDepartureAt, String message, LocalDateTime toldAt) {
     }

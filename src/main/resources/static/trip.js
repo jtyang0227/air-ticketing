@@ -1,11 +1,12 @@
-import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, left, make, moment, newKey, press, remember, remembered, sub, won } from './common.js';
+import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, shortDay, sub, won } from './common.js';
 import { cards, cardToken } from './pay.js';
 
 header();
 
+const FREE_DAYS = 7;   // 결항이나 지연을 겪은 손님이 수수료 없이 바꿀 수 있는 날의 폭
 const box = find('#trip');
 const message = find('#message');
-let trip, owner, brands, timer;
+let trip, owner, brands, onSale, timer;
 
 const at = path => `/pnrs/${trip.locator}${path}`;
 const mine = () => `lastName=${encodeURIComponent(owner)}`;
@@ -28,7 +29,7 @@ const STATE = {
   HELD: () => `좌석을 잡아 두었습니다. ${moment(trip.ticketingLimit)}까지 결제하면 항공권이 나옵니다.`,
   TICKETING: () => '결제 결과를 확인하고 있습니다. 답이 늦으면 1분 안에 결제 회사에 다시 물어봅니다. 다시 결제하지 말고 기다려 주세요.',
   TICKETED: () => '항공권이 나왔습니다.',
-  CANCELLED: () => ({ REQUEST: '요청하신 대로 취소한 예약입니다.', TIME_LIMIT: '시한까지 결제하지 않아 취소된 예약입니다. 좌석은 다시 판매합니다.', VOID: '무효로 한 예약입니다. 낸 돈을 모두 돌려드렸습니다.', REFUND: '환불한 예약입니다.' })[trip.cancelReason],
+  CANCELLED: () => ({ REQUEST: '요청하신 대로 취소한 예약입니다.', TIME_LIMIT: '시한까지 결제하지 않아 취소된 예약입니다. 좌석은 다시 판매합니다.', VOID: '무효로 한 예약입니다. 낸 돈을 모두 돌려드렸습니다.', REFUND: '환불한 예약입니다.', DISRUPTION: '타실 편이 결항돼 닫은 예약입니다. 나간 돈은 없습니다.' })[trip.cancelReason],
 };
 
 async function show(pnr) {
@@ -36,12 +37,17 @@ async function show(pnr) {
   const notPaid = trip?.status === 'TICKETING' && pnr.status !== 'TICKETING' && trip.locator === pnr.locator && trip.tickets.length === pnr.tickets.length;
   trip = pnr;
   clearTimeout(timer);
-  brands ??= Object.fromEntries((await api('GET', '/fare-rules')).products.map(p => [p.bookingClass, p.name]));
+  if (!brands) {
+    const { products } = await api('GET', '/fare-rules');
+    brands = Object.fromEntries(products.map(p => [p.bookingClass, p.name]));
+    onSale = new Set(products.filter(p => p.ticketingMinutes < 60).map(p => p.bookingClass));
+  }
   const [first] = trip.segments;
   const rest = make('span', { class: 'num' });
   fill(box,
     make('h1', { style: 'margin-top: 48px' }, `${AIRPORT[first.origin]}에서 ${AIRPORT[first.destination]}로, ${dayName(first.departureAt)} ${clock(first.departureAt)}`),
     make('p', { style: 'margin-top: 12px' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${notPaid ? '조금 전 결제는 되지 않았고 돈도 나가지 않았습니다. ' : ''}${STATE[trip.status]()} `, rest),
+    trip.troubles.length > 0 && trouble(trip.troubles[0]),
     make('div', { class: 'split' }, make('div', {}, schedule(), people()), make('div', {}, await money())));
   if (trip.status === 'HELD') countDown(rest);
   if (trip.status === 'TICKETING') timer = setTimeout(() => open(trip.locator, owner).catch(() => {}), 2000);
@@ -54,7 +60,22 @@ function countDown(rest) {
   timer = setTimeout(() => seconds > -30 ? countDown(rest) : open(trip.locator, owner).catch(() => {}), seconds > 0 ? 1000 : 5000);
 }
 
+/** 결항이나 지연을 알린 문자. 실제 문자는 나가지 않으므로 보냈다고 치는 글을 여기에 보여 준다. */
+function trouble(t) {
+  return make('p', { class: 'lead' }, t.message, sub(t.toldAt ? `${moment(t.toldAt)}에 문자로 보낸 글입니다.` : '문자로도 곧 갑니다.'));
+}
+
 // ---------- 일정 ----------
+
+/** 산 운임의 이름. 결항으로 옮긴 손님은 앉는 등급이 달라져도 규정은 산 운임을 따른다. */
+const brandOf = s => brands[trip.fare.find(i => i.segmentNo === s.segmentNo && i.kind === 'FARE')?.code[0] ?? s.bookingClass];
+
+function times(s) {
+  if (s.cancelled) return [make('s', {}, clock(s.departureAt)), ' ', make('b', {}, '결항')];
+  if (!s.delayMinutes) return [make('b', {}, clock(s.departureAt)), ' ', make('span', { class: 'whole' }, `${clock(s.arrivalAt)} 도착`)];
+  return [make('s', {}, clock(s.departureAt)), ' ', make('b', {}, clock(later(s.departureAt, s.delayMinutes))), ' ', make('span', { class: 'whole' }, `${clock(later(s.arrivalAt, s.delayMinutes))} 도착`),
+    sub(`${left(s.delayMinutes * 60)} 늦음`)];
+}
 
 function schedule() {
   const can = trip.status === 'HELD' || trip.status === 'TICKETED';
@@ -63,24 +84,30 @@ function schedule() {
     const picker = make('tr', { hidden: true }, make('td', { colspan: 4 }));
     if (can) change.append(make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker.firstChild); } }, '다른 편으로'));
     return [make('tr', {},
-      make('td', { class: 'num' }, dayName(s.departureAt), make('br'), make('b', {}, clock(s.departureAt)), ' ', make('span', { class: 'whole' }, `${clock(s.arrivalAt)} 도착`)),
+      make('td', { class: 'num' }, dayName(s.departureAt), make('br'), times(s)),
       make('td', {}, `${AIRPORT[s.origin]}에서 ${AIRPORT[s.destination]}`, sub(s.flightNo)),
-      make('td', {}, brands[s.bookingClass]), change), picker];
+      make('td', {}, brandOf(s)), change), picker];
   }).flat())));
 }
 
-/** 바꿀 편을 고른다. 결제하기 전이면 다시 예약하는 것과 같고, 발권한 뒤면 규정대로 돈을 더 내거나 돌려받는다. */
+/** 바꿀 편을 고른다. 결제하기 전이면 다시 예약하는 것과 같고, 발권한 뒤면 규정대로 돈을 더 내거나 돌려받는다. 결항이나 지연을 겪었으면 7일 안에서는 돈이 움직이지 않는다. */
 async function pick(segment, cell, date = segment.departureAt.slice(0, 10)) {
+  const days = Array.from({ length: 30 }, (_, i) => dayAfter(i));
+  const near = d => Math.abs(new Date(d) - new Date(segment.departureAt.slice(0, 10))) <= FREE_DAYS * 86400000;
+  const free = segment.waived && near(date);
   const result = make('div');
   const problem = make('p', { class: 'error', role: 'alert' });
   const list = make('div', { class: 'choices' });
-  const days = Array.from({ length: 30 }, (_, i) => dayAfter(i));
+  const [from, to] = [days.find(near), days.findLast(near)];
   fill(cell,
+    segment.waived && from && make('p', { style: 'margin-bottom: 12px' }, `${shortDay(from)}부터 ${shortDay(to)}까지의 편으로는 한 번 수수료 없이 바꿉니다.`),
     make('label', { class: 'field', style: 'max-width: 240px' }, make('span', {}, '날짜'),
       make('select', { onchange: event => pick(segment, cell, event.target.value) }, days.map(d => make('option', { value: d, selected: d === date }, dayName(d))))),
     list, problem, result);
   const flights = await api('GET', `/flights?origin=${segment.origin}&destination=${segment.destination}&date=${date}&seats=${segment.seats}`);
-  const choices = flights.flatMap(f => f.classes.filter(c => !c.waitlist && !(f.flightId === segment.flightId && c.bookingClass === segment.bookingClass)).map(c => ({ f, c })));
+  // 특가로는 바꿀 수 없다. 돈이 움직이지 않을 때는 등급을 고를 까닭이 없으므로 편마다 하나만 보여 준다.
+  const choices = flights.flatMap(f => f.classes.filter(c => !c.waitlist && !onSale.has(c.bookingClass) && !(f.flightId === segment.flightId && (free || c.bookingClass === segment.bookingClass)))
+    .slice(0, free ? 1 : undefined).map(c => ({ f, c })));
   fill(list, choices.length ? choices.map(({ f, c }) => make('button', { type: 'button', class: 'button quiet', onclick: async event => {
     list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === event.currentTarget)));
     problem.textContent = '';
@@ -90,7 +117,7 @@ async function pick(segment, cell, date = segment.departureAt.slice(0, 10)) {
       fill(result);
       problem.textContent = error.message;
     }
-  } }, `${clock(f.departureAt)} ${brands[c.bookingClass]}`)) : make('p', { class: 'soft' }, '이날은 바꿀 수 있는 편이 없습니다.'));
+  } }, free ? clock(f.departureAt) : `${clock(f.departureAt)} ${brands[c.bookingClass]}`)) : make('p', { class: 'soft' }, '이날은 바꿀 수 있는 편이 없습니다.'));
 }
 
 function moveHeld(segment, f, c) {
@@ -108,8 +135,9 @@ async function reissue(segment, f, c) {
   const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, async () => show(
     await api('POST', at(`/segments/${segment.segmentNo}/reissue`), { lastName: owner, ...to, expectedCharge: quote.charge, cardToken: card ? cardToken(card) : null }, card ? { 'Idempotency-Key': key } : {}))) },
   quote.charge > 0 ? `${won(quote.charge)} 내고 바꾸기` : quote.charge < 0 ? `${won(-quote.charge)} 돌려받고 바꾸기` : '바꾸기');
-  const fare = quote.charge - quote.changeFee;
-  return [make('p', { class: 'after' }, `변경 수수료 ${won(quote.changeFee)}과 운임 차액 ${won(fare)}을 더한 값입니다. 새 항공권 번호로 다시 나옵니다.`), card, make('div', { class: 'actions' }, button, problem)];
+  const why = quote.waived ? `${dayName(f.departureAt)} ${clock(f.departureAt)} ${f.flightNo}편으로 바꿉니다. 결항이나 지연 때문이라 더 내실 돈이 없습니다.`
+    : `변경 수수료 ${won(quote.changeFee)}과 운임 차액 ${won(quote.charge - quote.changeFee)}을 더한 값입니다.`;
+  return [make('p', { class: 'after' }, `${why} 새 항공권 번호로 다시 나옵니다.`), card, make('div', { class: 'actions' }, button, problem)];
 }
 
 // ---------- 탈 사람과 항공권 ----------
@@ -178,11 +206,12 @@ async function giveBack() {
   };
   const fee = refund.lines?.reduce((sum, l) => sum + l.fee, 0);
   const lost = refund.lines?.some(l => !l.fareRefundable);
+  const waived = refund.lines?.every(l => l.waived);
   const kept = [...new Set(trip.fare.filter(i => i.kind === 'FEE').map(i => ITEM[i.code]))];
   if (fee) kept.unshift(`환불 수수료 ${won(fee)}`);
   return make('section', {}, make('h2', {}, '타지 않게 됐다면'), make('table', {}, make('tbody', {},
     row('무효로 하기', '오늘 발권한 항공권이라 오늘 안에는 낸 돈을 모두 돌려받습니다.', none, () => api('POST', at('/void'), { lastName: owner })),
-    row('환불하기', lost ? '운임은 돌려받지 못하고 공항시설사용료와 유류할증료만 돌려받습니다.' : `낸 돈에서 ${kept.join(', ')}를 뺀 금액입니다.`, refund, () => api('POST', at('/refund'), { lastName: owner, expectedRefund: refund.total })))), problem);
+    row('환불하기', waived ? '결항이나 지연 때문이라 수수료 없이 낸 돈을 모두 돌려받습니다.' : lost ? '운임은 돌려받지 못하고 공항시설사용료와 유류할증료만 돌려받습니다.' : `낸 돈에서 ${kept.join(', ')}를 뺀 금액입니다.`, refund, () => api('POST', at('/refund'), { lastName: owner, expectedRefund: refund.total })))), problem);
 }
 
 const last = remembered();
