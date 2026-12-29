@@ -32,9 +32,6 @@ public interface TicketMapper {
 
     int markTickets(@Param("pnrId") long pnrId, @Param("status") String status);
 
-    /** 뜨지 않은 편의 탑승 수속을 없던 일로 한다. */
-    void undoCheckIn(@Param("pnrId") long pnrId, @Param("segmentNo") int segmentNo);
-
     void sell(@Param("pnrId") long pnrId, @Param("kind") String kind, @Param("amount") long amount, @Param("now") LocalDateTime now);
 
     void insertReissue(@Param("key") NewId key, @Param("pnrId") long pnrId, @Param("segmentNo") int segmentNo, @Param("to") SeatClass to,

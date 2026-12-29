@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.practice.PracticeMapper">
+  <select id="guests" resultType="study.air.practice.PracticeMapper$Guest">
+    SELECT p.locator, s.segment_no, s.seats AS people
+      FROM pnr_segment s
+      JOIN pnr p ON p.id = s.pnr_id
+      JOIN passenger g ON g.pnr_id = p.id AND g.passenger_no = 1
+     WHERE s.flight_id = #{flightId} AND p.status = 'TICKETED' AND g.last_name = #{lastName}
+  </select>
+</mapper>

@@ -67,10 +67,11 @@
   </select>
 
   <select id="coupons" resultType="study.air.pnr.PnrMapper$CouponRow">
-    SELECT c.ticket_no, c.coupon_no, c.segment_no, f.flight_no, f.departure_at, c.booking_class, c.status
+    SELECT c.ticket_no, c.coupon_no, c.segment_no, f.flight_no, f.departure_at, c.booking_class, c.status, b.seat_no
       FROM ticket t
       JOIN coupon c ON c.ticket_no = t.ticket_no
       JOIN flight f ON f.id = c.flight_id
+      LEFT JOIN boarding b ON b.ticket_no = c.ticket_no AND b.coupon_no = c.coupon_no
      WHERE t.pnr_id = #{pnrId}
      ORDER BY c.ticket_no, c.coupon_no
   </select>

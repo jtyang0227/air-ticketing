@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.boarding.BoardingMapper">
+  <select id="party" resultType="study.air.boarding.Traveller">
+    SELECT p.passenger_no, p.type, p.birth_date, p.last_name, p.first_name, p.associated_adult_no AS adult_no,
+           c.ticket_no, c.coupon_no, c.status, b.seat_no, b.sequence_no, b.boarded_at
+      FROM ticket t
+      JOIN passenger p ON p.pnr_id = t.pnr_id AND p.passenger_no = t.passenger_no
+      JOIN coupon c ON c.ticket_no = t.ticket_no AND c.flight_id = #{flightId}
+      LEFT JOIN boarding b ON b.ticket_no = c.ticket_no AND b.coupon_no = c.coupon_no
+     WHERE t.pnr_id = #{pnrId} AND t.status = 'ISSUED'
+     ORDER BY p.passenger_no
+  </select>
+
+  <select id="capacity" resultType="int">SELECT SUM(capacity) FROM inventory WHERE flight_id = #{flightId}</select>
+
+  <select id="taken" resultType="string">SELECT seat_no FROM boarding WHERE flight_id = #{flightId}</select>
+
+  <select id="lastSequence" resultType="int">SELECT NVL(MAX(sequence_no), 0) FROM boarding WHERE flight_id = #{flightId}</select>
+
+  <insert id="sit">
+    INSERT INTO boarding (ticket_no, coupon_no, flight_id, seat_no, sequence_no, checked_in_at)
+    VALUES (#{who.ticketNo}, #{who.couponNo}, #{flightId}, #{seatNo}, #{sequenceNo}, #{now})
+  </insert>
+
+  <delete id="leave">DELETE FROM boarding WHERE ticket_no = #{ticketNo} AND coupon_no = #{couponNo}</delete>
+
+  <update id="mark">UPDATE coupon SET status = #{status} WHERE ticket_no = #{who.ticketNo} AND coupon_no = #{who.couponNo}</update>
+
+  <update id="boarded">UPDATE boarding SET boarded_at = #{now} WHERE ticket_no = #{who.ticketNo} AND coupon_no = #{who.couponNo}</update>
+
+  <!-- 옛 항공권에는 되돌릴 쿠폰이 없으므로 상태만 본다. -->
+  <update id="reopen">
+    UPDATE coupon SET status = 'OPEN'
+     WHERE status IN ('CKIN', 'LFTD') AND flight_id = #{flightId} AND ticket_no IN (SELECT ticket_no FROM ticket WHERE pnr_id = #{pnrId})
+  </update>
+
+  <delete id="leaveAll">
+    DELETE FROM boarding WHERE flight_id = #{flightId} AND ticket_no IN (SELECT ticket_no FROM ticket WHERE pnr_id = #{pnrId})
+  </delete>
+
+  <!-- 조건을 인덱스(boarding_open_ix)와 똑같이 적어야 인덱스를 쓴다. 결항한 편의 수속은 예약을 옮길 때 함께 없앤다. -->
+  <select id="departed" resultType="long">
+    SELECT f.id FROM flight f
+     WHERE f.id IN (SELECT CASE WHEN departed = 0 THEN flight_id END FROM boarding WHERE CASE WHEN departed = 0 THEN flight_id END IS NOT NULL)
+       AND f.cancelled_at IS NULL
+       AND f.departure_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') &lt;= #{now}
+  </select>
+
+  <update id="flown">UPDATE coupon SET status = 'FLWN' WHERE flight_id = #{flightId} AND status = 'LFTD'</update>
+
+  <update id="noShow">UPDATE coupon SET status = 'OPEN' WHERE flight_id = #{flightId} AND status = 'CKIN'</update>
+
+  <delete id="leaveNoShow">DELETE FROM boarding WHERE flight_id = #{flightId} AND boarded_at IS NULL</delete>
+
+  <update id="close">UPDATE boarding SET departed = 1 WHERE flight_id = #{flightId} AND departed = 0</update>
+
+  <select id="ticketed" resultType="int">
+    SELECT NVL(SUM(s.seats), 0) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id WHERE s.flight_id = #{flightId} AND p.status = 'TICKETED'
+  </select>
+
+  <select id="seats" resultType="study.air.boarding.Gate$Seat">
+    SELECT b.seat_no, b.sequence_no, p.last_name || ' ' || p.first_name AS name,
+           (SELECT COUNT(*) FROM passenger i WHERE i.pnr_id = p.pnr_id AND i.associated_adult_no = p.passenger_no) AS infants, b.boarded_at
+      FROM boarding b
+      JOIN ticket t ON t.ticket_no = b.ticket_no
+      JOIN passenger p ON p.pnr_id = t.pnr_id AND p.passenger_no = t.passenger_no
+     WHERE b.flight_id = #{flightId}
+     ORDER BY b.sequence_no
+  </select>
+</mapper>

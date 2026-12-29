@@ -20,6 +20,9 @@ public class FlightService {
     public static final int MAX_SEATS = 9;
     /** 출발 한 시간 전에 판매를 닫는다(이 가상 항공사의 규칙). */
     public static final Duration SALES_CLOSE = Duration.ofHours(1);
+    /** 탑승 수속은 예정 시각 24시간 전에 열고, 지연까지 셈한 출발 30분 전에 닫는다. */
+    public static final Duration CHECK_IN_OPENS = Duration.ofHours(24);
+    public static final Duration CHECK_IN_CLOSES = Duration.ofMinutes(30);
 
     private final FlightMapper flights;
     private final Clock clock;

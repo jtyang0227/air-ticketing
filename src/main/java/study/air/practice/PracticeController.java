@@ -11,6 +11,8 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.http.HttpStatus;
@@ -24,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import study.air.boarding.CheckIn;
+import study.air.boarding.Gate;
 import study.air.common.BookingException;
 import study.air.fare.PassengerType;
 import study.air.flight.FlightMapper;
@@ -54,12 +58,18 @@ class PracticeController {
     private final FlightMapper flights;
     private final SaleService sales;
     private final TicketService tickets;
+    private final CheckIn checkIn;
+    private final Gate gate;
+    private final PracticeMapper practice;
     private final Clock clock;
 
-    PracticeController(FlightMapper flights, SaleService sales, TicketService tickets, Clock clock) {
+    PracticeController(FlightMapper flights, SaleService sales, TicketService tickets, CheckIn checkIn, Gate gate, PracticeMapper practice, Clock clock) {
         this.flights = flights;
         this.sales = sales;
         this.tickets = tickets;
+        this.checkIn = checkIn;
+        this.gate = gate;
+        this.practice = practice;
         this.clock = clock;
     }
 
@@ -90,6 +100,65 @@ class PracticeController {
             }
         }
         return false;
+    }
+
+    /** 이 편의 가짜 손님들이 10초에 걸쳐 탑승 수속을 한다. 끝내 수속하지 않는 손님도 있다. */
+    @PostMapping("/flights/{id}/check-in")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void checkIn(@PathVariable long id) {
+        come(id, 10, this::sit);
+    }
+
+    /** 수속한 가짜 손님들이 20초에 걸쳐 탑승구에 와서 탑승권을 찍는다. */
+    @PostMapping("/flights/{id}/board")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void board(@PathVariable long id) {
+        come(id, 20, guest -> checkIn.passes(guest.locator(), GUEST.lastName(), guest.segmentNo()).forEach(pass -> gate.board(id, pass.code())));
+    }
+
+    private void come(long flightId, int overSeconds, Consumer<PracticeMapper.Guest> work) {
+        for (PracticeMapper.Guest guest : practice.guests(flightId, GUEST.lastName())) {
+            if (ThreadLocalRandom.current().nextInt(12) == 0) {
+                continue;
+            }
+            long arrives = ThreadLocalRandom.current().nextLong(overSeconds * 1000L);
+            Thread.startVirtualThread(() -> {
+                try {
+                    Thread.sleep(arrives);
+                    work.accept(guest);
+                } catch (BookingException e) {
+                    // 이미 했거나 수속하는 시간이 아니다.
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        }
+    }
+
+    /** 좌석표를 보고 고르는 사이에 다른 손님이 그 자리에 앉으면 다시 본다. */
+    private void sit(PracticeMapper.Guest guest) {
+        for (int tries = 0; tries < 5; tries++) {
+            CheckIn.SeatMap seats = checkIn.seats(guest.locator(), GUEST.lastName(), guest.segmentNo());
+            try {
+                checkIn.checkIn(guest.locator(), GUEST.lastName(), guest.segmentNo(), pick(seats, guest.people()), false);
+                return;
+            } catch (BookingException e) {
+                if (!e.code().equals("SEAT_TAKEN")) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /** 일행이 한 줄에 앉을 수 있는 줄을 아무 데나 골라 창가부터 앉는다. 그런 줄이 없으면 자리를 맡긴다. */
+    private static List<CheckIn.Wish> pick(CheckIn.SeatMap seats, int people) {
+        List<Integer> rows = new ArrayList<>(IntStream.rangeClosed(1, seats.capacity() / 6).filter(row -> row != seats.exitRow()).boxed().toList());
+        Collections.shuffle(rows, ThreadLocalRandom.current());
+        String letters = ThreadLocalRandom.current().nextBoolean() ? "ABCDEF" : "FEDCBA";
+        List<String> together = rows.stream()
+                .map(row -> letters.chars().mapToObj(letter -> row + Character.toString(letter)).filter(seat -> !seats.taken().contains(seat)).toList())
+                .filter(free -> free.size() >= people).findFirst().orElse(Collections.nCopies(people, null));
+        return IntStream.range(0, people).mapToObj(i -> new CheckIn.Wish(i + 1, together.get(i))).toList();
     }
 
     /** 특가 전용 임시편을 만들고, 몇 초 뒤에 열리는 특가를 하나 연다. */

@@ -66,9 +66,9 @@ public class AirAgent {
     private static final String INSTRUCTIONS = """
             너는 가상 항공사 ZX항공의 상담원 AIR다. 지금은 %s(한국 시각)이다.
 
-            1. 값, 남은 좌석, 환불 금액, 예약 상태는 이번 대화에서 도구로 확인한 것만 말한다. 숫자를 직접 더하거나 어림하지 않는다. 여러 명의 값은 quote_fare로, 돌려받는 돈은 quote_refund로 묻는다.
+            1. 값, 남은 좌석, 환불 금액, 예약 상태, 손님이 앉을 자리는 이번 대화에서 도구로 확인한 것만 말한다. 숫자를 직접 더하거나 어림하지 않는다. 여러 명의 값은 quote_fare로, 돌려받는 돈은 quote_refund로 묻는다.
             2. %s
-            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 해 달라고 하면 되묻지 말고 propose를 부른다. 정말 할지는 화면의 확인 단추가 묻는다. 답에는 금액과, 단추를 눌러야 끝난다는 것을 함께 적는다. propose를 부르지 않았으면 확인 단추가 있다고 말하지 않는다. 이미 했다고 말하지 않는다. 좌석을 잡은 뒤에는 예약을 마쳤다고 하지 말고, 좌석을 잡아 두었다고 하며 예약번호와 금액과 결제 시한을 알린다.
+            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 해 달라고 하면 되묻지 말고 propose를 부른다. 정말 할지는 화면의 확인 단추가 묻는다. 답에는 금액과, 단추를 눌러야 끝난다는 것을 함께 적는다. propose를 부르지 않았으면 확인 단추가 있다고 말하지 않는다. 이미 했다고 말하지 않는다. 탑승 수속, 자리 바꾸기, 수속 취소는 손님이 내 예약 화면에서 직접 한다. 좌석을 잡은 뒤에는 예약을 마쳤다고 하지 말고, 좌석을 잡아 두었다고 하며 예약번호와 금액과 결제 시한을 알린다.
             4. 이름, 전화번호, 생일, 카드 번호를 묻지 않는다. 탈 사람과 예약번호는 손님이 화면 왼쪽 칸에 적는다.
             5. 손님이 물은 것부터 짧게 답한다. 기억이나 도구의 글을 그대로 옮기지 말고 모든 문장을 \"습니다\"로 끝나는 존댓말로 쓴다. 금액은 101,700원처럼 숫자로 쓴다. 제목, 굵은 글씨, 표, 화살표를 쓰지 않고, HELD나 NO_SEATS 같은 코드 이름은 쉬운 말로 바꾼다.
 
@@ -79,6 +79,8 @@ public class AirAgent {
             + "함께 온 기억으로 모자라면 look_up_rules로 한 번 더 찾는다. 그래도 없으면 짐작하지 말고 \"모르겠습니다.\"라고만 쓴다. 직원에게 전하는 일은 화면이 알아서 한다.";
     private static final String WITHOUT_MEMORY = "규칙은 아는 대로 말한다. 모르면 짐작하지 말고 \"모르겠습니다.\"라고만 쓴다. 직원에게 전하는 일은 화면이 알아서 한다.";
     private static final String UNKNOWN = "모르겠습니다";
+    /** propose, quote_refund 같은 도구의 이름. 손님에게는 뜻이 없는 말이다. */
+    private static final Pattern TOOL_NAME = Pattern.compile("\\b(propose|[a-z]+(_[a-z]+)+)\\b");
     /** 시킨 대로 "모르겠습니다"라고 하지 않고 돌려 말하는 모델도 있다. 예약번호를 넣어 달라는 말은 모른다는 뜻이 아니다. */
     private static final Pattern SOUNDS_UNKNOWN = Pattern.compile("(?s)(?!.*예약번호).*((정보|내용|규칙|규정)[이가은는]? 없|답(변)?[을를]? ?드릴 수 없|(알|확인할) 수 없습니다).*");
     private static final String REJECTED = "[화면 알림] 방금 답은 손님에게 보내지 않았다. ";
@@ -268,6 +270,9 @@ public class AirAgent {
     private static String mistake(String text, Conversation talk, Proposal proposal) {
         if (text.isEmpty()) {
             return "답이 비어 있다.";
+        }
+        if (TOOL_NAME.matcher(NOT_A_NOTE.matcher(text).replaceAll("")).find()) {
+            return "손님이 모르는 도구 이름을 답에 적었다.";
         }
         if (proposal == null && text.contains("단추")) {
             return "이번 질문에서 propose를 부르지 않았으므로 화면에 확인 단추가 없다. 손님이 하겠다고 했으면 propose부터 불러라.";

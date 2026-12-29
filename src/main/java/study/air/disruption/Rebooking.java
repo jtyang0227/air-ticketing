@@ -11,6 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import study.air.boarding.CheckIn;
 import study.air.disruption.Disruption.Kind;
 import study.air.disruption.Disruption.Outcome;
 import study.air.disruption.DisruptionMapper.Seat;
@@ -43,17 +44,19 @@ public class Rebooking {
     private final PnrMapper pnrs;
     private final PnrService service;
     private final TicketDesk desk;
+    private final CheckIn checkIn;
     private final Notices notices;
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    Rebooking(DisruptionMapper disruptions, FlightMapper flights, PnrMapper pnrs, PnrService service, TicketDesk desk, Notices notices,
-              TransactionTemplate tx, Clock clock) {
+    Rebooking(DisruptionMapper disruptions, FlightMapper flights, PnrMapper pnrs, PnrService service, TicketDesk desk, CheckIn checkIn,
+              Notices notices, TransactionTemplate tx, Clock clock) {
         this.disruptions = disruptions;
         this.flights = flights;
         this.pnrs = pnrs;
         this.service = service;
         this.desk = desk;
+        this.checkIn = checkIn;
         this.notices = notices;
         this.tx = tx;
         this.clock = clock;
@@ -101,7 +104,7 @@ public class Rebooking {
                 yield new Done(Outcome.CLOSED, null, Wording.closed(d, row, lost));
             }
             case TICKETED -> {
-                desk.undoCheckIn(row, lost.segmentNo());
+                checkIn.forget(row.id(), lost.flightId());
                 Seat seat = move(row, lost, segments, now);
                 pnrs.waive(row.id());
                 yield seat == null ? new Done(Outcome.CHOICE, null, Wording.choice(d, row, lost))

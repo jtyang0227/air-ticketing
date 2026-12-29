@@ -41,7 +41,7 @@
 
 출처: FlightOrderManagement_v1 isFlown
 뜻: 탑승한 구간에는 표시가 남고, 그 구간은 환불이나 변경에서 빠진다.
-우리 항공사: 적용. 아직 타지 않은 구간만 환불하거나 바꿀 수 있다. 왕복에서 가는 편을 이미 탔으면 오는 편만 된다. 탑승 수속을 마쳤으면 수속부터 취소해야 한다.
+우리 항공사: 적용. 아직 타지 않은 구간만 환불하거나 바꿀 수 있다. 왕복에서 가는 편을 이미 탔으면 오는 편만 된다. 탑승 수속을 마쳤으면 내 예약 화면에서 수속부터 취소해야 한다.
 
 ## TKT-07 발권한 뒤의 일은 취소, 변경, 무효로 나뉜다
 > Full post-ticketing capabilities include all available post-ticketing actions, such as cancellations, changes, and voiding.

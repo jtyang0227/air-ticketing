@@ -91,8 +91,8 @@ async function operate() {
 function row(f, open) {
   const act = (name, cancel) => make('button', { type: 'button', class: 'link', onclick: event => ask(event.target.closest('tr'), f, open, cancel) }, name);
   return make('tr', {},
-    make('td', { class: 'num' }, make('b', {}, clock(f.departureAt)), ` ${f.flightNo}`, sub(`${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}`)),
-    make('td', { class: 'right' }, `${f.booked}석`), make('td', {}, state(f)),
+    make('td', { class: 'num' }, make('b', {}, clock(f.departureAt)), ' ', make('a', { href: `/gate.html?flight=${f.flightId}`, title: '탑승구 보기' }, f.flightNo), sub(`${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}`)),
+    make('td', { class: 'right' }, `${f.booked}석`, f.checkedIn > 0 && sub(`${f.checkedIn}명 수속`)), make('td', {}, state(f)),
     make('td', { class: 'right acts' }, open.includes(f) && [act('지연', false), act('결항', true)]));
 }
 

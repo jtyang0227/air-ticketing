@@ -1,3 +1,4 @@
+import { boarding, coupons, opened } from './checkin.js';
 import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, shortDay, sub, won } from './common.js';
 import { cards, cardToken } from './pay.js';
 
@@ -48,6 +49,7 @@ async function show(pnr) {
     make('h1', { style: 'margin-top: 48px' }, `${AIRPORT[first.origin]}에서 ${AIRPORT[first.destination]}로, ${dayName(first.departureAt)} ${clock(first.departureAt)}`),
     make('p', { style: 'margin-top: 12px' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${notPaid ? '조금 전 결제는 되지 않았고 돈도 나가지 않았습니다. ' : ''}${STATE[trip.status]()} `, rest),
     trip.troubles.length > 0 && trouble(trip.troubles[0]),
+    boarding(trip, owner, show),
     make('div', { class: 'split' }, make('div', {}, schedule(), people()), make('div', {}, await money())));
   if (trip.status === 'HELD') countDown(rest);
   if (trip.status === 'TICKETING') lookAgain(2000);
@@ -88,9 +90,9 @@ function schedule() {
   return make('section', {}, make('h2', {}, '일정'), make('table', {}, make('tbody', {}, trip.segments.map(s => {
     const change = make('td', { class: 'right' });
     const picker = make('tr', { hidden: true }, make('td', { colspan: 4 }));
-    if (can) change.append(make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker.firstChild); } }, '다른 편으로'));
+    if (can && Object.values(coupons(trip, s)).every(c => c.status === 'OPEN')) change.append(make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker.firstChild); } }, '다른 편으로'));
     return [make('tr', {},
-      make('td', { class: 'num' }, dayName(s.departureAt), make('br'), times(s)),
+      make('td', { class: 'num' }, dayName(s.departureAt), make('br'), times(s), trip.status === 'TICKETED' && !s.cancelled && !opened(s) && sub(`탑승 수속은 ${moment(s.checkInFrom)}부터`)),
       make('td', {}, `${AIRPORT[s.origin]}에서 ${AIRPORT[s.destination]}`, sub(s.flightNo)),
       make('td', {}, brandOf(s)), change), picker];
   }).flat())));
@@ -162,7 +164,7 @@ function people() {
       const tickets = trip.tickets.filter(t => t.passengerNo === p.passengerNo);
       return tickets.length ? tickets.map((t, i) => make('tr', { class: t.status === 'ISSUED' ? null : 'old' }, i ? make('td') : name,
         make('td', { class: 'num' }, number(t.ticketNo), t.originalNo && sub('처음 번호 ', number(t.originalNo))),
-        make('td', {}, TICKET[t.status] ?? t.status, t.status === 'ISSUED' && sub(t.coupons.map(c => `${c.flightNo} ${COUPON[c.status] ?? c.status}`).join(', '))))) : make('tr', {}, name);
+        make('td', {}, TICKET[t.status] ?? t.status, t.status === 'ISSUED' && sub(t.coupons.map(c => `${c.flightNo} ${COUPON[c.status] ?? c.status}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', '))))) : make('tr', {}, name);
     }))));
 }
 

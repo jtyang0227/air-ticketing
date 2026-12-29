@@ -30,12 +30,6 @@
 
   <update id="markTickets">UPDATE ticket SET status = #{status} WHERE pnr_id = #{pnrId} AND status = 'ISSUED'</update>
 
-  <update id="undoCheckIn">
-    UPDATE coupon SET status = 'OPEN'
-     WHERE status IN ('CKIN', 'LFTD') AND segment_no = #{segmentNo}
-       AND ticket_no IN (SELECT ticket_no FROM ticket WHERE pnr_id = #{pnrId} AND status = 'ISSUED')
-  </update>
-
   <insert id="sell">
     INSERT INTO sales_entry (pnr_id, kind, amount, business_date, created_at)
     VALUES (#{pnrId}, #{kind}, #{amount}, TRUNC(CAST(#{now} AS DATE)), #{now})

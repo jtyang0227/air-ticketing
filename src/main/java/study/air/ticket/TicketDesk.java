@@ -184,10 +184,6 @@ public class TicketDesk {
         exchange(row, segmentNo, to, ReissueQuote.free(fare.total(), fare.items()), now);
     }
 
-    public void undoCheckIn(Pnr.Row row, int segmentNo) {
-        tickets.undoCheckIn(row.id(), segmentNo);
-    }
-
     /** 옛 항공권은 교환됨으로 남기고, 새 번호를 만들어 원래 번호를 적는다. 이미 탄 구간은 새 항공권에 넣지 않는다. */
     private void exchange(Pnr.Row row, int segmentNo, SeatClass to, ReissueQuote quote, LocalDateTime now) {
         List<Pnr.Ticket> old = live(row);

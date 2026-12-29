@@ -13,9 +13,10 @@ public interface PnrMapper {
     record TicketRow(String ticketNo, int passengerNo, String status, String originalNo, LocalDateTime issuedAt) {
     }
 
-    record CouponRow(String ticketNo, int couponNo, int segmentNo, String flightNo, LocalDateTime departureAt, String bookingClass, String status) {
+    record CouponRow(String ticketNo, int couponNo, int segmentNo, String flightNo, LocalDateTime departureAt, String bookingClass, String status,
+                     String seatNo) {
         Pnr.Coupon coupon() {
-            return new Pnr.Coupon(couponNo, segmentNo, flightNo, departureAt, bookingClass, status);
+            return new Pnr.Coupon(couponNo, segmentNo, flightNo, departureAt, bookingClass, status, seatNo);
         }
     }
 

@@ -234,6 +234,13 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 도구_이름을_적은_답은_다시_쓰게_한다() {
+        gemini.says("수속을 취소하시면 propose를 통해 환불을 제안해 드리겠습니다.").says("수속을 먼저 취소해 주시면 환불을 도와드리겠습니다.");
+        assertThat(agent.ask(talk, "수속했는데 환불할 수 있어요?").text()).startsWith("수속을 먼저 취소해").doesNotContain("propose");
+        assertThat(gemini.requests.getLast().toString()).contains("도구 이름을 답에 적었다");
+    }
+
+    @Test
     void 보지_못한_편명이나_예약번호를_적은_답은_다시_쓰게_한다() {
         Pnr sold = sold("Y", day.atTime(9, 0));
         agent.open(talk, sold.locator(), "HONG");

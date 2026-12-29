@@ -67,6 +67,7 @@
   <select id="day" resultType="study.air.disruption.Operations$Row">
     SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled, d.reason,
            CASE WHEN f.cancelled_at IS NULL THEN (SELECT NVL(SUM(i.capacity - i.available), 0) FROM inventory i WHERE i.flight_id = f.id) ELSE w.booked END AS booked,
+           (SELECT COUNT(*) FROM boarding b WHERE b.flight_id = f.id) AS checked_in,
            w.remaining, o.moved, o.choice, o.closed, o.told
       FROM flight f
      OUTER APPLY (SELECT * FROM disruption WHERE id = (SELECT MAX(id) FROM disruption WHERE flight_id = f.id)) d

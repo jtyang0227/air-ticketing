@@ -51,7 +51,7 @@
   },
   {
     "name": "read_booking",
-    "description": "손님이 화면에서 연 예약의 지금 상태를 읽는다. troubles는 결항이나 지연 때문에 손님에게 보낸 문자이고 맨 앞이 새 소식이다. 구간의 waived가 참이면 결항이나 지연 때문에 앞뒤 7일 안의 편으로 한 번 수수료 없이 바꾸거나 낸 돈을 모두 돌려받을 수 있다.",
+    "description": "손님이 화면에서 연 예약의 지금 상태를 읽는다. troubles는 결항이나 지연 때문에 손님에게 보낸 문자이고 맨 앞이 새 소식이다. 구간의 waived가 참이면 결항이나 지연 때문에 앞뒤 7일 안의 편으로 한 번 수수료 없이 바꾸거나 낸 돈을 모두 돌려받을 수 있다. 탑승 수속은 checkInFrom부터 checkInUntil까지 손님이 내 예약 화면에서 직접 한다. 쿠폰에 seatNo가 있으면 수속을 마친 자리다.",
     "parameters": {"type": "object", "properties": {"locator": {"type": "string", "description": "예약번호 여섯 자리"}}, "required": ["locator"]}
   },
   {

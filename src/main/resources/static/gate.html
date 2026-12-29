@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>탑승구 - ZX항공</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main class="wrap">
+  <div id="head"></div>
+  <form id="scan" class="scan" hidden>
+    <label class="field"><span>탑승권 찍기</span><input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <button class="button">태우기</button>
+    <p id="last" role="status"></p>
+  </form>
+  <div id="plane"></div>
+  <section id="missing"></section>
+</main>
+<script type="module" src="gate.js"></script>
+</body>
+</html>
