@@ -14,13 +14,15 @@
 
   <sql id="ready">(p.status IN ('HELD', 'TICKETED') OR (d.kind = 'CANCEL' AND p.status = 'WAITLISTED'))</sql>
 
+  <!-- 힌트가 없으면 옵티마이저는 EXISTS가 금방 하나를 찾고 멈출 것으로 보고 예약 표를 처음부터 훑는 길을 고른다.
+       그런데 처리가 끝난 편에는 찾을 것이 없어서, 편마다 예약 표를 끝까지 읽는다. 그 편의 예약만 하나씩 찾게 한다(docs/느린-쿼리.md). -->
   <select id="unfinished" resultType="study.air.disruption.Disruption">
     SELECT d.id, d.flight_id, d.kind, d.reason, d.delay_minutes, d.announced_at
       FROM disruption d
       JOIN flight f ON f.id = d.flight_id
      WHERE f.departure_at + NUMTODSINTERVAL(f.delay_minutes, 'MINUTE') &gt; CASE d.kind WHEN 'DELAY' THEN #{now} ELSE #{now} - INTERVAL '1' DAY END
        AND NOT EXISTS (SELECT 1 FROM disruption n WHERE n.flight_id = d.flight_id AND n.id &gt; d.id)
-       AND EXISTS (SELECT 1 FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
+       AND EXISTS (SELECT /*+ LEADING(s p) USE_NL(p) */ 1 FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
                     WHERE s.flight_id = d.flight_id AND <include refid="ready"/> AND <include refid="untouched"/>)
      ORDER BY f.departure_at, f.id
   </select>
@@ -61,31 +63,35 @@
      ORDER BY leaves_at, CASE booking_class WHEN #{lost.bookingClass} THEN 0 ELSE 1 END, booking_class
   </select>
 
+  <!-- 처리하는 동안 직원 화면이 1초마다 읽는다. 편마다 그 편의 줄만 읽게 써서, 결항 기록이 해마다 쌓여도 하루치를 보는 값은 그대로다. -->
   <select id="day" resultType="study.air.disruption.Operations$Row">
     SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled, d.reason,
-           (SELECT NVL(SUM(s.seats), 0) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
-             WHERE s.flight_id = f.id AND p.status IN ('HELD', 'TICKETING', 'TICKETED')) AS booked,
-           (SELECT COUNT(*) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
-             WHERE s.flight_id = d.flight_id AND (<include refid="ready"/> OR p.status = 'TICKETING') AND <include refid="untouched"/>) AS remaining,
-           NVL(o.moved, 0) AS moved, NVL(o.choice, 0) AS choice, NVL(o.closed, 0) AS closed, NVL(o.told, 0) AS told
+           CASE WHEN f.cancelled_at IS NULL THEN (SELECT NVL(SUM(i.capacity - i.available), 0) FROM inventory i WHERE i.flight_id = f.id) ELSE w.booked END AS booked,
+           w.remaining, o.moved, o.choice, o.closed, o.told
       FROM flight f
-      LEFT JOIN (SELECT * FROM disruption WHERE id IN (SELECT MAX(id) FROM disruption GROUP BY flight_id)) d ON d.flight_id = f.id
-      LEFT JOIN (SELECT disruption_id, COUNT(CASE outcome WHEN 'MOVED' THEN 1 END) AS moved, COUNT(CASE outcome WHEN 'CHOICE' THEN 1 END) AS choice,
-                        COUNT(CASE outcome WHEN 'CLOSED' THEN 1 END) AS closed, COUNT(CASE outcome WHEN 'TOLD' THEN 1 END) AS told
-                   FROM disruption_pnr GROUP BY disruption_id) o ON o.disruption_id = d.id
+     OUTER APPLY (SELECT * FROM disruption WHERE id = (SELECT MAX(id) FROM disruption WHERE flight_id = f.id)) d
+     OUTER APPLY (SELECT NVL(SUM(CASE WHEN p.status IN ('HELD', 'TICKETING', 'TICKETED') THEN s.seats END), 0) AS booked,
+                         COUNT(CASE WHEN (<include refid="ready"/> OR p.status = 'TICKETING') AND <include refid="untouched"/> THEN 1 END) AS remaining
+                    FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
+                   WHERE s.flight_id = d.flight_id) w
+     OUTER APPLY (SELECT COUNT(CASE outcome WHEN 'MOVED' THEN 1 END) AS moved, COUNT(CASE outcome WHEN 'CHOICE' THEN 1 END) AS choice,
+                         COUNT(CASE outcome WHEN 'CLOSED' THEN 1 END) AS closed, COUNT(CASE outcome WHEN 'TOLD' THEN 1 END) AS told
+                    FROM disruption_pnr WHERE disruption_id = d.id) o
      WHERE f.departure_at &gt;= #{from} AND f.departure_at &lt; #{to}
      ORDER BY f.departure_at, f.id
   </select>
 
+  <!-- 큰 결항은 갑자기 생기므로 그날의 통계에는 결항이 없다. 옵티마이저가 그 통계를 보고 예약 표를 통째로 읽지 않게 순서를 정해 준다. -->
   <select id="choosing" resultType="study.air.disruption.Operations$Choosing">
-    SELECT p.locator, f.flight_no, f.departure_at, s.seats, p.contact_phone
+    SELECT /*+ LEADING(f d h p s) USE_NL(d h p s) */ p.locator, f.flight_no, f.departure_at, s.seats, p.contact_phone
       FROM flight f
-      JOIN pnr_segment s ON s.flight_id = f.id
-      JOIN pnr p ON p.id = s.pnr_id
+      JOIN disruption d ON d.flight_id = f.id
+      JOIN disruption_pnr h ON h.disruption_id = d.id
+      JOIN pnr p ON p.id = h.pnr_id
+      JOIN pnr_segment s ON s.pnr_id = p.id AND s.flight_id = f.id
      WHERE f.departure_at &gt;= #{from} AND f.departure_at &lt; #{to}
-       AND f.cancelled_at IS NOT NULL
+       AND h.outcome = 'CHOICE'
        AND p.status = 'TICKETED'
-       AND EXISTS (SELECT 1 FROM disruption_pnr h JOIN disruption d ON d.id = h.disruption_id WHERE d.flight_id = f.id AND h.pnr_id = p.id AND h.outcome = 'CHOICE')
      ORDER BY f.departure_at, p.id
   </select>
 </mapper>

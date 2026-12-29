@@ -109,10 +109,10 @@
        AND i.available &gt;= s.seats
   </select>
 
-  <!-- 조건을 인덱스(pnr_limit_ix)와 똑같이 적어야 인덱스를 쓴다. -->
+  <!-- 조건도 순서도 인덱스(pnr_limit_ix)와 똑같이 적어야 인덱스를 쓴다. -->
   <select id="overdue" resultType="long">
     SELECT id FROM pnr
      WHERE CASE WHEN status IN ('HELD', 'WAITLISTED') THEN ticketing_limit END &lt; #{now}
-     FETCH FIRST 500 ROWS ONLY
+     ORDER BY CASE WHEN status IN ('HELD', 'WAITLISTED') THEN ticketing_limit END FETCH FIRST 500 ROWS ONLY
   </select>
 </mapper>

@@ -4,12 +4,17 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * 고치기 전과 뒤의 쿼리를 번갈아 재서 걸린 시간의 중간값, 읽은 블록 수, 실제 실행 계획을 보여 준다.
  * 1년 치 데이터(load/big-data.sql)를 넣은 air_load에서만 돌린다.
- *   java -cp ~/.m2/repository/com/oracle/database/jdbc/ojdbc11/<버전>/ojdbc11-<버전>.jar load/SlowQueries.java [settlement|sales|limit|calendar]
+ *   java -cp ~/.m2/repository/com/oracle/database/jdbc/ojdbc11/<버전>/ojdbc11-<버전>.jar load/SlowQueries.java [settlement|sales|limit|calendar|unanswered|board]
+ * board는 직원의 운항 화면이다. load/Storm.java로 결항을 만들어 둔 다음에 재면, 결항이 가장 많은 날을 읽는다.
  */
 class SlowQueries {
     /** prepare는 재기 전에 한 번 돌리는 준비다. 뒤에 만든 인덱스를 앞 쿼리가 쓰지 못하게 가릴 때 쓴다. */
@@ -107,6 +112,63 @@ class SlowQueries {
                     SELECT departure_date, booking_class, amount, seats FROM lowest_fare
                      WHERE origin = 'GMP' AND destination = 'CJU' AND departure_date >= TRUNC(SYSDATE) AND departure_date < TRUNC(SYSDATE) + 31""", 5)};
 
+    static final String UNANSWERED_SQL = """
+            SELECT id, pnr_id, type, purpose, approve_id, amount, status, card_last4, pg_no, reason FROM payment
+             WHERE CASE WHEN status IN ('REQUESTED', 'UNKNOWN') THEN requested_at END < :now
+             ORDER BY %s FETCH FIRST 200 ROWS ONLY""";
+
+    static final Query[] UNANSWERED = {
+            new Query("1. 답을 받지 못한 결제를 번호 순서로", UNANSWERED_SQL.formatted("id"), 3),
+            new Query("2. 인덱스에 적힌 때의 순서로", UNANSWERED_SQL.formatted("CASE WHEN status IN ('REQUESTED', 'UNKNOWN') THEN requested_at END"), 5)};
+
+    static final String LEFT = """
+            (p.status IN ('HELD', 'TICKETED', 'TICKETING') OR (d.kind = 'CANCEL' AND p.status = 'WAITLISTED'))
+                                     AND NOT EXISTS (SELECT 1 FROM disruption_pnr h WHERE h.disruption_id = d.id AND h.pnr_id = p.id)
+                                     AND (d.kind = 'CANCEL' OR d.delay_minutes >= 30
+                                          OR EXISTS (SELECT 1 FROM disruption_pnr h JOIN disruption o ON o.id = h.disruption_id WHERE o.flight_id = d.flight_id AND h.pnr_id = p.id))""";
+    static final String OUTCOMES = """
+            COUNT(CASE outcome WHEN 'MOVED' THEN 1 END) AS moved, COUNT(CASE outcome WHEN 'CHOICE' THEN 1 END) AS choice,
+                                         COUNT(CASE outcome WHEN 'CLOSED' THEN 1 END) AS closed, COUNT(CASE outcome WHEN 'TOLD' THEN 1 END) AS told""";
+
+    static final Query[] BOARD = {
+            new Query("1. 편 목록: 지금까지의 결항을 모두 모아 그날 편에 잇기", """
+                    SELECT f.id, f.flight_no, f.origin, f.destination, f.departure_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled, d.reason,
+                           (SELECT NVL(SUM(s.seats), 0) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
+                             WHERE s.flight_id = f.id AND p.status IN ('HELD', 'TICKETING', 'TICKETED')) AS booked,
+                           (SELECT COUNT(*) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id WHERE s.flight_id = d.flight_id AND %s) AS remaining,
+                           o.moved, o.choice, o.closed, o.told
+                      FROM flight f
+                      LEFT JOIN (SELECT * FROM disruption WHERE id IN (SELECT MAX(id) FROM disruption GROUP BY flight_id)) d ON d.flight_id = f.id
+                      LEFT JOIN (SELECT disruption_id, %s FROM disruption_pnr GROUP BY disruption_id) o ON o.disruption_id = d.id
+                     WHERE f.departure_at >= :from AND f.departure_at < :to
+                     ORDER BY f.departure_at, f.id""".formatted(LEFT, OUTCOMES), 3),
+            new Query("2. 편 목록: 편마다 그 편의 줄만 읽기", """
+                    SELECT f.id, f.flight_no, f.origin, f.destination, f.departure_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled, d.reason,
+                           CASE WHEN f.cancelled_at IS NULL THEN (SELECT NVL(SUM(i.capacity - i.available), 0) FROM inventory i WHERE i.flight_id = f.id) ELSE w.booked END AS booked,
+                           w.remaining, o.moved, o.choice, o.closed, o.told
+                      FROM flight f
+                     OUTER APPLY (SELECT * FROM disruption WHERE id = (SELECT MAX(id) FROM disruption WHERE flight_id = f.id)) d
+                     OUTER APPLY (SELECT NVL(SUM(CASE WHEN p.status IN ('HELD', 'TICKETING', 'TICKETED') THEN s.seats END), 0) AS booked, COUNT(CASE WHEN %s THEN 1 END) AS remaining
+                                    FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id WHERE s.flight_id = d.flight_id) w
+                     OUTER APPLY (SELECT %s FROM disruption_pnr WHERE disruption_id = d.id) o
+                     WHERE f.departure_at >= :from AND f.departure_at < :to
+                     ORDER BY f.departure_at, f.id""".formatted(LEFT, OUTCOMES), 5),
+            new Query("3. 고를 손님: 순서를 옵티마이저에게 맡기기", """
+                    SELECT p.locator, f.flight_no, f.departure_at, s.seats, p.contact_phone
+                      FROM flight f JOIN pnr_segment s ON s.flight_id = f.id JOIN pnr p ON p.id = s.pnr_id
+                     WHERE f.departure_at >= :from AND f.departure_at < :to AND f.cancelled_at IS NOT NULL AND p.status = 'TICKETED'
+                       AND EXISTS (SELECT 1 FROM disruption_pnr h JOIN disruption d ON d.id = h.disruption_id WHERE d.flight_id = f.id AND h.pnr_id = p.id AND h.outcome = 'CHOICE')
+                     ORDER BY f.departure_at, p.id""", 3),
+            new Query("4. 고를 손님: 그날의 결항에서 시작하게 순서를 정해 주기", """
+                    SELECT /*+ LEADING(f d h p s) USE_NL(d h p s) */ p.locator, f.flight_no, f.departure_at, s.seats, p.contact_phone
+                      FROM flight f JOIN disruption d ON d.flight_id = f.id JOIN disruption_pnr h ON h.disruption_id = d.id
+                      JOIN pnr p ON p.id = h.pnr_id JOIN pnr_segment s ON s.pnr_id = p.id AND s.flight_id = f.id
+                     WHERE f.departure_at >= :from AND f.departure_at < :to AND h.outcome = 'CHOICE' AND p.status = 'TICKETED'
+                     ORDER BY f.departure_at, p.id""", 5)};
+
+    /** 결항이 가장 많은 날. */
+    static LocalDateTime stormy;
+
     public static void main(String[] args) throws Exception {
         String what = args.length == 0 ? "settlement" : args[0];
         try (Connection c = DriverManager.getConnection("jdbc:oracle:thin:@localhost:1521/FREEPDB1", "air_load", "air_local"); Statement s = c.createStatement()) {
@@ -115,8 +177,19 @@ class SlowQueries {
                 case "sales" -> SALES;
                 case "limit" -> LIMIT;
                 case "calendar" -> CALENDAR;
+                case "unanswered" -> UNANSWERED;
+                case "board" -> BOARD;
                 default -> SETTLEMENT;
             };
+            if (what.equals("board")) {
+                try (ResultSet r = s.executeQuery("SELECT TRUNC(departure_at), COUNT(*) FROM flight WHERE cancelled_at IS NOT NULL GROUP BY TRUNC(departure_at) ORDER BY 2 DESC, 1 FETCH FIRST 1 ROW ONLY")) {
+                    if (!r.next()) {
+                        throw new IllegalStateException("결항한 편이 없습니다. load/Storm.java를 먼저 돌리세요.");
+                    }
+                    stormy = r.getObject(1, LocalDateTime.class);
+                    System.out.printf("%s, 결항 %d편%n", stormy.toLocalDate(), r.getInt(2));
+                }
+            }
             for (Query q : queries) {
                 for (String sql : q.prepare()) {
                     long t = System.nanoTime();
@@ -149,13 +222,28 @@ class SlowQueries {
         }
     }
 
+    /** :now, :from, :to는 앱처럼 값으로 넘긴다. 문장에 적어 넣으면 옵티마이저가 그 값을 보고 앱에서와 다른 계획을 고르기도 한다. */
     static int run(Connection c, String sql) throws SQLException {
-        try (PreparedStatement p = c.prepareStatement(sql); ResultSet r = p.executeQuery()) {
-            int n = 0;
-            while (r.next()) {
-                n++;
+        List<LocalDateTime> values = new ArrayList<>();
+        String text = Pattern.compile(":(now|from|to)\\b").matcher(sql).replaceAll(m -> {
+            values.add(switch (m.group(1)) {
+                case "from" -> stormy;
+                case "to" -> stormy.plusDays(1);
+                default -> LocalDateTime.now().minusMinutes(1);
+            });
+            return "?";
+        });
+        try (PreparedStatement p = c.prepareStatement(text)) {
+            for (int i = 0; i < values.size(); i++) {
+                p.setObject(i + 1, values.get(i));
             }
-            return n;
+            try (ResultSet r = p.executeQuery()) {
+                int n = 0;
+                while (r.next()) {
+                    n++;
+                }
+                return n;
+            }
         }
     }
 

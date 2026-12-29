@@ -26,19 +26,22 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 하루 여덟 편을 한꺼번에 결항시키고, 탈 손님이 모두 다른 편으로 이어지고 문자까지 나가는 데 얼마나 걸리는지 본다.
+ * 하루의 편을 한꺼번에 결항시키고, 탈 손님이 모두 다른 편으로 이어지고 문자까지 나가는 데 얼마나 걸리는지 본다.
  * 결항을 알리는 동안에도 그 편을 사려는 손님이 계속 온다. 끝나면 빠뜨리거나 두 번 처리한 예약이 없는지 하나씩 확인한다.
- * 실행: java load/Storm.java [편마다 좌석] [다음 날 이미 찬 좌석] [서버 주소]
+ * 실행: java load/Storm.java [편마다 좌석] [다음 날 이미 찬 좌석] [서버 주소] [공항] [날짜] [직원]
+ * 공항과 날짜를 적으면 그날 그 공항에서 뜨고 내리는 편만 결항시킨다. 적지 않으면 아무도 타지 않은 날을 찾아 여덟 편을 모두 결항시킨다.
+ * 직원 수를 적으면 그만큼의 사람이 운항 화면을 켜 두고 1초마다 다시 읽는다.
+ * 알린 지 3분이 지나도 끝나지 않으면 몇 건이 남았는지만 적고 그만둔다.
  */
 public class Storm {
     static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build();
-    static final int SEATS_ON_BOARD = 94;
     static String server;
+    static String airport;
 
     record Answer(int status, String body) {
     }
 
-    record Flight(long id, String no, boolean cancelled, int booked, int remaining) {
+    record Flight(long id, String no, String from, String to, boolean cancelled, int booked, int remaining) {
     }
 
     record Trip(String locator, List<Long> flights) {
@@ -48,21 +51,25 @@ public class Storm {
         int seats = a.length > 0 ? Integer.parseInt(a[0]) : 85;
         int taken = a.length > 1 ? Integer.parseInt(a[1]) : 40;
         server = a.length > 2 ? a[2] : "http://127.0.0.1:8080";
-        LocalDate day = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(2);
-        while (!untouched(day) || !untouched(day.plusDays(1))) {
+        airport = a.length > 3 ? a[3] : "";
+        LocalDate day = a.length > 4 ? LocalDate.parse(a[4]) : LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(2);
+        while (a.length < 5 && (!untouched(day) || !untouched(day.plusDays(1)))) {
             day = day.plusDays(1);
         }
+        LocalDate stormy = day;
+        int staff = a.length > 5 ? Integer.parseInt(a[5]) : 0;
         List<Flight> storm = flights(day);
 
         fill(flights(day.plusDays(1)), taken);
         Queue<Trip> trips = fill(storm, seats);
-        System.out.printf("%s 여덟 편에 예약 %d건, %d명이 항공권을 가지고 있습니다.%n", day, trips.size(), flights(day).stream().mapToInt(Flight::booked).sum());
+        System.out.printf("%s %d편에 예약 %,d건, %,d명이 항공권을 가지고 있습니다.%n", day, storm.size(), trips.size(), flights(day).stream().mapToInt(Flight::booked).sum());
 
         // 결항을 알리기 1초 전부터 끝날 때까지 그 편을 사려는 손님이 계속 온다.
         Map<Long, Long> closed = new ConcurrentHashMap<>();
         AtomicBoolean over = new AtomicBoolean();
         AtomicInteger asked = new AtomicInteger();
         AtomicInteger soldAfter = new AtomicInteger();
+        Queue<Long> screens = new ConcurrentLinkedQueue<>();
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < 10; i++) {
                 pool.submit(() -> {
@@ -82,8 +89,19 @@ public class Storm {
                     return null;
                 });
             }
+            for (int i = 0; i < staff; i++) {
+                pool.submit(() -> {
+                    while (!over.get()) {
+                        long began = System.nanoTime();
+                        ask("GET", "/api/operations/" + stormy, null);
+                        screens.add((System.nanoTime() - began) / 1_000_000);
+                        Thread.sleep(1000);
+                    }
+                    return null;
+                });
+            }
             Thread.sleep(1000);
-            System.out.println("여덟 편을 모두 결항으로 알립니다.");
+            System.out.println("모두 결항으로 알립니다.");
             LocalDateTime announced = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
             long began = System.nanoTime();
             List<Future<Long>> answers = new ArrayList<>();
@@ -99,19 +117,31 @@ public class Storm {
             for (var answer : answers) {
                 slowest = Math.max(slowest, answer.get());
             }
-            while (flights(day).stream().anyMatch(f -> f.remaining() > 0)) {
-                Thread.sleep(100);
+            int remaining = remaining(day);
+            while (remaining > 0 && System.nanoTime() - began < 180e9) {
+                Thread.sleep(storm.size() < 20 ? 100 : 500);
+                remaining = remaining(day);
             }
             double handled = (System.nanoTime() - began) / 1e9;
             Thread.sleep(500);
             over.set(true);
             System.out.printf("  판매 닫기  가장 늦은 답이 %.2f초. 답이 온 뒤에 팔린 좌석 %d석 (그동안 사려던 요청 %d건)%n", slowest / 1e9, soldAfter.get(), asked.get());
-            System.out.printf("  예약 처리  %.1f초 만에 모두 끝남%n", handled);
+            System.out.printf(remaining == 0 ? "  예약 처리  %.1f초 만에 모두 끝남%n" : "  예약 처리  %.1f초가 지나도 %,d건이 남아 그만 기다림%n", handled, remaining);
+            if (staff > 0) {
+                List<Long> took = screens.stream().sorted().toList();
+                System.out.printf("  직원 화면  %d명이 %,d번 읽었고 가운데 값 %,dms, 가장 오래 걸린 것 %,dms%n", staff, took.size(), took.get(took.size() / 2), took.getLast());
+            }
+            if (remaining > 0) {
+                return;
+            }
             check(trips, storm, announced);
         }
         List<Flight> next = flights(day.plusDays(1));
-        System.out.printf("  다음 날    편마다 잡힌 좌석 %s, 정원 %d석을 넘긴 편 %d편%n", next.stream().map(Flight::booked).toList(), SEATS_ON_BOARD,
-                next.stream().filter(f -> f.booked() > SEATS_ON_BOARD).count());
+        System.out.printf("  다음 날    편마다 잡힌 좌석 %s%n", next.stream().map(Flight::booked).toList());
+    }
+
+    static int remaining(LocalDate day) throws InterruptedException {
+        return flights(day).stream().mapToInt(Flight::remaining).sum();
     }
 
     /** 예약을 하나씩 열어, 결항한 편마다 소식이 꼭 하나씩 있고 문자까지 나갔는지 본다. */
@@ -142,7 +172,7 @@ public class Storm {
         System.out.printf("  빠뜨린 예약 %d건, 같은 결항을 두 번 처리한 예약 %d건%n", missing, twice);
     }
 
-    /** 편마다 한 명에서 네 명씩 항공권을 산다. 열에 하나는 그날 돌아오는 왕복이다. 모두 끝나면 산 예약을 돌려준다. */
+    /** 편마다 한 명에서 네 명씩 항공권을 산다. 김포에서 제주로 가는 첫 편은 다섯에 하나가 그날 마지막 편으로 돌아온다. 모두 끝나면 산 예약을 돌려준다. */
     static Queue<Trip> fill(List<Flight> flights, int seats) throws Exception {
         Queue<Trip> trips = new ConcurrentLinkedQueue<>();
         Semaphore room = new Semaphore(20);
@@ -150,7 +180,8 @@ public class Storm {
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int f = 0; f < flights.size(); f++) {
                 Flight flight = flights.get(f);
-                Flight back = flight.no().equals("ZX101") ? flights.stream().filter(b -> b.no().equals("ZX110")).findFirst().orElseThrow() : null;
+                boolean first = flight == flights.stream().filter(x -> x.from().equals("GMP") && x.to().equals("CJU")).findFirst().orElseThrow();
+                Flight back = first ? flights.stream().filter(x -> x.from().equals("CJU") && x.to().equals("GMP")).reduce((x, y) -> y).orElseThrow() : null;
                 for (int left = seats; left > 0; ) {
                     int party = Math.min(left, ThreadLocalRandom.current().nextInt(1, 5));
                     left -= party;
@@ -209,8 +240,9 @@ public class Storm {
     static List<Flight> flights(LocalDate day) throws InterruptedException {
         String body = ask("GET", "/api/operations/" + day, null).body();
         return Pattern.compile("\\{\"flightId\":[^}]+}").matcher(body).results().map(r -> r.group())
-                .map(f -> new Flight(Long.parseLong(text(f, "flightId")), text(f, "flightNo"), text(f, "cancelled").equals("true"),
-                        Integer.parseInt(text(f, "booked")), Integer.parseInt(text(f, "remaining")))).toList();
+                .map(f -> new Flight(Long.parseLong(text(f, "flightId")), text(f, "flightNo"), text(f, "origin"), text(f, "destination"),
+                        text(f, "cancelled").equals("true"), Integer.parseInt(text(f, "booked")), Integer.parseInt(text(f, "remaining"))))
+                .filter(f -> airport.isEmpty() || f.from().equals(airport) || f.to().equals(airport)).toList();
     }
 
     /** 서버가 꺼져 끊기면 같은 요청을 다시 보낸다. */
