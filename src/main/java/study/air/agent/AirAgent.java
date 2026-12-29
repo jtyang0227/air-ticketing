@@ -38,7 +38,7 @@ public class AirAgent {
     record Reply(String text, List<Source> sources, Proposal proposal, List<Look> looked, List<String> bookings) {
     }
 
-    record Source(String id, String title, String from) {
+    record Source(String id, String title, String body, String from) {
     }
 
     record Look(String tool, JsonNode arguments) {
@@ -48,6 +48,7 @@ public class AirAgent {
     private static final int RECALL = 6;
     /** 101,700원, 10만 1,700원, 9만 7천 원을 모두 읽는다. */
     private static final Pattern WON = Pattern.compile("(?:(\\d[\\d,]*)\\s*만\\s*)?(?:(\\d[\\d,]*)\\s*(천)?\\s*)?원");
+    private static final Pattern TOOL_NAME = Pattern.compile("\\s?\\[[a-z_, ]+]");
     private static final Pattern PLAIN_WON = Pattern.compile("(?<![\\d,])(\\d{4,12})원");
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*");
     private static final Pattern NOTE_ID = Pattern.compile("[A-Z]{3,5}-\\d{2}");
@@ -60,7 +61,7 @@ public class AirAgent {
 
             1. 값, 남은 좌석, 환불 금액, 예약 상태는 이번 대화에서 도구로 확인한 것만 말한다. 숫자를 직접 더하거나 어림하지 않는다. 여러 명의 값은 quote_fare로, 돌려받는 돈은 quote_refund로 묻는다.
             2. %s
-            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 원하면 propose를 부르고, 화면에 나온 확인 단추를 눌러야 끝난다고 금액과 함께 말한다. propose를 부르지 않았으면 확인 단추가 있다고 말하지 않는다. 이미 했다고 말하지 않는다.
+            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 원하면 propose를 부르고, 화면에 나온 확인 단추를 눌러야 끝난다고 금액과 함께 말한다. propose를 부르지 않았으면 확인 단추가 있다고 말하지 않는다. 이미 했다고 말하지 않는다. 좌석을 잡은 뒤에는 예약을 마쳤다고 하지 말고, 좌석을 잡아 두었다고 하며 예약번호와 금액과 결제 시한을 알린다.
             4. 이름, 전화번호, 생일, 카드 번호를 묻지 않는다. 탈 사람과 예약번호는 손님이 화면 왼쪽 칸에 적는다.
             5. 손님이 물은 것부터 짧게 답한다. 기억이나 도구의 글을 그대로 옮기지 말고 모든 문장을 \"습니다\"로 끝나는 존댓말로 쓴다. 금액은 101,700원처럼 숫자로 쓴다. 제목, 굵은 글씨, 표, 화살표를 쓰지 않고, HELD나 NO_SEATS 같은 코드 이름은 쉬운 말로 바꾼다.
 
@@ -206,6 +207,7 @@ public class AirAgent {
                 text = GIVE_UP;
                 contents.set(contents.size() - 1, says("model", text));
             }
+            text = TOOL_NAME.matcher(text).replaceAll("");
             text = PLAIN_WON.matcher(text).replaceAll(m -> "%,d원".formatted(number(m.group(1))));
             return new Reply(text.contains(UNKNOWN) ? askStaff(question, text) : text, sources(text), proposal, looked, List.copyOf(talk.bookings().keySet()));
         }
@@ -284,7 +286,7 @@ public class AirAgent {
 
     private List<Source> sources(String text) {
         Set<String> cited = NOTE_ID.matcher(text).results().map(r -> r.group()).collect(Collectors.toCollection(LinkedHashSet::new));
-        return cited.isEmpty() ? List.of() : memory.all().stream().filter(n -> cited.contains(n.id())).map(n -> new Source(n.id(), n.title(), n.source())).toList();
+        return cited.isEmpty() ? List.of() : memory.all().stream().filter(n -> cited.contains(n.id())).map(n -> new Source(n.id(), n.title(), n.body(), n.source())).toList();
     }
 
     private ObjectNode says(String role, String text) {

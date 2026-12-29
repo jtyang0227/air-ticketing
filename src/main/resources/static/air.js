@@ -1,4 +1,4 @@
-import { TYPE, api, clock, dayAfter, dayName, fill, find, header, left, make, press, remember, remembered, shortDay, won } from './common.js';
+import { TYPE, api, clock, dayAfter, dayName, fill, find, header, left, make, press, remember, remembered, shortDay, sub, won } from './common.js';
 import { cards, cardToken } from './pay.js';
 
 header();
@@ -62,7 +62,7 @@ function evidence(reply) {
   if (!reply.sources.length && !looked.length) return null;
   return make('details', { class: 'evidence small' }, make('summary', {}, '무엇을 보고 답했나요'),
     looked.length > 0 && make('p', {}, `예약 시스템에서 확인한 것: ${looked.join(', ')}`),
-    reply.sources.map(s => make('p', {}, make('b', {}, `${s.id} ${s.title}`), make('span', { class: 'sub' }, `출처 ${s.from}`))));
+    reply.sources.map(s => make('p', {}, make('b', {}, `${s.id} ${s.title}`), make('br'), s.body, s.from && sub(`출처 ${s.from}`))));
 }
 
 /** 돈이 움직이는 일은 여기서 손님이 누를 때만 일어난다. 표는 5분 동안 한 번만 쓸 수 있다. */
