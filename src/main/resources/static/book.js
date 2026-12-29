@@ -51,23 +51,31 @@ async function month() {
   days.forEach(d => { if (!lowest.has(d.date)) lowest.set(d.date, d); });   // 싼 등급부터 온다
   const totals = [...lowest.values()].map(d => d.total);
   const [least, most] = [Math.min(...totals), Math.max(...totals)];
+  const cheapest = [...lowest.values()].find(d => d.total === least)?.date;
   return () => {
     find('#month-title').textContent = totals.length ? `${AIRPORT[wanted.origin]}에서 ${AIRPORT[wanted.destination]}, 날마다 가장 싼 값` : '살 수 있는 날이 없습니다';
+    // 값을 적은 글자(56px)는 막대보다 넓어 옆 막대 위까지 걸친다. 걸치는 막대 가운데 가장 높은 것보다 위에 적는다.
+    const wide = find('#month').clientWidth / 31;
+    const reach = Math.ceil(28 / wide - 0.5);
+    const tall = date => lowest.has(date) ? height(lowest.get(date).total, most) : 0;
+    const above = i => Math.max(...Array.from({ length: 2 * reach + 1 }, (_, n) => tall(dayAfter(i - reach + n))));
+    // 가장 싼 날의 값도 적는다. 고른 날과 가까워 두 글자가 겹치면 고른 날만 적는다.
+    const both = !lowest.has(wanted.date) || Math.abs(new Date(cheapest) - new Date(wanted.date)) / 86400000 * wide > 60;
     const bar = i => {
       const date = dayAfter(i);
       const day = lowest.get(date);
       const [, m, d] = date.split('-').map(Number);
       const week = new Date(date + 'T00:00:00').getDay();
       const pressed = date === wanted.date;
-      const label = day && (pressed || (day.total === least && !totals.slice(0, i).includes(least)));
+      const label = day && (pressed || (date === cheapest && both));
       return make('button', {
         type: 'button', class: [(i === 0 || d === 1) && 'first', week === 0 && 'rest'].filter(Boolean).join(' '), 'data-month': m + '월',
         'aria-pressed': String(pressed), disabled: date > last, title: day ? `${dayName(date)} ${day.brand} ${won(day.total)}` : `${dayName(date)} 살 수 있는 좌석 없음`,
         'aria-label': day ? `${dayName(date)} ${won(day.total)}부터` : `${dayName(date)} 좌석 없음`,
         onclick: () => { wanted.date = date; refresh(); },
       },
-      label && make('em', { style: `bottom: ${24 + 4 + height(day.total, least, most)}px` }, won(day.total)),
-      day && make('i', { style: `height: ${height(day.total, least, most)}px` }),
+      label && make('em', { style: `bottom: ${28 + above(i)}px` }, won(day.total)),
+      day && make('i', { style: `height: ${tall(date)}px` }),
       make('span', {}, d));
     };
     fill(find('#month'), Array.from({ length: 31 }, (_, i) => bar(i)));
@@ -75,7 +83,7 @@ async function month() {
 }
 
 /** 막대는 0원에서 시작한다. 그러지 않으면 값 차이가 실제보다 커 보인다. */
-const height = (total, least, most) => Math.round(total / most * 104);
+const height = (total, most) => Math.round(total / most * 104);
 
 // ---------- 하루의 항공편 ----------
 

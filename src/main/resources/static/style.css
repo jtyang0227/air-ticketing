@@ -70,7 +70,7 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .month span { font-size: 13px; line-height: 24px; text-align: center; color: var(--soft); border-top: 1px solid var(--line); }
 .month .rest span { color: var(--bad); }
 .month button[aria-pressed="true"] span { color: var(--ink); font-weight: 600; }
-.month em { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-style: normal; font-size: 13px; line-height: 1.5; padding: 0 3px; background: #fff; }
+.month em { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-style: normal; font-size: 13px; line-height: 1.5; }
 .month .first::before { content: attr(data-month); position: absolute; top: 100%; left: 0; right: 0; font-size: 13px; line-height: 20px; color: var(--soft); text-align: center; white-space: nowrap; }
 
 /* 하루 시간 자 위의 항공편 */
