@@ -1,6 +1,7 @@
 package study.air;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
@@ -9,7 +10,9 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.QueryTimeoutException;
@@ -242,6 +245,23 @@ class TicketTest extends AirTest {
         assertThat(available(back, "Y")).isEqualTo(9);
         assertThat(available(go, "Y")).isEqualTo(8);
         jdbc.update("UPDATE inventory SET capacity = capacity - 1 WHERE flight_id = ?", go);   // 탄 자리는 돌아오지 않는다
+    }
+
+    /** 쿠폰의 일곱 상태 가운데 아직 쓰지 않은 것(OPEN)만 셋 다 된다. */
+    @Test
+    void 쓰지_않은_쿠폰만_무효와_환불과_재발행을_할_수_있다() {
+        Pnr paid = pay(book("M", 9), GOOD, "key-00000001");
+        SeatClass other = new SeatClass(flight("ZX105", day.plusDays(1).atTime(9, 0), "M", 3), "M");
+        List<ThrowingCallable> all = List.of(() -> tickets.voidQuote(paid.locator(), "HONG"), () -> tickets.refundQuote(paid.locator(), "HONG"),
+                () -> tickets.reissueQuote(paid.locator(), "HONG", 1, other));
+
+        Map.of("CKIN", "COUPON_CHECKED_IN", "LFTD", "COUPON_CHECKED_IN", "FLWN", "COUPON_USED", "EXCH", "COUPON_USED", "RFND", "COUPON_USED",
+                "VOID", "COUPON_USED").forEach((status, code) -> {
+            jdbc.update("UPDATE coupon SET status = ?", status);
+            all.forEach(one -> assertCode(code, one));
+        });
+        jdbc.update("UPDATE coupon SET status = 'OPEN'");
+        all.forEach(one -> assertThatCode(one).doesNotThrowAnyException());
     }
 
     // ---------- 재발행 ----------
