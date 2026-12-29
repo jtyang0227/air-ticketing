@@ -9,6 +9,7 @@ import static study.air.fare.PassengerType.HELD_INFANT;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import study.air.common.BookingException;
 import study.air.flight.Availability;
 import study.air.flight.FlightService;
 import study.air.flight.LowestFares;
+import study.air.flight.SeatClass;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.LocatorGenerator;
 import study.air.pnr.Pnr;
@@ -52,20 +54,23 @@ class BookingTest extends AirTest {
     }
 
     @Test
-    void 구간을_서로_다른_순서로_잡아도_멈추지_않는다() throws Exception {
-        // 나중에 뜨는 편을 먼저 저장해 두면, 요청 순서와 번호 순서가 엇갈린다.
+    void 두_편을_함께_잡는_예약과_편을_바꾸는_예약이_엇갈려도_멈추지_않는다() throws Exception {
+        // 나중에 뜨는 편을 먼저 저장해 두면 여정 순서와 번호 순서가 반대가 된다.
         long late = flight("ZX110", day.atTime(20, 0), "Y", 200);
         long early = flight("ZX101", day.atTime(7, 0), "Y", 200);
-        long latest = flight("ZX120", day.plusDays(1).atTime(7, 0), "Y", 200);
+        List<Pnr> held = IntStream.range(0, 30).mapToObj(i -> pnrs.book(request(List.of(seg(late, "Y")), adult()))).toList();
 
-        List<String> outcome = together(60, i -> pnrs.book(i % 2 == 0
-                ? request(List.of(seg(early, "Y"), seg(late, "Y")), adult())
-                : request(List.of(seg(early, "Y"), seg(late, "Y"), seg(latest, "Y")), adult())));
+        List<String> outcome = together(60, i -> {
+            if (i % 2 == 0) {
+                pnrs.book(request(List.of(seg(early, "Y"), seg(late, "Y")), adult()));
+            } else {
+                pnrs.changeSegment(held.get(i / 2).locator(), "HONG", 1, new SeatClass(early, "Y"));
+            }
+        });
 
         assertThat(outcome).filteredOn("OK"::equals).hasSize(60);
         assertThat(flights.available(early, "Y")).isEqualTo(140);
-        assertThat(flights.available(late, "Y")).isEqualTo(140);
-        assertThat(flights.available(latest, "Y")).isEqualTo(170);
+        assertThat(flights.available(late, "Y")).isEqualTo(170);
     }
 
     @Test

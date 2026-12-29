@@ -7,7 +7,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -110,8 +109,7 @@ class SaleTest extends AirTest {
     void 삼백_명이_몰려도_동시에_들어간_사람은_정원을_넘지_않고_좌석만큼만_팔린다() throws Exception {
         long flight = flight("ZX901", day.atTime(9, 0), "K", 4);
         long sale = sale(flight, -1, 10);
-        AtomicInteger inside = new AtomicInteger();
-        List<Integer> crowd = Collections.synchronizedList(new ArrayList<>());
+        List<Long> inside = Collections.synchronizedList(new ArrayList<>());
 
         List<String> results = together(300, i -> {
             Place place = sales.enter(sale);
@@ -122,16 +120,13 @@ class SaleTest extends AirTest {
             if (place.status() != Place.Status.READY) {
                 throw BookingException.conflict(place.status().name(), "특가 끝");
             }
-            crowd.add(inside.incrementAndGet());
-            try {
-                sales.book(request(List.of(seg(flight, "K")), adult()), place.token());
-            } finally {
-                inside.decrementAndGet();
-            }
+            // 들어온 사람은 대기열에 물어 센다. 여기서 따로 세면 예약을 마친 사람을 늦게 빼서 한 명 많아 보일 때가 있다.
+            inside.add(redis.opsForZSet().zCard("sale:{" + sale + "}:inside"));
+            sales.book(request(List.of(seg(flight, "K")), adult()), place.token());
         });
 
         assertThat(results).filteredOn("OK"::equals).hasSize(4);
-        assertThat(crowd).allMatch(n -> n <= 10);
+        assertThat(inside).allMatch(n -> n <= 10);
         assertThat(flights.available(flight, "K")).isZero();
         assertThat(count("pnr")).isEqualTo(4);
     }

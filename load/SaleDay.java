@@ -162,7 +162,7 @@ public class SaleDay {
         List<Long> ids = new ArrayList<>();
         for (int day = 1; day <= 25; day++) {
             String list = send(0, "GET", "/api/flights?origin=" + (day % 2 == 0 ? "CJU&destination=GMP" : "GMP&destination=CJU") + "&seats=9&date=" + LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(day), null, null).body();
-            Matcher m = Pattern.compile("\"flightId\":(\\d+)(?:(?!flightId).)*?\"bookingClass\":\"Y\"").matcher(list);
+            Matcher m = Pattern.compile("\"flightId\":(\\d+)(?:(?!flightId).)*?\"bookingClass\":\"Y\"[^}]*\"waitlist\":false").matcher(list);
             while (m.find()) {
                 ids.add(Long.parseLong(m.group(1)));
             }

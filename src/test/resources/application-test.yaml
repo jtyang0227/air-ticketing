@@ -1,5 +1,6 @@
 spring:
   datasource:
+    hikari: {minimum-idle: 1, idle-timeout: 10000}   # 시험 묶음마다 20개씩 붙들고 있으면 Oracle의 접속 한도(200)를 넘는다
     username: air_test
   data.redis.database: 1
 air:
