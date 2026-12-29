@@ -16,7 +16,12 @@ public record Place(String token, Status status, long ahead, long nextLookMs, lo
         return new Place(token, Status.WAITING, ahead, next, 0);
     }
 
-    static Place of(String token, Status status, long stayMs) {
-        return new Place(token, status, 0, 0, stayMs);
+    /** 들어온 사람도 2초마다 묻는다. 소식이 없으면 창을 닫은 것으로 보고 자리를 다음 사람에게 준다. */
+    static Place ready(String token, long stayMs) {
+        return new Place(token, Status.READY, 0, 2000, stayMs);
+    }
+
+    static Place of(String token, Status status) {
+        return new Place(token, status, 0, 0, 0);
     }
 }

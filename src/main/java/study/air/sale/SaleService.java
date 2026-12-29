@@ -58,12 +58,12 @@ public class SaleService {
 
     public Place enter(long saleId) {
         SaleBoard board = open(saleId);
-        return board.soldOut() ? Place.of(null, Place.Status.SOLD_OUT, 0) : line.enter(board.sale());
+        return board.soldOut() ? Place.of(null, Place.Status.SOLD_OUT) : line.enter(board.sale());
     }
 
     public Place look(long saleId, String token) {
         SaleBoard board = open(saleId);
-        return board.soldOut() ? Place.of(token, Place.Status.SOLD_OUT, 0) : line.look(board.sale(), token);
+        return board.soldOut() ? Place.of(token, Place.Status.SOLD_OUT) : line.look(board.sale(), token);
     }
 
     public Pnr book(BookingRequest request, String token) {

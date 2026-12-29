@@ -187,6 +187,40 @@ class SaleTest extends AirTest {
     }
 
     @Test
+    void 들어온_뒤에_창을_닫은_사람의_자리도_다음_사람에게_간다() throws Exception {
+        WaitingLine line = new WaitingLine(redis, new SaleProperties(true, Duration.ofMinutes(5), Duration.ofMillis(600)));
+        Sale sale = new Sale(-System.nanoTime(), "시험", LocalDateTime.now(clock), LocalDateTime.now(clock).plusHours(1), 2);
+        String closedWindow = line.enter(sale).token();
+        String typing = line.enter(sale).token();
+        String next = line.enter(sale).token();
+
+        for (int i = 0; i < 16; i++) {
+            Thread.sleep(50);
+            line.look(sale, typing);
+            line.look(sale, next);
+        }
+
+        assertThat(line.look(sale, next).status()).isEqualTo(Place.Status.READY);
+        assertThat(line.look(sale, typing).status()).as("화면을 열어 둔 사람은 그대로 있다").isEqualTo(Place.Status.READY);
+        assertThat(line.look(sale, closedWindow).status()).isEqualTo(Place.Status.GONE);
+    }
+
+    @Test
+    void 서버가_모두_꺼졌다_켜져도_줄은_그대로다() throws Exception {
+        WaitingLine line = new WaitingLine(redis, new SaleProperties(true, Duration.ofMinutes(5), Duration.ofMillis(300)));
+        Sale sale = new Sale(-System.nanoTime(), "시험", LocalDateTime.now(clock), LocalDateTime.now(clock).plusHours(1), 1);
+        String inside = line.enter(sale).token();
+        String second = line.enter(sale).token();
+        String third = line.enter(sale).token();
+
+        Thread.sleep(500);   // 떠난 것으로 보는 시간보다 오래 아무도 물을 수 없었다
+
+        assertThat(line.look(sale, third).ahead()).as("먼저 돌아온 사람이 앞사람을 밀어내지 않는다").isEqualTo(1);
+        assertThat(line.look(sale, second).ahead()).isZero();
+        assertThat(line.look(sale, inside).status()).isEqualTo(Place.Status.READY);
+    }
+
+    @Test
     void 삼백_명이_몰려도_동시에_들어간_사람은_정원을_넘지_않고_좌석만큼만_팔린다() throws Exception {
         long flight = flight("ZX901", day.atTime(9, 0), "K", 4);
         long sale = sale(flight, -1, 10);

@@ -44,13 +44,13 @@ public class WaitingLine {
 
     private Place step(Sale sale, String token, boolean entering) {
         List<?> r = guard(() -> redis.execute(STEP,
-                List.of(key(sale.id(), "number"), key(sale.id(), "waiting"), key(sale.id(), "seen"), key(sale.id(), "inside")),
+                List.of(key(sale.id(), "number"), key(sale.id(), "waiting"), key(sale.id(), "seen"), key(sale.id(), "inside"), key(sale.id(), "moved")),
                 token, "" + sale.admitLimit(), "" + settings.stay().toMillis(), "" + settings.gone().toMillis(), entering ? "1" : "0"));
         long number = (Long) r.get(1);
         return switch (r.get(0).toString()) {
-            case "READY" -> Place.of(token, Place.Status.READY, number);
+            case "READY" -> Place.ready(token, number);
             case "WAITING" -> Place.waiting(token, number, entering);
-            default -> Place.of(token, Place.Status.GONE, 0);
+            default -> Place.of(token, Place.Status.GONE);
         };
     }
 

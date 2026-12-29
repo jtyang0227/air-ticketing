@@ -72,24 +72,21 @@ async function step() {
       await look();
       if (view.soldOut) { soldOut(); return; }
       say('지금 열렸습니다', `먼저 줄을 선 순서로 들어갑니다. 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`, lineButton());
-    } else if (place.status === 'WAITING') {
-      if (Date.now() >= nextLook) {
-        keep(await api('GET', `/sales/${view.sale.id}/line/${place.token}`));
-        nextLook = Date.now() + place.nextLookMs - 100;
-        await look();
-      }
-      if (place.status === 'WAITING') say([`내 앞에 `, make('b', {}, place.ahead.toLocaleString('ko-KR')), `명`], '창을 닫으면 자리를 잃습니다. 새로 고침은 해도 됩니다. 차례가 되면 바로 들어갑니다.');
-      else { place.until = Date.now() + place.stayMs; keep(place); drawSeats(); }
+    } else if (Date.now() >= nextLook) {
+      sit(await api('GET', `/sales/${view.sale.id}/line/${place.token}`));   // 들어온 뒤에도 묻는다. 30초 동안 묻지 않으면 떠난 것으로 본다
+      await look();
+    }
+    if (place?.status === 'WAITING') {
+      say([`내 앞에 `, make('b', {}, place.ahead.toLocaleString('ko-KR')), `명`], '창을 닫으면 자리를 잃습니다. 새로 고침은 해도 됩니다. 차례가 되면 바로 들어갑니다.');
     }
     if (place?.status === 'READY') {
-      if (Date.now() >= nextLook) { nextLook = Date.now() + 2000; await look(); }
       const rest = place.until - Date.now();
       if (view.soldOut) { soldOut(); return; }
       if (rest <= 0) { keep(null); say('들어온 시간이 끝났습니다', '다시 줄을 서면 됩니다.', lineButton()); form.hidden = true; }
       else say('들어왔습니다', `${left(rest / 1000)} 안에 예약을 마쳐 주세요. ${chosen ? '' : '아래에서 탈 편을 골라 주세요.'}`);
     }
     if (place?.status === 'SOLD_OUT') { soldOut(); return; }
-    if (place?.status === 'GONE') { keep(null); say('줄에서 빠졌습니다', '30초 넘게 소식이 없으면 자리가 다음 사람에게 넘어갑니다. 다시 줄을 서면 맨 뒤부터 기다립니다.', lineButton()); }
+    if (place?.status === 'GONE') { keep(null); form.hidden = true; say('줄에서 빠졌습니다', '30초 넘게 소식이 없으면 자리가 다음 사람에게 넘어갑니다. 다시 줄을 서면 맨 뒤부터 기다립니다.', lineButton()); }
   } catch (error) {
     fill(detail, make('span', { class: 'error' }, error.message));
   } finally {
@@ -98,13 +95,16 @@ async function step() {
   timer = setTimeout(step, 1000);
 }
 
+function sit(got) {
+  if (got.status === 'READY') got.until = Date.now() + got.stayMs;
+  nextLook = Date.now() + got.nextLookMs - 100;
+  keep(got);
+}
+
 function lineButton() {
   const problem = make('span', { class: 'error', role: 'alert' });
   const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, async () => {
-    const got = await api('POST', `/sales/${view.sale.id}/line`);
-    if (got.status === 'READY') got.until = Date.now() + got.stayMs;
-    nextLook = Date.now() + got.nextLookMs;
-    keep(got);
+    sit(await api('POST', `/sales/${view.sale.id}/line`));
     drawSeats();
     step();
   }) }, '줄 서기');
