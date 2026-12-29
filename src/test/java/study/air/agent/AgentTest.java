@@ -54,6 +54,13 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 서버_두_대가_함께_켜져도_노트는_한_벌이다() throws Exception {
+        jdbc.update("DELETE FROM memory_note");
+        assertThat(together(2, no -> memory.prepare())).containsOnly("OK");
+        assertThat(memory.all()).hasSameSizeAs(KnowledgeNotes.load());
+    }
+
+    @Test
     void 환불은_손님이_확인_단추를_눌러야_실행된다() {
         Pnr sold = sold("Y", day.atTime(9, 0));
         clock.forward(Duration.ofDays(1));

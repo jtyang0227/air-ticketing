@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -55,7 +56,13 @@ public class Memory implements ApplicationRunner {
     void prepare() {
         LocalDateTime now = LocalDateTime.now(clock);
         List<Note> files = KnowledgeNotes.load();
-        files.forEach(n -> notes.save(n.id(), "SPEC", n.title(), n.meaning() + " 우리 항공사: " + n.ours(), n.source() + " " + n.where(), now));
+        for (Note n : files) {
+            try {
+                notes.save(n.id(), "SPEC", n.title(), n.meaning() + " 우리 항공사: " + n.ours(), n.source() + " " + n.where(), now);
+            } catch (DuplicateKeyException e) {
+                // 함께 켜진 다른 서버가 방금 넣었다.
+            }
+        }
         notes.removeOldSpecs(files.stream().map(Note::id).toList());
         embedNew();
     }

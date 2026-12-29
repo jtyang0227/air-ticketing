@@ -10,6 +10,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,7 +63,11 @@ public class LowestFares {
     @Transactional
     public void refresh() {
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
-        summary.refresh(now.plus(FlightService.SALES_CLOSE), now);
+        try {
+            summary.refresh(now.plus(FlightService.SALES_CLOSE), now);
+        } catch (DuplicateKeyException e) {
+            return;   // 다른 서버가 같은 순간에 같은 날의 값을 새로 넣었다
+        }
         summary.removeGone(now);
     }
 

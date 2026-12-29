@@ -11,7 +11,10 @@ import java.util.List;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
-/** knowledge 폴더의 노트를 읽는다. 사람이 읽는 글과 에이전트가 읽는 글이 같은 파일이다. */
+/**
+ * knowledge 폴더의 노트를 읽는다. 사람이 읽는 글과 에이전트가 읽는 글이 같은 파일이다.
+ * 파일 이름은 영문으로 둔다. 터미널의 글자 설정이 UTF-8이 아니면 한글 이름의 파일은 말없이 jar에서 빠진다.
+ */
 public final class KnowledgeNotes {
     private KnowledgeNotes() {
     }
@@ -22,6 +25,9 @@ public final class KnowledgeNotes {
             List<Note> notes = new ArrayList<>();
             for (Resource file : Arrays.stream(files).sorted(Comparator.comparing(Resource::getFilename)).toList()) {
                 notes.addAll(parse(file.getContentAsString(StandardCharsets.UTF_8)));
+            }
+            if (notes.isEmpty()) {
+                throw new IllegalStateException("knowledge 폴더에서 노트를 찾지 못했습니다. jar가 제대로 묶였는지 확인하세요.");
             }
             return notes;
         } catch (IOException e) {

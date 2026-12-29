@@ -9,6 +9,7 @@ import java.util.List;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,7 +54,7 @@ class SampleSchedule implements ApplicationRunner {
         for (int day = 0; day < 30; day++) {
             for (Route r : ROUTES) {
                 LocalDateTime departure = today.plusDays(day).atTime(LocalTime.parse(r.time()));
-                if (flights.addFlight(r.no(), r.from(), r.to(), departure, departure.plusMinutes(r.minutes())) == 1) {
+                if (add(r, departure)) {
                     long id = flights.findId(r.no(), departure);
                     long fare = r.fare() * percent(departure) / 100;
                     flights.addInventory(id, "Y", 60, fare / 100 * 100);
@@ -63,5 +64,14 @@ class SampleSchedule implements ApplicationRunner {
             }
         }
         fares.refresh();
+    }
+
+    /** 함께 켜진 다른 서버가 같은 편을 넣고 있으면 그쪽이 끝나기를 기다렸다가 건너뛴다. */
+    private boolean add(Route r, LocalDateTime departure) {
+        try {
+            return flights.addFlight(r.no(), r.from(), r.to(), departure, departure.plusMinutes(r.minutes())) == 1;
+        } catch (DuplicateKeyException e) {
+            return false;
+        }
     }
 }
