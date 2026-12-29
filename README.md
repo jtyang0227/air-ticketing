@@ -9,9 +9,11 @@ Java 21, Spring Boot 4.1, MyBatis, Oracle Database Free, Redis를 쓰고, 화면
 
 ## 실행
 
-    docker compose up -d      # Oracle과 Redis. 처음에는 이미지를 내려받는다
-    mvn spring-boot:run       # http://127.0.0.1:8080, 30일 치 시간표를 채운다
-    mvn test                  # 시험은 air_test 사용자로 따로 돈다
+JDK 21과 Docker가 있으면 된다. Oracle 이미지가 6.5GB라 디스크를 10GB쯤 비워 둔다. 윈도우에서는 `./mvnw` 대신 `mvnw`로 부른다.
+
+    docker compose up -d --wait   # Oracle과 Redis. 준비가 끝날 때까지 기다린다
+    ./mvnw spring-boot:run        # http://127.0.0.1:8080, 30일 치 시간표를 채운다
+    ./mvnw test                   # 시험은 air_test 사용자로 따로 돈다
 
 AIR 에이전트까지 쓰려면 환경 변수 `GEMINI_API_KEY`에 제미나이 무료 키를 넣고 켠다. 넣지 않으면 에이전트만 쉬고 나머지는 그대로 돈다.
 무료 키로 보낸 글은 구글이 서비스 개선에 쓸 수 있으므로 진짜 이름이나 연락처는 적지 않는다. 화면에 적은 이름과 연락처는 제미나이에 보내지 않는다.
