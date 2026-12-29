@@ -1,6 +1,7 @@
 import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, keys, left, make, press, remember, shortDay, won } from './common.js';
 
 header();
+addEventListener('pageshow', event => { if (event.persisted) location.reload(); });   // 뒤로 눌러 돌아오면 좌석과 값이 낡았다
 
 const DAYS = 30;                       // 시간표는 30일 치만 연다
 const OPENS = 6 * 60, CLOSES = 22 * 60;  // 시간 자의 양쪽 끝
@@ -12,7 +13,8 @@ let young = false;                     // 어린이와 유아 칸을 열었는�
 let asked = 0;                         // 늦게 온 옛 답을 버리기 위한 번호
 
 const seats = () => wanted.ADULT + wanted.CHILD;
-const people = () => ['ADULT', 'CHILD', 'HELD_INFANT'].flatMap(type => Array(wanted[type]).fill(type));
+/** 탈 사람마다 유형과, 그 유형에서 몇 번째인지. */
+const people = () => ['ADULT', 'CHILD', 'HELD_INFANT'].flatMap(type => Array.from({ length: wanted[type] }, (_, i) => [type, i]));
 
 // ---------- 문장으로 된 검색 ----------
 
@@ -25,7 +27,7 @@ function choice(label, options, value, change) {
 function sentence() {
   const airports = Object.entries(AIRPORT);
   const count = (type, from, to) => choice(TYPE[type], Array.from({ length: to - from + 1 }, (_, i) => [from + i, `${TYPE[type]} ${from + i}명`]),
-    wanted[type], value => { wanted[type] = Number(value); refresh(); });
+    wanted[type], value => { wanted[type] = Number(value); refresh(); summary(); });
   const airport = (name, label) => choice(label, airports, wanted[name], value => {
     const other = name === 'origin' ? 'destination' : 'origin';
     if (wanted[other] === value) wanted[other] = wanted[name];
@@ -151,7 +153,7 @@ async function summary() {
   const message = make('p', { class: 'error', role: 'alert' });
   let quote;
   try {
-    quote = await api('POST', '/quotes', { segments, passengers: people() });
+    quote = await api('POST', '/quotes', { segments, passengers: people().map(([type]) => type) });
   } catch (error) {
     fill(box, make('p', { class: 'error' }, error.message));
     return;
@@ -195,16 +197,20 @@ function goBack() {
 
 const addDays = (iso, days) => { const d = new Date(iso.slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
 
+/** 다른 편이나 사람 수를 골라 칸을 다시 그려도, 적어 둔 것은 남긴다. */
+const typed = {};
+find('#chosen').addEventListener('input', event => { typed[event.target.name] = event.target.value; });
+
 function field(label, values) {
-  return make('label', { class: 'field' }, make('span', {}, label), make('input', values));
+  return make('label', { class: 'field' }, make('span', {}, label), make('input', { ...values, value: typed[values.name] }));
 }
 
-function person(type, i) {
+function person([type, i]) {
   const young = type !== 'ADULT';
   return make('div', { class: 'person' }, make('b', {}, TYPE[type]),
-    field('성', { name: `last${i}`, required: true, pattern: '[A-Za-z]{1,40}', autocomplete: 'off', placeholder: 'HONG', title: '로마자로 적어 주세요' }),
-    field('이름', { name: `first${i}`, required: true, pattern: '[A-Za-z ]{1,40}', autocomplete: 'off', placeholder: 'GILDONG', title: '로마자로 적어 주세요' }),
-    young && field('생일', { name: `birth${i}`, type: 'date', required: true }));
+    field('성', { name: `${type}${i}last`, required: true, pattern: '[A-Za-z]{1,40}', autocomplete: 'off', placeholder: 'HONG', title: '로마자로 적어 주세요' }),
+    field('이름', { name: `${type}${i}first`, required: true, pattern: '[A-Za-z ]{1,40}', autocomplete: 'off', placeholder: 'GILDONG', title: '로마자로 적어 주세요' }),
+    young && field('생일', { name: `${type}${i}birth`, type: 'date', required: true }));
 }
 
 const key = keys();
@@ -212,8 +218,8 @@ const key = keys();
 async function book(form, segments, total, waiting) {
   const data = new FormData(form);
   let adult = 0;
-  const passengers = people().map((type, i) => ({
-    type, lastName: data.get(`last${i}`).trim(), firstName: data.get(`first${i}`).trim(), birthDate: data.get(`birth${i}`) || null,
+  const passengers = people().map(([type, i]) => ({
+    type, lastName: data.get(`${type}${i}last`).trim(), firstName: data.get(`${type}${i}first`).trim(), birthDate: data.get(`${type}${i}birth`) || null,
     associatedAdult: type === 'HELD_INFANT' ? ++adult : null,   // 어른이 늘 앞에 있으므로 유아는 앞 어른부터 한 명씩 맡긴다
   }));
   try {

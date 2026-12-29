@@ -1,6 +1,7 @@
 import { AIRPORT, api, clock, dayName, fill, find, header, keys, left, make, press, remember, won } from './common.js';
 
 header();
+addEventListener('pageshow', event => { if (event.persisted) location.reload(); });   // 뒤로 눌러 돌아오면 좌석과 값이 낡았다
 
 const now = find('#now'), detail = find('#detail'), act = find('#act'), seats = find('#seats'), form = find('#book');
 let view, ahead, timer;      // 특가 내용, 서버 시계와의 차이, 다음에 물어볼 때

@@ -23,6 +23,7 @@ async function settle(date) {
     fill(box, make('p', { class: 'error' }, error.message));
     return;
   }
+  if (date !== find('#date').value) return;   // 기다리는 사이에 다른 날을 골랐다
   const net = t => t.approved - t.cancelled;
   const sold = s.sold.reduce((sum, x) => sum + x.amount, 0);
   const same = net(s.paid) === net(s.company) && net(s.paid) === sold && !s.differences.length;
@@ -60,14 +61,24 @@ const WHY = { WEATHER: '날씨', AIRPORT: '공항 사정', CONNECTION: '비행�
 const flying = find('#flying');
 let again;   // 처리하는 동안 1초마다 다시 읽는다
 
+const stillFlying = flights => flights.filter(f => !f.cancelled && new Date(later(f.departureAt, f.delayMinutes) + '+09:00') > Date.now());
+
 async function operate() {
   clearTimeout(again);
   const asked = flying.value;
-  const { flights, choosing } = await api('GET', `/operations/${asked}`);
+  let day;
+  try {
+    day = await api('GET', `/operations/${asked}`);
+  } catch (error) {
+    if (!find('#flights form')) fill(find('#flights'), make('p', { class: 'error' }, error.message));
+    again = setTimeout(operate, 5000);
+    return;
+  }
   if (asked !== flying.value) return;
+  const { flights, choosing } = day;
   if (flights.some(f => f.remaining)) again = setTimeout(operate, 1000);
   if (find('#flights form')) return;   // 직원이 적고 있는 칸을 지우지 않는다
-  const open = flights.filter(f => !f.cancelled && new Date(later(f.departureAt, f.delayMinutes) + '+09:00') > Date.now());
+  const open = stillFlying(flights);
   fill(find('#flights'), flights.length ? make('div', { class: 'scroll' }, make('table', { class: 'flying' },
     make('thead', {}, make('tr', {}, make('th', {}, '편'), make('th', { class: 'right' }, '잡힌 좌석'), make('th', {}, '상태'), make('th', {}, ''))),
     make('tbody', {}, flights.map(f => row(f, open))))) : make('p', { class: 'soft' }, '이날은 뜨는 편이 없습니다.'),
@@ -106,7 +117,8 @@ function ask(line, f, open, cancel) {
   const under = make('tr', { class: 'under' }, make('td', { colspan: 4 }, make('form', { onsubmit: event => {
     event.preventDefault();
     press(button, problem, async () => {
-      for (const one of all?.checked ? open : [f]) {
+      // 도중에 멈춘 뒤 다시 눌러도 남은 편부터 이어지게, 누를 때마다 아직 뜨는 편을 다시 읽는다.
+      for (const one of all?.checked ? stillFlying((await api('GET', `/operations/${flying.value}`)).flights) : [f]) {
         await api('POST', `/operations/flights/${one.flightId}/${cancel ? 'cancel' : 'delay'}`, cancel ? { reason: reason.value } : { minutes: Number(minutes.value), reason: reason.value });
       }
       under.remove();
@@ -117,7 +129,7 @@ function ask(line, f, open, cancel) {
     : '예정 시각에서 늦어지는 시간을 적습니다. 30분부터 문자로 알리고, 한 시간부터는 손님이 수수료 없이 바꾸거나 모두 환불받을 수 있습니다.'),
   make('div', { class: 'fields' }, make('label', { class: 'field' }, make('span', {}, '까닭'), reason), minutes && make('label', { class: 'field' }, make('span', {}, '늦어지는 시간(분)'), minutes)),
   all && make('label', { class: 'check' }, all, `이날 남은 ${open.length}편 모두 결항`),
-  make('div', { class: 'actions' }, button, make('button', { type: 'button', class: 'link', onclick: () => under.remove() }, '그만두기'), problem))));
+  make('div', { class: 'actions' }, button, make('button', { type: 'button', class: 'link', onclick: () => { under.remove(); operate(); } }, '그만두기'), problem))));
   line.after(under);
   reason.focus();
 }
@@ -134,14 +146,21 @@ function guests(open) {
 
 fill(flying, Array.from({ length: 30 }, (_, i) => dayAfter(i)).map(d => make('option', { value: d, selected: d === dayAfter(1) }, dayName(d))));
 flying.addEventListener('change', () => { find('#flights tr.under')?.remove(); operate(); });
-operate().catch(error => fill(find('#flights'), make('p', { class: 'error' }, error.message)));
+operate();
 
 // ---------- 직원이 볼 일 ----------
 
 const WORK = { TIME_LIMIT: '발권 시한', WAITLIST_CONFIRMED: '대기 확정', PAYMENT: '결제' };
-api('GET', '/work').then(items => fill(find('#work'), items.length
-  ? make('table', {}, make('tbody', {}, items.map(w => make('tr', {}, make('td', {}, WORK[w.kind]), make('td', { class: 'num' }, w.locator ?? ''), make('td', {}, w.note), make('td', { class: 'num' }, moment(w.createdAt))))))
-  : make('p', { class: 'soft' }, '기계가 끝내지 못한 일이 없습니다.')));
+async function work() {
+  const items = await api('GET', '/work');
+  const problem = make('p', { class: 'error', role: 'alert' });
+  const line = w => {
+    const done = make('button', { type: 'button', class: 'link', onclick: () => press(done, problem, async () => { await api('POST', `/work/${w.id}/close`); await work(); }) }, '처리함');
+    return make('tr', {}, make('td', {}, WORK[w.kind], sub(moment(w.createdAt))), make('td', { class: 'num' }, w.locator ?? ''), make('td', {}, w.note), make('td', { class: 'right' }, done));
+  };
+  fill(find('#work'), items.length ? [make('table', {}, make('tbody', {}, items.map(line))), problem] : make('p', { class: 'soft' }, '기계가 끝내지 못한 일이 없습니다.'));
+}
+work().catch(error => fill(find('#work'), make('p', { class: 'error' }, error.message)));
 
 // ---------- 메모리 ----------
 

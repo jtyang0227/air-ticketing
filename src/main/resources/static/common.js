@@ -47,7 +47,8 @@ export async function api(method, path, body, headers = {}) {
     try {
       const { response, answer } = await send(method, path, body, headers);
       if (response.ok) return answer;
-      throw Object.assign(new Error(answer?.code ? answer.detail : '요청을 처리하지 못했습니다. 적은 내용을 확인해 주세요.'), { code: answer?.code ?? response.status });
+      const why = answer?.code ? answer.detail : response.status < 500 ? '요청을 처리하지 못했습니다. 적은 내용을 확인해 주세요.' : '서버에 문제가 생겨 처리하지 못했습니다. 잠시 뒤에 다시 눌러 주세요.';
+      throw Object.assign(new Error(why), { code: answer?.code ?? response.status });
     } catch (error) {
       if (error.code !== 'OFFLINE' || !safe || tries === 3) throw error;
       await new Promise(done => setTimeout(done, 1000 * 2 ** tries));

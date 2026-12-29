@@ -40,7 +40,7 @@ async function show(pnr) {
   if (!brands) {
     const { products } = await api('GET', '/fare-rules');
     brands = Object.fromEntries(products.map(p => [p.bookingClass, p.name]));
-    onSale = new Set(products.filter(p => p.ticketingMinutes < 60).map(p => p.bookingClass));
+    onSale = new Set(products.filter(p => p.payWithinMinutes < 60).map(p => p.bookingClass));
   }
   const [first] = trip.segments;
   const rest = make('span', { class: 'num' });
@@ -50,14 +50,20 @@ async function show(pnr) {
     trip.troubles.length > 0 && trouble(trip.troubles[0]),
     make('div', { class: 'split' }, make('div', {}, schedule(), people()), make('div', {}, await money())));
   if (trip.status === 'HELD') countDown(rest);
-  if (trip.status === 'TICKETING') timer = setTimeout(() => open(trip.locator, owner).catch(() => {}), 2000);
+  if (trip.status === 'TICKETING') lookAgain(2000);
+}
+
+/** 서버가 잠깐 끊겨도 묻기를 그만두지 않는다. */
+function lookAgain(wait) {
+  timer = setTimeout(() => open(trip.locator, owner).catch(() => lookAgain(5000)), wait);
 }
 
 /** 시한은 서버 시각으로 정해지므로, 끝났는지는 서버에 다시 물어본다. */
 function countDown(rest) {
   const seconds = (new Date(trip.ticketingLimit + '+09:00') - Date.now()) / 1000;
   rest.textContent = seconds > 0 ? `${left(seconds)} 남았습니다.` : '';
-  timer = setTimeout(() => seconds > -30 ? countDown(rest) : open(trip.locator, owner).catch(() => {}), seconds > 0 ? 1000 : 5000);
+  if (seconds > 0) timer = setTimeout(() => countDown(rest), 1000);
+  else lookAgain(5000);
 }
 
 /** 결항이나 지연을 알린 문자. 실제 문자는 나가지 않으므로 보냈다고 치는 글을 여기에 보여 준다. */
@@ -130,10 +136,10 @@ async function reissue(segment, f, c) {
   const to = { flightId: f.flightId, bookingClass: c.bookingClass };
   const quote = await api('GET', at(`/segments/${segment.segmentNo}/reissue?${mine()}&flightId=${to.flightId}&bookingClass=${to.bookingClass}`));
   const problem = make('p', { class: 'error', role: 'alert' });
-  const key = newKey();
   const card = quote.charge > 0 && cards();
-  const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, async () => show(
-    await api('POST', at(`/segments/${segment.segmentNo}/reissue`), { lastName: owner, ...to, expectedCharge: quote.charge, cardToken: card ? cardToken(card) : null }, card ? { 'Idempotency-Key': key } : {}))) },
+  const change = headers => api('POST', at(`/segments/${segment.segmentNo}/reissue`), { lastName: owner, ...to, expectedCharge: quote.charge, cardToken: card ? cardToken(card) : null }, headers);
+  const work = card ? paying(change) : async () => show(await change());
+  const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, work) },
   quote.charge > 0 ? `${won(quote.charge)} 내고 바꾸기` : quote.charge < 0 ? `${won(-quote.charge)} 돌려받고 바꾸기` : '바꾸기');
   const why = quote.waived ? `${dayName(f.departureAt)} ${clock(f.departureAt)} ${f.flightNo}편으로 바꿉니다. 결항이나 지연 때문이라 더 내실 돈이 없습니다.`
     : `변경 수수료 ${won(quote.changeFee)}과 운임 차액 ${won(quote.charge - quote.changeFee)}을 더한 값입니다.`;
@@ -174,19 +180,24 @@ async function money() {
   trip.status === 'HELD' && pay(), trip.status === 'TICKETED' && await giveBack()];
 }
 
-function pay() {
-  const card = cards();
-  const problem = make('p', { class: 'error', role: 'alert' });
+/** 거절은 끝난 결제라서 다음에는 새 키를 쓴다. 연결이 끊겼을 때는 같은 키로 다시 물어야 두 번 결제되지 않는다. */
+function paying(send) {
   let key = newKey();
-  const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, async () => {
+  return async () => {
     try {
-      await show(await api('POST', at('/payment'), { lastName: owner, total: trip.total, cardToken: cardToken(card) }, { 'Idempotency-Key': key }));
+      await show(await send({ 'Idempotency-Key': key }));
     } catch (error) {
-      // 거절은 끝난 결제라서 다음에는 새 키를 쓴다. 연결이 끊겼을 때는 같은 키로 다시 물어야 두 번 결제되지 않는다.
       if (error.code !== 'OFFLINE') key = newKey();
       throw error;
     }
-  }) }, `${won(trip.total)} 결제하기`);
+  };
+}
+
+function pay() {
+  const card = cards();
+  const problem = make('p', { class: 'error', role: 'alert' });
+  const work = paying(headers => api('POST', at('/payment'), { lastName: owner, total: trip.total, cardToken: cardToken(card) }, headers));
+  const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, work) }, `${won(trip.total)} 결제하기`);
   return make('section', {}, make('h2', {}, '결제'), card, make('div', { class: 'actions' }, button, cancelButton('예약 취소하기'), problem));
 }
 

@@ -4,10 +4,25 @@ import { cards, cardToken } from './pay.js';
 header();
 
 const log = find('#log'), text = find('#text'), problem = find('#problem');
+const shown = new Set();   // 이 대화에서 함께 보는 예약
 let talk = null;
 
-/** 대화는 처음 필요할 때 연다. 한 시간 동안 쓰지 않으면 서버가 지운다. */
-const id = () => talk ??= api('POST', '/agent/conversations').then(answer => answer.id).catch(error => { talk = null; throw error; });
+/** 대화는 처음 필요할 때 연다. 한 시간 동안 쓰지 않으면 서버가 지우므로, 그때는 보여 준 예약과 탈 사람도 비우고 다음부터 새로 연다. */
+async function tell(method, path, body) {
+  talk ??= api('POST', '/agent/conversations').catch(error => { talk = null; throw error; });
+  const { id } = await talk;
+  try {
+    return await api(method, `/agent/conversations/${id}${path}`, body);
+  } catch (error) {
+    if (error.code === 'CONVERSATION_NOT_FOUND') {
+      talk = null;
+      shown.clear();
+      opened([]);
+      find('#set').textContent = '';
+    }
+    throw error;
+  }
+}
 
 const LOOKED = { search_flights: '항공편', quote_fare: '값', price_position: '앞뒤 날짜의 값', fare_rules: '운임 조건', read_booking: '예약', quote_refund: '돌려받을 돈', quote_reissue: '바꿀 때 낼 돈', hold_seats: '좌석 잡기', look_up_rules: '규칙 메모리' };
 const DOING = { ISSUE: ['결제하고 항공권 받기', '결제했습니다. 항공권이 나왔습니다.'], CANCEL: ['예약 취소하기', '예약을 취소했습니다.'], VOID: ['무효로 하기', '무효로 했습니다. 낸 돈을 모두 돌려드립니다.'], REFUND: ['환불하기', '환불했습니다.'], REISSUE: ['다른 편으로 바꾸기', '새 항공권으로 바꿨습니다.'] };
@@ -35,14 +50,13 @@ function ask(question) {
   text.value = '';
   press(find('#ask button'), problem, async () => {
     try {
-      const reply = await api('POST', `/agent/conversations/${await id()}/messages`, { text: question });
+      const reply = await tell('POST', '/messages', { text: question });
       answer.className = 'answer';
       fill(answer, paragraphs(reply), evidence(reply), reply.proposal && proposal(reply.proposal));
       opened(reply.bookings);
     } catch (error) {
       turn.remove();
       text.value = question;
-      if (error.code === 'CONVERSATION_NOT_FOUND') talk = null;
       throw error;
     }
   }).then(() => { turn.scrollIntoView({ block: 'nearest' }); text.focus({ preventScroll: true }); });
@@ -74,7 +88,7 @@ function proposal(p) {
   const wrong = make('p', { class: 'error', role: 'alert' });
   const amount = p.amount === 0 ? (p.action === 'REISSUE' ? '더 내실 돈이 없습니다. ' : '') : pays ? `${won(p.amount)}을 냅니다. ` : `${won(Math.abs(p.amount))}을 돌려받습니다. `;
   const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, wrong, async () => {
-    const pnr = await api('POST', `/agent/conversations/${await id()}/confirm`, { token: p.token, cardToken: card ? cardToken(card) : null });
+    const pnr = await tell('POST', '/confirm', { token: p.token, cardToken: card ? cardToken(card) : null });
     const owner = pnr.passengers[0].lastName;
     remember(pnr.locator, owner);
     fill(box, make('p', {}, pnr.status === 'TICKETING' ? '결제 결과를 확인하고 있습니다. 예약 화면에서 이어서 볼 수 있습니다. ' : done + ' ', make('a', { href: '/trip.html' }, `예약 ${pnr.locator} 보기`)));
@@ -86,17 +100,16 @@ function proposal(p) {
 // ---------- 오른쪽 칸 ----------
 
 function opened(locators) {
-  find('#opened').textContent = locators.length ? `지금 함께 보는 예약은 ${locators.join(', ')}입니다.` : '';
+  locators.forEach(locator => shown.add(locator));
+  find('#opened').textContent = shown.size ? `지금 함께 보는 예약은 ${[...shown].join(', ')}입니다.` : '';
 }
 
-const shown = new Set();
 find('#open').addEventListener('submit', event => {
   event.preventDefault();
   const form = event.target, data = new FormData(form);
   press(find('button', form), find('.error', form), async () => {
-    const pnr = await api('POST', `/agent/conversations/${await id()}/bookings`, { locator: data.get('locator').trim().toUpperCase(), lastName: data.get('lastName').trim() });
-    shown.add(pnr.locator);
-    opened([...shown]);
+    const pnr = await tell('POST', '/bookings', { locator: data.get('locator').trim().toUpperCase(), lastName: data.get('lastName').trim() });
+    opened([pnr.locator]);
   });
 });
 
@@ -119,7 +132,7 @@ find('#party').addEventListener('submit', event => {
       .map(p => ({ ...p, associatedAdult: p.type === 'HELD_INFANT' ? ++adult : null }));
     const order = Object.keys(TYPE);
     passengers.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
-    await api('PUT', `/agent/conversations/${await id()}/travellers`, { passengers, contactPhone: form.elements.phone.value });
+    await tell('PUT', '/travellers', { passengers, contactPhone: form.elements.phone.value });
     find('#set').textContent = `${passengers.length}명으로 정했습니다. 이제 좌석을 잡아 달라고 말할 수 있습니다.`;
   });
 });
