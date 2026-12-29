@@ -48,6 +48,7 @@ public class AirAgent {
     private static final int RECALL = 6;
     /** 101,700원, 10만 1,700원, 9만 7천 원을 모두 읽는다. */
     private static final Pattern WON = Pattern.compile("(?:(\\d[\\d,]*)\\s*만\\s*)?(?:(\\d[\\d,]*)\\s*(천)?\\s*)?원");
+    private static final Pattern PLAIN_WON = Pattern.compile("(?<![\\d,])(\\d{4,12})원");
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*");
     private static final Pattern NOTE_ID = Pattern.compile("[A-Z]{3,5}-\\d{2}");
     /** 손님이 말에 섞어 적은 전화번호, 카드 번호, 주민등록번호. */
@@ -59,16 +60,17 @@ public class AirAgent {
 
             1. 값, 남은 좌석, 환불 금액, 예약 상태는 이번 대화에서 도구로 확인한 것만 말한다. 숫자를 직접 더하거나 어림하지 않는다. 여러 명의 값은 quote_fare로, 돌려받는 돈은 quote_refund로 묻는다.
             2. %s
-            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 원하면 propose로 제안하고, 화면의 확인 단추를 눌러야 끝난다고 말한다. 이미 했다고 말하지 않는다. 항공권을 돌려받는 길이 둘이면 더 많이 돌려받는 쪽을 권한다.
+            3. 결제, 취소, 무효, 환불, 변경은 네가 실행할 수 없다. 손님이 원하면 propose를 부르고, 화면에 나온 확인 단추를 눌러야 끝난다고 금액과 함께 말한다. propose를 부르지 않았으면 확인 단추가 있다고 말하지 않는다. 이미 했다고 말하지 않는다.
             4. 이름, 전화번호, 생일, 카드 번호를 묻지 않는다. 탈 사람과 예약번호는 손님이 화면 왼쪽 칸에 적는다.
-            5. 한국어 존댓말로 짧게, 손님이 물은 것부터 답한다. 금액은 101,700원처럼 숫자로 쓴다. 제목, 굵은 글씨, 표, 화살표를 쓰지 않고, HELD나 NO_SEATS 같은 코드 이름은 쉬운 말로 바꾼다.
+            5. 손님이 물은 것부터 짧게 답한다. 기억이나 도구의 글을 그대로 옮기지 말고 모든 문장을 \"습니다\"로 끝나는 존댓말로 쓴다. 금액은 101,700원처럼 숫자로 쓴다. 제목, 굵은 글씨, 표, 화살표를 쓰지 않고, HELD나 NO_SEATS 같은 코드 이름은 쉬운 말로 바꾼다.
 
             이 대화에서 열린 예약: %s
             탈 사람: %s
             """;
     private static final String WITH_MEMORY = "규칙은 기억에 적힌 것만 말하고, 그 문장 끝에 근거 번호를 [TKT-07]처럼 적는다. 기억의 '적용'은 우리 항공사가 그렇게 한다는 뜻이고, '참고'는 업계 이야기일 뿐 우리 항공사에는 없다는 뜻이다. "
-            + "함께 온 기억으로 모자라면 look_up_rules로 한 번 더 찾는다. 그래도 없으면 짐작하지 말고 모른다고 말하고 note_unknown으로 적어 둔다.";
-    private static final String WITHOUT_MEMORY = "규칙은 아는 대로 말한다. 모르면 짐작하지 말고 모른다고 말하고 note_unknown으로 적어 둔다.";
+            + "함께 온 기억으로 모자라면 look_up_rules로 한 번 더 찾는다. 그래도 없으면 짐작하지 말고 \"모르겠습니다.\"라고만 쓴다. 직원에게 전하는 일은 화면이 알아서 한다.";
+    private static final String WITHOUT_MEMORY = "규칙은 아는 대로 말한다. 모르면 짐작하지 말고 \"모르겠습니다.\"라고만 쓴다. 직원에게 전하는 일은 화면이 알아서 한다.";
+    private static final String UNKNOWN = "모르겠습니다";
     private static final String REJECTED = "[화면 알림] 방금 답은 손님에게 보내지 않았다. ";
     private static final String GIVE_UP = "금액이나 근거를 확인하지 못해 답을 멈췄습니다. 예약 화면에서 직접 확인해 주세요.";
 
@@ -194,18 +196,25 @@ public class AirAgent {
                 continue;
             }
             String text = content.path("parts").valueStream().filter(p -> !p.path("thought").asBoolean(false)).map(p -> p.path("text").asString("")).collect(Collectors.joining()).trim();
-            String wrong = unfounded(text, contents);
+            String wrong = mistake(text, contents, proposal);
             if (wrong != null && !corrected && step < MAX_STEPS) {
                 corrected = true;
-                contents.add(says("user", REJECTED + wrong + " 도구나 기억에서 다시 확인해서 고쳐 쓰거나, 그 부분을 빼고 다시 써라."));
+                contents.add(says("user", REJECTED + wrong + " 확인해서 고쳐 쓰거나, 그 부분을 빼고 다시 써라."));
                 continue;
             }
             if (wrong != null) {
                 text = GIVE_UP;
                 contents.set(contents.size() - 1, says("model", text));
             }
-            return new Reply(text, sources(text), proposal, looked, List.copyOf(talk.bookings().keySet()));
+            text = PLAIN_WON.matcher(text).replaceAll(m -> "%,d원".formatted(number(m.group(1))));
+            return new Reply(text.contains(UNKNOWN) ? askStaff(question, text) : text, sources(text), proposal, looked, List.copyOf(talk.bookings().keySet()));
         }
+    }
+
+    /** 적어 두겠다는 말은 모델이 하지 않고, 정말로 적은 뒤에 여기서 한다. */
+    private String askStaff(String question, String text) {
+        memory.addGap(question);
+        return (text.length() < 20 ? "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다." : text) + " 직원이 답을 채우도록 적어 두었습니다.";
     }
 
     private Tools.Result use(JsonNode call, Conversation talk) {
@@ -236,10 +245,16 @@ public class AirAgent {
         return memory.find(question, RECALL).stream().map(n -> n.id() + " " + n.title() + ": " + n.body()).collect(Collectors.joining("\n"));
     }
 
-    /** 답에 적힌 금액과 근거 번호가 이번 대화의 도구 결과, 기억, 손님 말 가운데 어디에도 없으면 그 까닭을 돌려준다. */
-    static String unfounded(String text, ArrayNode contents) {
+    /** 답이 도구 결과, 기억, 화면에 나온 제안과 어긋나면 그 까닭을, 괜찮으면 null을 돌려준다. */
+    private static String mistake(String text, ArrayNode contents, Proposal proposal) {
         if (text.isEmpty()) {
             return "답이 비어 있다.";
+        }
+        if (proposal == null && text.contains("단추")) {
+            return "이번 질문에서 propose를 부르지 않았으므로 화면에 확인 단추가 없다. 손님이 하겠다고 했으면 propose부터 불러라.";
+        }
+        if (proposal != null && proposal.amount() != 0 && !amounts(text).contains(Math.abs(proposal.amount()))) {
+            return "화면에는 %s %,d원의 확인 단추가 나와 있는데 답에 그 금액이 없다.".formatted(proposal.action(), Math.abs(proposal.amount()));
         }
         String seen = contents.valueStream().filter(c -> !c.path("role").asString().equals("model")).map(JsonNode::toString)
                 .filter(c -> !c.contains(REJECTED)).collect(Collectors.joining("\n"));

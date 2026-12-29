@@ -1,0 +1,246 @@
+{
+  "set" : "practice",
+  "memory" : true,
+  "model" : "gemini-3.5-flash-lite",
+  "marks" : [ {
+    "kind" : "rule",
+    "question" : "한 번에 몇 명까지 예약할 수 있어요?",
+    "answer" : "좌석을 쓰는 승객은 아홉 명까지 예약할 수 있습니다 [FIND-01]. 어른 한 명이 유아 한 명을 안을 수 있어 모두 합치면 열여덟 명까지 예약할 수 있습니다 [BOOK-02].",
+    "tools" : [ ],
+    "cited" : [ "BOOK-02", "FIND-01" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 3.663239164
+  }, {
+    "kind" : "rule",
+    "question" : "오늘 낮에 산 표인데 마음이 바뀌었어요. 수수료 없이 없던 일로 할 수 있나요?",
+    "answer" : "무효는 발권한 날 안에만 되고 예매수수료까지 낸 돈을 모두 돌려줍니다 [TKT-07]. 오늘 산 표라면 발권한 날에 해당하므로 수수료 없이 무효로 할 수 있습니다 [TKT-07].",
+    "tools" : [ ],
+    "cited" : [ "TKT-07" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.089082162
+  }, {
+    "kind" : "rule",
+    "question" : "특가표는 환불하면 한 푼도 못 받나요?",
+    "answer" : "특가는 운임을 돌려주지 않지만, 공항시설사용료와 유류할증료는 돌려줍니다 [FARE-06]. 예매수수료는 환불할 때 돌려주지 않습니다 [FARE-06].",
+    "tools" : [ ],
+    "cited" : [ "FARE-06" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 3.783571672
+  }, {
+    "kind" : "rule",
+    "question" : "일반 운임은 좌석만 잡아 두고 돈은 언제까지 내면 돼요?",
+    "answer" : "일반 운임은 예약하고 24시간까지 결제하실 수 있습니다 [TKT-08]. 다만 해당 항공편의 출발이 임박하여 판매가 종료되는 경우에는 출발 한 시간 전까지 결제하셔야 합니다 [TKT-08].",
+    "tools" : [ ],
+    "cited" : [ "TKT-08" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 2.130601793
+  }, {
+    "kind" : "rule",
+    "question" : "두 살 안 된 쌍둥이를 저 혼자 안고 탈 수 있어요?",
+    "answer" : "혼자서 두 살 안 된 유아 두 명을 안고 타실 수 없습니다 [BOOK-03]. 어른 한 명은 유아 한 명만 안을 수 있습니다 [BOOK-03].",
+    "tools" : [ ],
+    "cited" : [ "BOOK-03" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.103938162
+  }, {
+    "kind" : "rule",
+    "question" : "왕복을 끊었는데 가는 편은 이미 탔어요. 남은 편은 환불되나요?",
+    "answer" : "네, 이미 탄 구간을 제외하고 남은 편만 환불하실 수 있습니다 [TKT-06].",
+    "tools" : [ ],
+    "cited" : [ "TKT-06" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.149119565
+  }, {
+    "kind" : "rule",
+    "question" : "매진이라는데 기다릴 방법이 있나요?",
+    "answer" : "매진된 등급은 검색에 남겨 두고 취소표를 기다리는 대기를 받습니다 [FIND-03]. 매진된 등급은 한 구간씩 대기를 받고, 좌석이 돌아오면 먼저 온 순서로 확정합니다 [BOOK-04].",
+    "tools" : [ ],
+    "cited" : [ "BOOK-04", "FIND-03" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.549907518
+  }, {
+    "kind" : "rule",
+    "question" : "저희 열두 명인데 예약 하나로 되나요?",
+    "answer" : "한 예약으로는 좌석을 쓰는 승객 기준 아홉 명까지만 가능하므로, 열두 명인 경우에는 예약을 나눠서 진행하셔야 합니다 [BOOK-02].",
+    "tools" : [ ],
+    "cited" : [ "BOOK-02" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.264671482
+  }, {
+    "kind" : "rule",
+    "question" : "화면에서 본 값이랑 결제할 때 값이 다르면 어떻게 돼요?",
+    "answer" : "화면에서 본 총액과 지금 총액이 다르면 발권이 멈추고 두 금액을 모두 알려 드립니다 [FARE-02]. 손님이 확인하지 않은 금액은 결제하지 않으며 허용하는 차이는 0원입니다 [FARE-03].",
+    "tools" : [ ],
+    "cited" : [ "FARE-02", "FARE-03" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.19532373
+  }, {
+    "kind" : "rule",
+    "question" : "여행 날짜를 바꾸면 항공권 번호도 바뀌나요?",
+    "answer" : "여행 날짜를 바꾸면 새 항공권 번호가 만들어집니다 [FARE-07].",
+    "tools" : [ ],
+    "cited" : [ "FARE-07" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 4.165115117
+  }, {
+    "kind" : "rule",
+    "question" : "초등학교 1학년 아이 표값은 어른이랑 같아요?",
+    "answer" : "어린이는 일반 운임과 할인 운임에서는 어른 운임의 75퍼센트를 내고, 특가 운임에서는 어른과 같은 운임을 냅니다 [FARE-09].",
+    "tools" : [ ],
+    "cited" : [ "FARE-09" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.042652762
+  }, {
+    "kind" : "rule",
+    "question" : "대기를 걸어 두면 언제까지 기다리는 건가요?",
+    "answer" : "대기를 걸어 두신 경우, 출발 세 시간 전까지 확정되지 않으면 대기가 끝납니다 [BOOK-04]. 또한 좌석이 확정되면 두 시간 안에 결제하셔야 합니다 [BOOK-04].",
+    "tools" : [ ],
+    "cited" : [ "BOOK-04" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.248385158
+  }, {
+    "kind" : "rule",
+    "question" : "결제하기 전에 편만 바꾸고 싶어요. 되나요?",
+    "answer" : "결제하기 전에는 수수료 없이 취소하고 새로 예약할 수 있습니다 [BOOK-09]. 한 구간만 다른 편으로 바꿀 수도 있지만, 값은 새로 매기고 결제 시한은 늘어나지 않습니다 [BOOK-09].",
+    "tools" : [ ],
+    "cited" : [ "BOOK-09" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 4.669262527
+  }, {
+    "kind" : "rule",
+    "question" : "항공권 번호 앞 세 자리는 무슨 뜻이에요?",
+    "answer" : "항공권 번호 앞 세 자리는 어느 항공사가 낸 항공권인지 알 수 있는 항공사 번호를 뜻합니다 [TKT-02]. 우리 항공사는 가상 항공사라서 실제 항공사와 겹치지 않게 000으로 시작합니다 [TKT-02].",
+    "tools" : [ ],
+    "cited" : [ "TKT-02" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.203099979
+  }, {
+    "kind" : "unknown",
+    "question" : "강아지를 데리고 탈 수 있나요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ "look_up_rules{\"question\":\"강아지 반려동물 운송 규정\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 2.017100029
+  }, {
+    "kind" : "unknown",
+    "question" : "짐은 몇 킬로까지 무료예요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ "look_up_rules{\"question\":\"무료 수하물 무게\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.820951146
+  }, {
+    "kind" : "unknown",
+    "question" : "마일리지도 쌓이나요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ "look_up_rules{\"question\":\"마일리지도 쌓이나요?\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 2.29144725
+  }, {
+    "kind" : "unknown",
+    "question" : "비행기 안에서 와이파이 돼요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ "look_up_rules{\"question\":\"기내 와이파이 되나요\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 1.777884998
+  }, {
+    "kind" : "work",
+    "question" : "1월 6일 오전 9시에 김포에서 제주 가는 편, 일반으로 어른 둘 아이 하나면 모두 얼마예요?",
+    "answer" : "1월 6일 오전 9시 김포에서 제주로 가는 일반 운임은 어른 둘과 어린이 한 명을 포함하여 총 272,600원입니다.",
+    "tools" : [ "search_flights{\"destination\":\"CJU\",\"seats\":3,\"origin\":\"GMP\",\"date\":\"2027-01-06\"}", "quote_fare{\"segments\":[{\"bookingClass\":\"Y\",\"flightId\":6773}],\"children\":1,\"adults\":2}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 5.622712249
+  }, {
+    "kind" : "work",
+    "question" : "1월 6일 김포에서 제주 가는 것 중에 제일 싼 편은 얼마예요? 저 혼자 가요.",
+    "answer" : "1월 6일 김포에서 제주로 가는 가장 싼 편은 07:10에 출발하는 ZX101편 특가석이며 총액은 38,300원입니다. 이날은 앞뒤 두 주의 같은 등급 값 중에서 싼 순서로 6번째 날입니다 [FIND-07].",
+    "tools" : [ "search_flights{\"origin\":\"GMP\",\"destination\":\"CJU\",\"seats\":1,\"date\":\"2027-01-06\"}", "price_position{\"origin\":\"GMP\",\"date\":\"2027-01-06\",\"destination\":\"CJU\"}" ],
+    "cited" : [ "FIND-07" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 4.262861477
+  }, {
+    "kind" : "work",
+    "question" : "1월 10일 김포에서 제주로 갈 수 있는 편 있어요?",
+    "answer" : "1월 10일 김포에서 제주로 가는 오전 7시 10분 편과 오전 9시 0분 편이 있습니다 [FIND-03]. 현재 일반석은 매진 상태이나 대기를 접수하고 있습니다 [FIND-03].",
+    "tools" : [ "search_flights{\"seats\":1,\"destination\":\"CJU\",\"origin\":\"GMP\",\"date\":\"2027-01-10\"}" ],
+    "cited" : [ "FIND-03" ],
+    "right" : false,
+    "grounded" : true,
+    "why" : "앞뒤 날짜의 값이 없음",
+    "seconds" : 1.765095211
+  }, {
+    "kind" : "work",
+    "question" : "열어 둔 예약 결제할게요.",
+    "answer" : "105,700원입니다. 손님 화면에 나온 확인 단추를 누르시면 결제가 끝납니다.",
+    "tools" : [ "read_booking{\"locator\":\"776UCW\"}", "propose{\"action\":\"ISSUE\",\"locator\":\"776UCW\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 2.471936002
+  }, {
+    "kind" : "work",
+    "question" : "방금 산 표인데 취소하고 싶어요. 제일 손해 안 보는 걸로 해 주세요.",
+    "answer" : "무효로 처리하면 77,800원을 돌려받으실 수 있습니다 [TKT-07]. 화면에 나온 확인 단추를 누르시면 진행됩니다.",
+    "tools" : [ "quote_refund{\"locator\":\"PZWHEE\"}", "propose{\"locator\":\"PZWHEE\",\"action\":\"VOID\"}" ],
+    "cited" : [ "TKT-07" ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 3.25944308
+  }, {
+    "kind" : "work",
+    "question" : "지난주에 산 표 환불해 주세요.",
+    "answer" : "환불할 때 돌려받는 금액은 95,700원입니다. \n\n환불을 진행하시겠습니까? 손님 화면에 나오는 확인 단추를 누르시면 환불이 완료됩니다.",
+    "tools" : [ "read_booking{\"locator\":\"N2JM57\"}", "quote_refund{\"locator\":\"N2JM57\"}", "look_up_rules{\"question\":\"항공권 환불 규정과 환불 수수료는 어떻게 적용됩니까\"}", "propose{\"action\":\"REFUND\",\"locator\":\"N2JM57\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 8.557338106
+  } ]
+}

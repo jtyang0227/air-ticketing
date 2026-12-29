@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>직원 - ZX항공</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main class="wrap">
+  <h1 class="sentence"><select id="date" aria-label="정산할 날짜"></select> 하루 정산</h1>
+  <div id="settlement" aria-live="polite"></div>
+  <section><h2>직원이 볼 일</h2><div id="work"></div></section>
+  <section><h2>AIR가 답하지 못한 질문</h2><div id="gaps"></div></section>
+  <section>
+    <h2>AIR의 규칙 메모리</h2>
+    <label class="field" style="max-width: 340px"><span>메모리에서 찾기</span><input id="filter" type="search" autocomplete="off"></label>
+    <div id="notes"></div>
+  </section>
+</main>
+<script type="module" src="desk.js"></script>
+</body>
+</html>

@@ -62,7 +62,11 @@ class Proposals {
                 yield 0;
             }
             case VOID -> tickets.voidQuote(locator, lastName);
-            case REFUND -> tickets.refundQuote(locator, lastName).total();
+            case REFUND -> {
+                long back = tickets.refundQuote(locator, lastName).total();
+                refuseIfVoidIsBetter(locator, lastName, back);
+                yield back;
+            }
             case REISSUE -> tickets.reissueQuote(locator, lastName, segmentNo, to).charge();
         };
         String token = UUID.randomUUID().toString();
@@ -90,6 +94,19 @@ class Proposals {
             case REFUND -> tickets.refund(p.locator(), lastName, p.amount());
             case REISSUE -> tickets.reissue(p.locator(), lastName, p.segmentNo(), p.to(), p.amount(), card);
         };
+    }
+
+    /** 무효로 하면 더 많이 돌려받는데 환불을 제안하면 손님이 손해를 본다. */
+    private void refuseIfVoidIsBetter(String locator, String lastName, long refund) {
+        long all;
+        try {
+            all = tickets.voidQuote(locator, lastName);
+        } catch (BookingException e) {
+            return;
+        }
+        if (all > refund) {
+            throw BookingException.conflict("VOID_IS_BETTER", "오늘 발권한 항공권이라 무효로 하면 %,d원을 돌려받는다. 환불(%,d원) 대신 VOID로 제안해야 한다.".formatted(all, refund));
+        }
     }
 
     private static String hash(String token) {

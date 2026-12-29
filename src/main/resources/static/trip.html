@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 예약 - ZX항공</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main class="wrap">
+  <form id="open" class="fields" style="max-width: 640px">
+    <label class="field"><span>예약번호</span><input name="locator" required maxlength="6" autocomplete="off" autocapitalize="characters"></label>
+    <label class="field"><span>탈 사람 가운데 한 명의 성</span><input name="lastName" required autocomplete="off" autocapitalize="characters"></label>
+    <div><button class="button quiet">예약 열기</button></div>
+  </form>
+  <p id="message" class="error" role="alert"></p>
+  <div id="trip" aria-live="polite"></div>
+</main>
+<script type="module" src="trip.js"></script>
+</body>
+</html>

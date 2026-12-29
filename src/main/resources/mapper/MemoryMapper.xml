@@ -27,7 +27,7 @@
   <select id="near" resultType="study.air.agent.MemoryMapper$Near">
     SELECT id, 1 - VECTOR_DISTANCE(embedding, TO_VECTOR(#{vector,jdbcType=CLOB}, 768, FLOAT32), COSINE) AS closeness
       FROM memory_note WHERE embedding IS NOT NULL
-     ORDER BY closeness DESC FETCH FIRST 20 ROWS ONLY
+     ORDER BY closeness DESC FETCH FIRST #{count} ROWS ONLY
   </select>
 
   <select id="nextLearned" resultType="int">SELECT COUNT(*) + 1 FROM memory_note WHERE kind = 'LEARNED'</select>

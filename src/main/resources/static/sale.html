@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>특가 - ZX항공</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main class="wrap">
+  <h1 id="now" class="now num" role="status"></h1>
+  <p id="detail" class="lead"></p>
+  <div id="act"></div>
+  <section id="seats" hidden></section>
+  <section id="book" hidden></section>
+  <section id="practice">
+    <h2>연습 특가 열기</h2>
+    <p class="soft" style="max-width: 46em">10초 뒤에 열리는 특가를 만들고, 가짜 손님들을 함께 줄 세웁니다. 가짜 손님도 차례가 되면 진짜로 한 자리씩 예약하므로 좌석이 줄어드는 것이 보입니다.</p>
+    <form id="open" class="fields" style="max-width: 640px; margin-top: 20px">
+      <label class="field"><span>함께 줄 서는 가짜 손님</span><select name="people"><option value="100">100명</option><option value="500" selected>500명</option><option value="2000">2,000명</option></select></label>
+      <label class="field"><span>한 편의 특가 좌석</span><select name="seats"><option value="20">20석</option><option value="50" selected>50석</option><option value="100">100석</option></select></label>
+      <div><button class="button quiet">연습 특가 열기</button></div>
+    </form>
+    <p id="problem" class="error" role="alert"></p>
+  </section>
+</main>
+<script type="module" src="sale.js"></script>
+</body>
+</html>

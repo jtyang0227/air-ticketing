@@ -1,7 +1,7 @@
 [
   {
     "name": "search_flights",
-    "description": "하루의 항공편과 등급마다의 값, 남은 좌석을 찾는다. total은 어른 한 명의 총액이고, waitlist가 참이면 대기만 된다. 살 수 있는 편이 없으면 앞뒤 사흘의 최저가(nearDays)도 함께 온다.",
+    "description": "하루의 항공편과 등급마다의 값, 남은 좌석을 찾는다. total은 어른 한 명의 총액이고, waitlist가 참이면 대기만 된다. 살 수 있는 편이 없으면 앞뒤 사흘의 최저가(nearDays)도 함께 오므로, 그 가운데 싼 날과 값도 손님에게 알려 준다.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -91,7 +91,7 @@
   },
   {
     "name": "propose",
-    "description": "돈이 움직이는 일을 손님에게 제안한다. 손님 화면에 금액과 확인 단추가 나온다. 이 도구는 아무것도 실행하지 않고, 손님이 단추를 눌러야 실행된다. ISSUE는 결제와 발권, CANCEL은 결제 전 예약의 취소, VOID는 발권한 날의 무효, REFUND는 환불, REISSUE는 편 변경이다. REISSUE에는 바꿀 구간과 새 편도 적는다.",
+    "description": "돈이 움직이는 일을 손님에게 제안한다. 손님 화면에 금액과 확인 단추가 나온다. 이 도구는 아무것도 실행하지 않고, 손님이 단추를 눌러야 실행된다. ISSUE는 결제와 발권, CANCEL은 결제 전 예약의 취소, VOID는 발권한 날의 무효, REFUND는 환불, REISSUE는 편 변경이다. REISSUE에는 바꿀 구간과 새 편도 적는다. 한 번에 하나만 제안한다.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -107,11 +107,6 @@
   {
     "name": "look_up_rules",
     "description": "기억에서 규칙을 찾는다. 질문을 앞뒤 말 없이도 알아들을 수 있는 짧은 문장으로 적는다.",
-    "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}
-  },
-  {
-    "name": "note_unknown",
-    "description": "기억과 도구로 답할 수 없는 질문을 적어 둔다. 직원이 나중에 답을 채운다. 손님의 이름이나 번호는 빼고 적는다.",
     "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}
   }
 ]

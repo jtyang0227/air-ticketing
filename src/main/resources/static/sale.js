@@ -1,0 +1,156 @@
+import { AIRPORT, api, clock, dayName, fill, find, header, left, make, press, remember, won } from './common.js';
+
+header();
+
+const now = find('#now'), detail = find('#detail'), act = find('#act'), seats = find('#seats'), form = find('#book');
+let view, ahead, timer;      // 특가 내용, 서버 시계와의 차이, 다음에 물어볼 때
+let place;                   // 내 자리. 새로 고쳐도 이어지게 이 탭에 적어 둔다.
+let chosen;
+
+const saved = id => JSON.parse(sessionStorage.getItem('line-' + id) ?? 'null');
+const keep = p => { place = p; sessionStorage.setItem('line-' + view.sale.id, JSON.stringify(p)); };
+const serverNow = () => Date.now() + ahead;
+const time = iso => new Date(iso + '+09:00').getTime();
+
+async function load() {
+  clearTimeout(timer);
+  const id = Number(new URLSearchParams(location.search).get('id')) || (await api('GET', '/sales'))[0]?.id;
+  if (!id) {
+    now.textContent = '지금 열린 특가가 없습니다';
+    detail.textContent = '아래에서 연습 특가를 직접 열어 볼 수 있습니다.';
+    return;
+  }
+  await look(id);
+  place = saved(id);
+  find('#practice').hidden = time(view.sale.closesAt) > serverNow() && !view.soldOut;
+  step();
+}
+
+async function look(id = view.sale.id) {
+  const asked = Date.now();
+  view = await api('GET', `/sales/${id}`);
+  ahead = time(view.serverTime) - (asked + Date.now()) / 2;
+  drawSeats();
+}
+
+/** 좌석 하나를 표시 하나로 그린다. 처음 본 좌석 수를 기억해 두고, 팔린 만큼 비운다. */
+const most = {};
+function drawSeats() {
+  seats.hidden = false;
+  fill(seats, view.items.map(item => {
+    most[item.flightId] = Math.max(most[item.flightId] ?? 0, item.available);
+    const picked = chosen?.flightId === item.flightId;
+    return make('div', { class: 'marks' },
+      make('p', {}, make('b', { class: 'num' }, `${dayName(item.departureAt)} ${clock(item.departureAt)}`), ` ${AIRPORT[item.origin]}에서 ${AIRPORT[item.destination]}`,
+        make('span', { class: 'soft num' }, item.available ? ` ${item.available}석 남음` : ' 매진')),
+      make('p', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: most[item.flightId] }, (_, i) => make('i', { class: i < item.available ? null : 'sold' }))),
+      place?.status === 'READY' && item.available > 0 && make('button', { type: 'button', class: 'button' + (picked ? '' : ' quiet'), onclick: () => choose(item) }, picked ? '고른 편' : '이 편 고르기'));
+  }));
+}
+
+function say(big, small, ...actions) {
+  fill(now, big);
+  fill(detail, small);
+  fill(act, actions);
+}
+
+/** 1초에 한 번 화면을 고친다. 서버에는 서버가 정해 준 때에만 묻는다. */
+let nextLook = 0, working = false;
+async function step() {
+  clearTimeout(timer);
+  if (working) return;
+  working = true;
+  try {
+    const opens = time(view.sale.opensAt) - serverNow();
+    if (opens > 0) {
+      say(`${left(Math.ceil(opens / 1000))} 뒤에 열립니다`, `${view.sale.name}입니다. 열리면 줄을 서고, 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`);
+    } else if (time(view.sale.closesAt) <= serverNow()) {
+      say('이 특가는 끝났습니다', '');
+      find('#practice').hidden = false;
+      return;
+    } else if (!place) {
+      await look();
+      if (view.soldOut) { soldOut(); return; }
+      say('지금 열렸습니다', `먼저 줄을 선 순서로 들어갑니다. 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`, lineButton());
+    } else if (place.status === 'WAITING') {
+      if (Date.now() >= nextLook) {
+        keep(await api('GET', `/sales/${view.sale.id}/line/${place.token}`));
+        nextLook = Date.now() + place.nextLookMs - 100;
+        await look();
+      }
+      if (place.status === 'WAITING') say([`내 앞에 `, make('b', {}, place.ahead.toLocaleString('ko-KR')), `명`], '창을 닫으면 자리를 잃습니다. 새로 고침은 해도 됩니다. 차례가 되면 바로 들어갑니다.');
+      else { place.until = Date.now() + place.stayMs; keep(place); drawSeats(); }
+    }
+    if (place?.status === 'READY') {
+      if (Date.now() >= nextLook) { nextLook = Date.now() + 2000; await look(); }
+      const rest = place.until - Date.now();
+      if (view.soldOut) { soldOut(); return; }
+      if (rest <= 0) { keep(null); say('들어온 시간이 끝났습니다', '다시 줄을 서면 됩니다.', lineButton()); form.hidden = true; }
+      else say('들어왔습니다', `${left(rest / 1000)} 안에 예약을 마쳐 주세요. ${chosen ? '' : '아래에서 탈 편을 골라 주세요.'}`);
+    }
+    if (place?.status === 'SOLD_OUT') { soldOut(); return; }
+    if (place?.status === 'GONE') { keep(null); say('줄에서 빠졌습니다', '30초 넘게 소식이 없으면 자리가 다음 사람에게 넘어갑니다. 다시 줄을 서면 맨 뒤부터 기다립니다.', lineButton()); }
+  } catch (error) {
+    fill(detail, make('span', { class: 'error' }, error.message));
+  } finally {
+    working = false;
+  }
+  timer = setTimeout(step, 1000);
+}
+
+function lineButton() {
+  const problem = make('span', { class: 'error', role: 'alert' });
+  const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, async () => {
+    const got = await api('POST', `/sales/${view.sale.id}/line`);
+    if (got.status === 'READY') got.until = Date.now() + got.stayMs;
+    nextLook = Date.now() + got.nextLookMs;
+    keep(got);
+    drawSeats();
+    step();
+  }) }, '줄 서기');
+  return make('div', { class: 'actions' }, button, problem);
+}
+
+function soldOut() {
+  const waited = place?.ahead ? `내 앞에 ${place.ahead.toLocaleString('ko-KR')}명이 남아 있었습니다. ` : '';
+  say('모두 팔렸습니다', `${waited}기다려도 살 수 없는 줄에 세워 두지 않고 바로 알려 드립니다.`, make('div', { class: 'actions' }, make('a', { class: 'button quiet', href: '/' }, '일반 운임으로 찾아보기')));
+  form.hidden = true;
+  find('#practice').hidden = false;
+  drawSeats();
+}
+
+async function choose(item) {
+  chosen = item;
+  drawSeats();
+  form.hidden = false;
+  const segments = [{ flightId: item.flightId, bookingClass: item.bookingClass }];
+  const quote = await api('POST', '/quotes', { segments, passengers: ['ADULT'] });
+  const problem = make('p', { class: 'error', role: 'alert' });
+  const button = make('button', { class: 'button' }, `${won(quote.total)}에 좌석 잡기`);
+  const field = (label, values) => make('label', { class: 'field' }, make('span', {}, label), make('input', { required: true, autocomplete: 'off', ...values }));
+  fill(form, make('h2', {}, '탈 사람'), make('form', { onsubmit: event => {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    press(button, problem, async () => {
+      const lastName = data.get('last').trim();
+      const pnr = await api('POST', '/pnrs', { segments, passengers: [{ type: 'ADULT', lastName, firstName: data.get('first').trim() }], contactPhone: data.get('phone'), expectedTotal: quote.total }, { 'X-Line-Token': place.token });
+      remember(pnr.locator, lastName);
+      sessionStorage.removeItem('line-' + view.sale.id);
+      location.href = '/trip.html';
+    });
+  } }, make('div', { class: 'fields', style: 'max-width: 640px' }, field('성', { name: 'last', pattern: '[A-Za-z]{1,40}', placeholder: 'HONG' }), field('이름', { name: 'first', pattern: '[A-Za-z ]{1,40}', placeholder: 'GILDONG' }),
+    field('연락처', { name: 'phone', pattern: '[0-9+\\-]{8,20}', placeholder: '010-0000-0000' })), make('div', { class: 'actions' }, button, problem)));
+  form.scrollIntoView({ block: 'nearest' });
+}
+
+find('#open').addEventListener('submit', event => {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  press(find('#open button'), find('#problem'), async () => {
+    const board = await api('POST', '/practice/sales', { flights: 2, seats: Number(data.get('seats')), opensInSeconds: 10, minutes: 10, admitLimit: 10 });
+    await api('POST', `/practice/sales/${board.sale.id}/crowd`, { people: Number(data.get('people')), overSeconds: 10 });
+    location.href = '/sale.html?id=' + board.sale.id;
+  });
+});
+
+load().catch(error => { now.textContent = '특가를 불러오지 못했습니다'; detail.textContent = error.message; });

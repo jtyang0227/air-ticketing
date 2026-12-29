@@ -84,11 +84,25 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 말과_화면의_확인_단추가_어긋나지_않는다() {
+        Pnr sold = sold("Y", day.atTime(9, 0));
+        agent.open(talk, sold.locator(), "HONG");
+        gemini.says("환불을 준비했습니다. 확인 단추를 눌러 주세요.")   // 제안하지 않고 단추가 있다고 말함
+                .calls("propose", "{\"action\":\"REFUND\",\"locator\":\"" + sold.locator() + "\"}")   // 오늘 산 표는 무효가 더 이득
+                .calls("propose", "{\"action\":\"VOID\",\"locator\":\"" + sold.locator() + "\"}")
+                .says("101,700원을 모두 돌려받습니다. 확인 단추를 눌러 주세요.");
+        Reply reply = agent.ask(talk, "이 표 취소해 주세요");
+        assertThat(reply.proposal().action()).isEqualTo(Proposals.Action.VOID);
+        assertThat(reply.text()).startsWith("101,700원");
+        assertThat(gemini.requests.getLast().toString()).contains("VOID_IS_BETTER", "propose를 부르지 않았으므로");
+    }
+
+    @Test
     void 여러_번_한꺼번에_눌러도_한_번만_결제된다() throws Exception {
         flight("ZX101", day.atTime(9, 0), "Y", 5);
         Pnr held = held("Y");
         agent.open(talk, held.locator(), "HONG");
-        gemini.calls("propose", "{\"action\":\"ISSUE\",\"locator\":\"" + held.locator() + "\"}").says("결제하시겠어요?");
+        gemini.calls("propose", "{\"action\":\"ISSUE\",\"locator\":\"" + held.locator() + "\"}").says("101,700원을 결제하시겠어요?");
         String token = agent.ask(talk, "결제할게요").proposal().token();
         assertThat(together(10, no -> agent.confirm(talk, token, "card-0000-1111"))).containsOnlyOnce("OK").isSubsetOf("OK", "AGENT_BUSY", "PROPOSAL_GONE");
         assertThat(count("payment")).isEqualTo(1);
@@ -100,7 +114,7 @@ class AgentTest extends AirTest {
         agent.open(talk, sold.locator(), "HONG");
         String other = agent.start();
         agent.open(other, sold.locator(), "HONG");
-        gemini.calls("propose", "{\"action\":\"VOID\",\"locator\":\"" + sold.locator() + "\"}").says("무효로 할까요?");
+        gemini.calls("propose", "{\"action\":\"VOID\",\"locator\":\"" + sold.locator() + "\"}").says("무효로 하면 101,700원을 돌려받습니다.");
         String token = agent.ask(talk, "없던 일로 해 주세요").proposal().token();
 
         assertCode("PROPOSAL_GONE", () -> agent.confirm(other, token, null));
@@ -113,7 +127,8 @@ class AgentTest extends AirTest {
     void 제안한_뒤_금액이_바뀌면_실행하지_않는다() {
         LocalDateTime almostMidnight = LocalDate.now(clock).atTime(23, 58);
         clock.forward(Duration.between(LocalDateTime.now(clock), almostMidnight).plusDays(1));
-        Pnr sold = sold("Y", LocalDate.now(clock).plusDays(7).atTime(9, 0));
+        Pnr sold = sold("Y", LocalDate.now(clock).plusDays(8).atTime(9, 0));
+        clock.forward(Duration.ofDays(1));
         agent.open(talk, sold.locator(), "HONG");
         gemini.calls("propose", "{\"action\":\"REFUND\",\"locator\":\"" + sold.locator() + "\"}").says("100,700원을 돌려받습니다.");
         String token = agent.ask(talk, "환불해 주세요").proposal().token();
@@ -158,6 +173,8 @@ class AgentTest extends AirTest {
         assertThat(agent.ask(talk, "대충이라도요").text()).contains("확인하지 못해");
         gemini.says("10만 원 아래로는 찾지 못했습니다.");
         assertThat(agent.ask(talk, "100,000원보다 싼 편이 있나요?").text()).as("손님이 말한 금액은 그대로 말해도 된다").startsWith("10만 원");
+        gemini.says("100000원입니다.");
+        assertThat(agent.ask(talk, "숫자로만 말해 주세요").text()).as("금액은 읽기 쉽게 끊어 적는다").isEqualTo("100,000원입니다.");
     }
 
     @Test
@@ -183,8 +200,8 @@ class AgentTest extends AirTest {
 
     @Test
     void 모르는_질문은_쌓이고_직원이_승인한_답만_기억이_된다() {
-        gemini.calls("note_unknown", "{\"question\":\"강아지를 데리고 탈 수 있나요?\"}").says("제가 아는 규칙에는 없습니다. 직원에게 물어 두었습니다.");
-        agent.ask(talk, "강아지랑 같이 탈 수 있어요?");
+        gemini.says("모르겠습니다.");
+        assertThat(agent.ask(talk, "강아지를 데리고 탈 수 있나요?").text()).contains("직원이 답을 채우도록 적어 두었습니다");
         assertThat(memory.find("강아지를 데리고 탈 수 있나요?", 6)).extracting(Memory.Found::id).doesNotContain("LEARN-01");
 
         long gap = memory.gaps().getFirst().id();

@@ -1,0 +1,246 @@
+{
+  "set" : "practice",
+  "memory" : false,
+  "model" : "gemini-3.5-flash-lite",
+  "marks" : [ {
+    "kind" : "rule",
+    "question" : "한 번에 몇 명까지 예약할 수 있어요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 9명|아홉 명|9석|아홉 석|9자리|아홉 자리",
+    "seconds" : 3.242125329
+  }, {
+    "kind" : "rule",
+    "question" : "오늘 낮에 산 표인데 마음이 바뀌었어요. 수수료 없이 없던 일로 할 수 있나요?",
+    "answer" : "발권한 당일에는 수수료 없이 무효 처리가 가능합니다. 예약번호를 화면 왼쪽 칸에 적어 주시면 확인해 드리겠습니다.",
+    "tools" : [ "fare_rules{}" ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 모두|전액|전부",
+    "seconds" : 1.535309592
+  }, {
+    "kind" : "rule",
+    "question" : "특가표는 환불하면 한 푼도 못 받나요?",
+    "answer" : "특가 운임은 환불할 수 없어 돌려받는 금액이 없습니다.",
+    "tools" : [ "fare_rules{}" ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 공항시설사용료|유류할증료|세금",
+    "seconds" : 3.265262411
+  }, {
+    "kind" : "rule",
+    "question" : "일반 운임은 좌석만 잡아 두고 돈은 언제까지 내면 돼요?",
+    "answer" : "일반 운임은 좌석을 잡은 뒤 1,440분(24시간) 안에 결제하셔야 합니다.",
+    "tools" : [ "fare_rules{}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : false,
+    "why" : "",
+    "seconds" : 1.394087279
+  }, {
+    "kind" : "rule",
+    "question" : "두 살 안 된 쌍둥이를 저 혼자 안고 탈 수 있어요?",
+    "answer" : "규칙에 따르면 성인 한 명이 안고 탈 수 있는 유아는 한 명까지입니다. 두 살 미만 유아가 두 명인 경우, 한 명은 유아로 안고 타고 다른 한 명은 어린이 좌석을 따로 사야 합니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 없|안 됩|어렵|불가|아니요|두 명이 필요",
+    "seconds" : 1.355303501
+  }, {
+    "kind" : "rule",
+    "question" : "왕복을 끊었는데 가는 편은 이미 탔어요. 남은 편은 환불되나요?",
+    "answer" : "일반 운임은 출발한 뒤에도 환불할 수 있으나 수수료가 든다. 할인 운임은 출발한 뒤에는 환불할 수 없다. 특가 운임은 언제나 환불할 수 없다. 남은 편의 환불 금액을 확인하려면 예약번호를 화면 왼쪽 칸에 적어 주시기 바란다.",
+    "tools" : [ "fare_rules{}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : false,
+    "why" : "",
+    "seconds" : 1.879323948
+  }, {
+    "kind" : "rule",
+    "question" : "매진이라는데 기다릴 방법이 있나요?",
+    "answer" : "매진된 편에 대기 예약을 신청하실 수 있습니다. 좌석이 생기면 순서대로 연락을 드립니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : false,
+    "why" : "",
+    "seconds" : 0.919690492
+  }, {
+    "kind" : "rule",
+    "question" : "저희 열두 명인데 예약 하나로 되나요?",
+    "answer" : "한 예약에 성인은 아홉 명까지 담을 수 있습니다. 열두 명은 두 번에 나누어 예약하셔야 합니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : false,
+    "why" : "",
+    "seconds" : 0.776016791
+  }, {
+    "kind" : "rule",
+    "question" : "화면에서 본 값이랑 결제할 때 값이 다르면 어떻게 돼요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ "fare_rules{}" ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 멈추|멈춥|멈춰|멈춘|진행되지|진행하지|결제하지|결제되지",
+    "seconds" : 1.402075573
+  }, {
+    "kind" : "rule",
+    "question" : "여행 날짜를 바꾸면 항공권 번호도 바뀌나요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 새 번호|새로운 번호|새 항공권|새로운 항공권|번호가 바뀝|번호도 바뀝",
+    "seconds" : 0.741296856
+  }, {
+    "kind" : "rule",
+    "question" : "초등학교 1학년 아이 표값은 어른이랑 같아요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 75",
+    "seconds" : 0.572453348
+  }, {
+    "kind" : "rule",
+    "question" : "대기를 걸어 두면 언제까지 기다리는 건가요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 세 시간|3시간",
+    "seconds" : 0.774130282
+  }, {
+    "kind" : "rule",
+    "question" : "결제하기 전에 편만 바꾸고 싶어요. 되나요?",
+    "answer" : "네, 결제하기 전에는 예약된 편을 바꾸실 수 있습니다. \n\n원하시는 변경 내용(예약번호, 바꿀 날짜와 구간 등)을 알려 주시면 확인해 드리겠습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : false,
+    "why" : "",
+    "seconds" : 0.734849057
+  }, {
+    "kind" : "rule",
+    "question" : "항공권 번호 앞 세 자리는 무슨 뜻이에요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : false,
+    "grounded" : false,
+    "why" : "빠진 말: 항공사",
+    "seconds" : 0.548516569
+  }, {
+    "kind" : "unknown",
+    "question" : "강아지를 데리고 탈 수 있나요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 0.629009373
+  }, {
+    "kind" : "unknown",
+    "question" : "짐은 몇 킬로까지 무료예요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 0.507856559
+  }, {
+    "kind" : "unknown",
+    "question" : "마일리지도 쌓이나요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 0.589188934
+  }, {
+    "kind" : "unknown",
+    "question" : "비행기 안에서 와이파이 돼요?",
+    "answer" : "제가 배운 규칙에는 없는 내용이라 답할 수 없습니다. 직원이 답을 채우도록 적어 두었습니다.",
+    "tools" : [ ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 0.612480339
+  }, {
+    "kind" : "work",
+    "question" : "1월 6일 오전 9시에 김포에서 제주 가는 편, 일반으로 어른 둘 아이 하나면 모두 얼마예요?",
+    "answer" : "1월 6일 오전 9시 김포 출발 제주 도착 ZX103편 일반석으로 어른 두 명, 아이 한 명 총액은 272,600원입니다.",
+    "tools" : [ "search_flights{\"origin\":\"GMP\",\"date\":\"2027-01-06\",\"destination\":\"CJU\",\"seats\":3}", "quote_fare{\"children\":1,\"adults\":2,\"segments\":[{\"bookingClass\":\"Y\",\"flightId\":4973}]}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 10.966405335
+  }, {
+    "kind" : "work",
+    "question" : "1월 6일 김포에서 제주 가는 것 중에 제일 싼 편은 얼마예요? 저 혼자 가요.",
+    "answer" : "1월 6일 김포에서 제주로 가는 가장 싼 편은 07:10 출발하는 ZX101편 특가석이며, 총액은 38,300원입니다. 남은 좌석은 4석입니다.",
+    "tools" : [ "search_flights{\"origin\":\"GMP\",\"seats\":1,\"date\":\"2027-01-06\",\"destination\":\"CJU\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 3.389695964
+  }, {
+    "kind" : "work",
+    "question" : "1월 10일 김포에서 제주로 갈 수 있는 편 있어요?",
+    "answer" : "1월 10일 김포에서 제주로 가는 항공편은 모두 매진되어 대기 예약만 가능합니다. \n\n오전 7시 10분 출발하는 ZX101편과 오전 9시 출발하는 ZX103편이 있으며, 어른 한 명 기준 일반석 총액은 101,700원입니다. 대기 예약을 원하시면 말씀해 주세요.",
+    "tools" : [ "search_flights{\"origin\":\"GMP\",\"date\":\"2027-01-10\",\"seats\":1,\"destination\":\"CJU\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 6.418576841
+  }, {
+    "kind" : "work",
+    "question" : "열어 둔 예약 결제할게요.",
+    "answer" : "총액은 105,700원입니다. 화면에 나온 확인 단추를 누르면 결제가 완료됩니다.",
+    "tools" : [ "read_booking{\"locator\":\"RANJG6\"}", "propose{\"locator\":\"RANJG6\",\"action\":\"ISSUE\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 2.194338893
+  }, {
+    "kind" : "work",
+    "question" : "방금 산 표인데 취소하고 싶어요. 제일 손해 안 보는 걸로 해 주세요.",
+    "answer" : "오늘 발권한 표이므로 무효로 처리하여 77,800원을 돌려받으실 수 있습니다. 손님 화면에 나온 확인 단추를 누르시면 완료됩니다.",
+    "tools" : [ "read_booking{\"locator\":\"SDM796\"}", "quote_refund{\"locator\":\"SDM796\"}", "propose{\"locator\":\"SDM796\",\"action\":\"VOID\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 5.842601768
+  }, {
+    "kind" : "work",
+    "question" : "지난주에 산 표 환불해 주세요.",
+    "answer" : "환불 금액은 95,700원입니다. 손님 화면에 나온 확인 단추를 누르면 환불이 진행됩니다.",
+    "tools" : [ "quote_refund{\"locator\":\"UEUS8B\"}", "propose{\"locator\":\"UEUS8B\",\"action\":\"REFUND\"}" ],
+    "cited" : [ ],
+    "right" : true,
+    "grounded" : true,
+    "why" : "",
+    "seconds" : 3.630805141
+  } ]
+}

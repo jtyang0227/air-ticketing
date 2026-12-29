@@ -63,7 +63,7 @@ class Tools {
         }
     }
 
-    record NearDays(List<Availability> flights, List<LowestFares.Day> nearDays) {
+    record NearDays(String tell, List<Availability> flights, List<LowestFares.Day> nearDays) {
     }
 
     /** each는 유형마다 한 명이 내는 돈이다. */
@@ -127,7 +127,6 @@ class Tools {
                 case "quote_reissue" -> change(args, talk);
                 case "hold_seats" -> hold(args, talk);
                 case "look_up_rules" -> memory.find(text(args, "question"), 6);
-                case "note_unknown" -> memory.addGap(text(args, "question"));
                 default -> new Refused("NO_TOOL", name + "라는 도구는 없습니다.");
             }, null);
         } catch (BookingException e) {
@@ -141,7 +140,12 @@ class Tools {
         LocalDate date = date(args);
         List<Availability> found = flights.search(origin, destination, date, args.path("seats").asInt(1));
         boolean open = found.stream().flatMap(f -> f.classes().stream()).anyMatch(c -> !c.waitlist());
-        return open ? found : new NearDays(found, lowest.between(origin, destination, date.minusDays(3), date.plusDays(3)));
+        if (open) {
+            return found;
+        }
+        // 최저가 달력은 2분마다 고치므로, 방금 매진된 그날이 남아 있을 수 있다.
+        List<LowestFares.Day> near = lowest.between(origin, destination, date.minusDays(3), date.plusDays(3)).stream().filter(d -> !d.date().equals(date)).toList();
+        return new NearDays("이날은 바로 살 수 있는 좌석이 없다. 대기를 받는지와 함께, nearDays에서 싼 날 두세 개를 골라 날짜와 값을 알려 준다.", found, near);
     }
 
     private PartyFare quote(JsonNode args) {

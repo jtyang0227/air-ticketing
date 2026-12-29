@@ -37,6 +37,10 @@ class TicketController {
                    @Pattern(regexp = TOKEN) String cardToken) {
     }
 
+    /** 지금 무효로 하면 돌려받는 돈. */
+    record VoidQuote(long total) {
+    }
+
     private final TicketService tickets;
     private final Fares fares;
 
@@ -54,6 +58,11 @@ class TicketController {
     ResponseEntity<Pnr> pay(@PathVariable String locator, @RequestHeader("Idempotency-Key") @Pattern(regexp = TOKEN) String key,
                             @Valid @RequestBody Pay request) {
         return answer(tickets.pay(locator, request.lastName(), request.total(), new TicketService.Card(request.cardToken(), key)));
+    }
+
+    @GetMapping("/pnrs/{locator}/void")
+    VoidQuote voidQuote(@PathVariable String locator, @RequestParam String lastName) {
+        return new VoidQuote(tickets.voidQuote(locator, lastName));
     }
 
     @PostMapping("/pnrs/{locator}/void")

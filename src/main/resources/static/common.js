@@ -1,0 +1,98 @@
+// 화면들이 함께 쓰는 작은 도구. 글자는 모두 textContent로 넣으므로 서버가 준 글이 HTML로 해석되지 않는다.
+
+export const AIRPORT = { GMP: '김포', PUS: '부산', CJU: '제주' };
+export const TYPE = { ADULT: '어른', CHILD: '어린이', HELD_INFANT: '유아' };
+export const ITEM = { BP: '공항시설사용료', YQ: '유류할증료', OB: '예매수수료', CP: '변경 수수료' };
+
+export const find = (selector, root = document) => root.querySelector(selector);
+
+/** 요소를 만든다. 이름이 on으로 시작하는 값은 이벤트, 나머지는 속성이다. */
+export function make(tag, values = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(values)) {
+    if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+    else if (value === true) node.setAttribute(name, '');
+    else if (value !== false && value != null) node.setAttribute(name, value);
+  }
+  node.append(...children.flat().filter(child => child != null && child !== false));
+  return node;
+}
+
+export function fill(target, ...children) {
+  target.replaceChildren(...children.flat().filter(child => child != null && child !== false));
+}
+
+/** 표 칸 안에서 아래에 작게 덧붙이는 설명. */
+export const sub = (...text) => make('span', { class: 'sub' }, ...text);
+
+/** 서버가 거절하면 code와 우리말 설명이 담긴 오류를 던진다. */
+export async function api(method, path, body, headers = {}) {
+  let response;
+  try {
+    response = await fetch('/api' + path, {
+      method,
+      headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw Object.assign(new Error('서버에 닿지 않습니다. 연결을 확인하고 다시 눌러 주세요.'), { code: 'OFFLINE' });
+  }
+  const text = await response.text();
+  const answer = text ? JSON.parse(text) : null;
+  if (!response.ok) {
+    throw Object.assign(new Error(answer?.code ? answer.detail : '요청을 처리하지 못했습니다. 적은 내용을 확인해 주세요.'), { code: answer?.code ?? response.status });
+  }
+  return answer;
+}
+
+export const won = amount => amount.toLocaleString('ko-KR') + '원';
+export const clock = iso => iso.slice(11, 16);
+const date = iso => new Date(iso.slice(0, 10) + 'T00:00:00');
+export const dayName = iso => date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+export const shortDay = iso => date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
+export const moment = iso => `${shortDay(iso)} ${clock(iso)}`;
+
+/** 한국 날짜로 오늘에서 며칠 뒤. */
+export function dayAfter(days) {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  const moved = new Date(today + 'T00:00:00Z');
+  moved.setUTCDate(moved.getUTCDate() + days);
+  return moved.toISOString().slice(0, 10);
+}
+
+/** 남은 초를 3시간 5분, 4분 20초처럼 적는다. */
+export function left(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const [big, small, n, m] = s >= 86400 ? ['일', '시간', s / 86400, s % 86400 / 3600] : s >= 3600 ? ['시간', '분', s / 3600, s % 3600 / 60] : ['분', '초', s / 60, s % 60];
+  return [[n, big], [m, small]].map(([count, unit]) => [Math.floor(count), unit]).filter(([count, unit]) => count || (s < 60 && unit === '초')).map(([count, unit]) => count + unit).join(' ');
+}
+
+/** 버튼이 일하는 동안 두 번 눌리지 않게 하고, 실패하면 까닭을 옆에 적는다. */
+export async function press(button, message, work) {
+  button.disabled = true;
+  message.textContent = '';
+  try {
+    await work();
+  } catch (error) {
+    message.textContent = error.message;
+    if (!error.code) console.error(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+const PAGES = [['/', '예약'], ['/sale.html', '특가'], ['/trip.html', '내 예약'], ['/air.html', 'AIR에게 묻기'], ['/desk.html', '직원']];
+
+/** 모든 화면의 위쪽. */
+export function header() {
+  document.body.prepend(
+    make('p', { class: 'notice' }, make('span', { class: 'wrap', style: 'display:block' }, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다.')),
+    make('header', { class: 'wrap top' },
+      make('a', { class: 'name', href: '/' }, 'ZX항공'),
+      make('nav', { 'aria-label': '화면' }, PAGES.map(([path, name]) =>
+        make('a', { href: path, 'aria-current': location.pathname === path || (path === '/' && location.pathname === '/index.html') ? 'page' : null }, name)))));
+}
+
+/** 방금 만든 예약을 다음 화면에서 바로 열 수 있게 이 탭에만 적어 둔다. */
+export const remember = (locator, lastName) => sessionStorage.setItem('booking', JSON.stringify({ locator, lastName }));
+export const remembered = () => JSON.parse(sessionStorage.getItem('booking') ?? 'null');

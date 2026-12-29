@@ -2,9 +2,11 @@ package study.air.agent;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +29,7 @@ import study.air.common.BookingException;
 public class Memory implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(Memory.class);
 
-    /** closeness는 질문과 뜻이 가까운 정도(1이 가장 가까움). 낱말로만 찾았으면 비어 있다. */
+    /** closeness는 질문과 뜻이 가까운 정도(1이 가장 가까움). 낱말로 찾았으면 비어 있다. */
     public record Found(String id, String title, String body, String source, Double closeness) {
     }
 
@@ -71,22 +73,39 @@ public class Memory implements ApplicationRunner {
         }
     }
 
-    /** 뜻이 가까운 순서와 낱말이 겹치는 순서를 합쳐서 고른다. 제미나이를 쓸 수 없으면 낱말로만 찾는다. */
+    /**
+     * 뜻이 가까운 노트부터 고른다. 낱말 순서와 합쳐도 보았지만 연습 문제에서는 뜻만 볼 때 맞는 노트가 더 앞에 왔다.
+     * 뜻으로 찾을 수 없으면 겹치는 낱말로 찾는데, 자주 놓치므로 열 배로 많이 꺼낸다.
+     */
     public List<Found> find(String question, int count) {
-        Map<String, Double> closeness = byMeaning(question);
-        List<MemoryMapper.Row> all = notes.all();
-        Map<String, Double> score = new HashMap<>();
-        addRanks(score, all, n -> closeness.getOrDefault(n.id(), 0.0));
-        addRanks(score, all, words(all, question));
-        return all.stream().filter(n -> score.containsKey(n.id()))
-                .sorted(Comparator.comparingDouble((MemoryMapper.Row n) -> -score.get(n.id())).thenComparing(MemoryMapper.Row::id)).limit(count)
-                .map(n -> new Found(n.id(), n.title(), n.body(), n.source(), closeness.get(n.id()))).toList();
+        Map<String, MemoryMapper.Row> all = new LinkedHashMap<>();
+        notes.all().forEach(n -> all.put(n.id(), n));
+        List<MemoryMapper.Near> near = byMeaning(question, count);
+        if (!near.isEmpty()) {
+            return near.stream().map(n -> found(all.get(n.id()), n.closeness())).toList();
+        }
+        ToDoubleFunction<MemoryMapper.Row> score = sharedWords(all.values(), question);
+        return all.values().stream().filter(n -> score.applyAsDouble(n) > 0)
+                .sorted(Comparator.comparingDouble(score).reversed()).limit(count * 10L).map(n -> found(n, null)).toList();
+    }
+
+    /** 제미나이를 쓸 수 없거나 아직 숫자로 바꾼 노트가 없으면 비어 있다. */
+    private List<MemoryMapper.Near> byMeaning(String question, int count) {
+        try {
+            return notes.near(gemini.embed(List.of(question), true).getFirst(), count);
+        } catch (BookingException e) {
+            log.warn("질문을 숫자로 바꾸지 못해 낱말로 찾습니다.");
+            return List.of();
+        }
+    }
+
+    private static Found found(MemoryMapper.Row n, Double closeness) {
+        return new Found(n.id(), n.title(), n.body(), n.source(), closeness);
     }
 
     /** 답하지 못한 질문을 적어 둔다. 무엇을 더 배워야 하는지가 여기에 쌓인다. */
-    public Map<String, Boolean> addGap(String question) {
+    public void addGap(String question) {
         notes.addGap(question.substring(0, Math.min(300, question.length())), LocalDateTime.now(clock));
-        return Map.of("noted", true);
     }
 
     public List<MemoryMapper.Gap> gaps() {
@@ -115,27 +134,8 @@ public class Memory implements ApplicationRunner {
         return notes.all();
     }
 
-    private Map<String, Double> byMeaning(String question) {
-        Map<String, Double> closeness = new HashMap<>();
-        try {
-            notes.near(gemini.embed(List.of(question), true).getFirst()).forEach(n -> closeness.put(n.id(), n.closeness()));
-        } catch (BookingException e) {
-            log.warn("질문을 숫자로 바꾸지 못해 낱말로만 찾습니다.");
-        }
-        return closeness;
-    }
-
-    /** 두 순위를 합칠 때 점수의 크기 대신 등수만 쓴다(reciprocal rank fusion). 0점이면 등수를 주지 않는다. */
-    private static void addRanks(Map<String, Double> total, List<MemoryMapper.Row> all, ToDoubleFunction<MemoryMapper.Row> score) {
-        List<MemoryMapper.Row> ranked = all.stream().filter(n -> score.applyAsDouble(n) > 0)
-                .sorted(Comparator.comparingDouble((MemoryMapper.Row n) -> -score.applyAsDouble(n))).toList();
-        for (int i = 0; i < ranked.size(); i++) {
-            total.merge(ranked.get(i).id(), 1.0 / (10 + i), Double::sum);
-        }
-    }
-
     /** 두 글자씩 끊어 겹치는 정도를 본다. 조사가 붙어도 겹치고, 드물게 나오는 말일수록 크게 친다. */
-    static ToDoubleFunction<MemoryMapper.Row> words(List<MemoryMapper.Row> all, String question) {
+    private static ToDoubleFunction<MemoryMapper.Row> sharedWords(Collection<MemoryMapper.Row> all, String question) {
         Map<String, Integer> seen = new HashMap<>();
         Map<String, Set<String>> pairs = new HashMap<>();
         for (MemoryMapper.Row n : all) {
