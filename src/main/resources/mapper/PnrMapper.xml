@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.pnr.PnrMapper">
+  <insert id="insert">
+    INSERT INTO pnr (locator, status, contact_phone, ticketing_option, ticketing_limit, created_at)
+    VALUES (#{locator}, 'HELD', #{contactPhone}, 'DELAY_TO_CANCEL', #{ticketingLimit}, #{now})
+  </insert>
+
+  <insert id="insertPassenger">
+    INSERT INTO passenger (pnr_id, passenger_no, type, last_name, first_name, associated_adult_no)
+    VALUES (#{pnrId}, #{no}, #{p.type}, UPPER(#{p.lastName}), UPPER(#{p.firstName}), #{p.associatedAdult,jdbcType=INTEGER})
+  </insert>
+
+  <insert id="insertSegment">
+    INSERT INTO pnr_segment (pnr_id, segment_no, flight_id, booking_class, seats)
+    VALUES (#{pnrId}, #{no}, #{flightId}, #{bookingClass}, #{seats})
+  </insert>
+
+  <sql id="row">SELECT id, locator, status, contact_phone, ticketing_option, ticketing_limit FROM pnr WHERE locator = #{locator}</sql>
+
+  <select id="find" resultType="study.air.pnr.Pnr$Row"><include refid="row"/></select>
+
+  <select id="findForUpdate" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> FOR UPDATE</select>
+
+  <select id="segments" resultType="study.air.pnr.Pnr$Segment">
+    SELECT s.segment_no, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, s.booking_class, s.seats
+      FROM pnr_segment s
+      JOIN flight f ON f.id = s.flight_id
+     WHERE s.pnr_id = #{pnrId}
+     ORDER BY s.segment_no
+  </select>
+
+  <select id="passengers" resultType="study.air.pnr.Pnr$Passenger">
+    SELECT passenger_no, type, last_name, first_name, associated_adult_no
+      FROM passenger WHERE pnr_id = #{pnrId} ORDER BY passenger_no
+  </select>
+
+  <select id="seatHolds" resultType="study.air.pnr.Pnr$SeatHold">
+    SELECT flight_id, booking_class, seats FROM pnr_segment WHERE pnr_id = #{pnrId} ORDER BY flight_id, booking_class
+  </select>
+
+  <update id="cancel">
+    UPDATE pnr SET status = 'CANCELLED', cancelled_at = #{now} WHERE id = #{id}
+  </update>
+</mapper>

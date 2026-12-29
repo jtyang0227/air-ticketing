@@ -1,0 +1,52 @@
+package study.air.flight;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 앱을 켤 때 앞으로 30일 치 가상 시간표를 채운다. 이미 있는 편은 건너뛴다. */
+@Component
+@ConditionalOnBooleanProperty("air.seed")
+class SampleSchedule implements ApplicationRunner {
+    private record Route(String no, String from, String to, String time, int minutes) {
+    }
+
+    private static final List<Route> ROUTES = List.of(
+            new Route("ZX101", "GMP", "CJU", "07:10", 70), new Route("ZX105", "GMP", "CJU", "12:30", 70),
+            new Route("ZX109", "GMP", "CJU", "18:40", 70), new Route("ZX102", "CJU", "GMP", "09:05", 70),
+            new Route("ZX106", "CJU", "GMP", "14:20", 70), new Route("ZX110", "CJU", "GMP", "20:30", 70),
+            new Route("ZX301", "PUS", "CJU", "10:00", 55), new Route("ZX302", "CJU", "PUS", "16:10", 55));
+
+    private final FlightMapper flights;
+    private final Clock clock;
+
+    SampleSchedule(FlightMapper flights, Clock clock) {
+        this.flights = flights;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        LocalDate today = LocalDate.now(clock);
+        for (int day = 0; day < 30; day++) {
+            for (Route r : ROUTES) {
+                LocalDateTime departure = today.plusDays(day).atTime(LocalTime.parse(r.time()));
+                if (flights.addFlight(r.no(), r.from(), r.to(), departure, departure.plusMinutes(r.minutes())) == 1) {
+                    long id = flights.findId(r.no(), departure);
+                    flights.addInventory(id, "Y", 60);
+                    flights.addInventory(id, "M", 30);
+                    flights.addInventory(id, "K", 4);
+                }
+            }
+        }
+    }
+}

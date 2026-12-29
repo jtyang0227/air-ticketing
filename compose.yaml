@@ -1,0 +1,12 @@
+services:
+  oracle:
+    image: gvenzl/oracle-free:slim-faststart
+    container_name: air-oracle
+    ports: ["127.0.0.1:1521:1521"]
+    environment:
+      # 내 컴퓨터 안에서만 쓰는 연습용 비밀번호
+      ORACLE_PASSWORD: air_local
+      APP_USER: air
+      APP_USER_PASSWORD: air_local
+    volumes:
+      - ./db:/container-entrypoint-initdb.d:ro
