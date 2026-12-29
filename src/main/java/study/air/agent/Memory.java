@@ -85,11 +85,11 @@ public class Memory implements ApplicationRunner {
      * 뜻으로 찾을 수 없으면 겹치는 낱말로 찾는데, 자주 놓치므로 열 배로 많이 꺼낸다.
      */
     public List<Found> find(String question, int count) {
+        List<MemoryMapper.Near> near = byMeaning(question, count);
         Map<String, MemoryMapper.Row> all = new LinkedHashMap<>();
         notes.all().forEach(n -> all.put(n.id(), n));
-        List<MemoryMapper.Near> near = byMeaning(question, count);
         if (!near.isEmpty()) {
-            return near.stream().map(n -> found(all.get(n.id()), n.closeness())).toList();
+            return near.stream().filter(n -> all.containsKey(n.id())).map(n -> found(all.get(n.id()), n.closeness())).toList();
         }
         ToDoubleFunction<MemoryMapper.Row> score = sharedWords(all.values(), question);
         return all.values().stream().filter(n -> score.applyAsDouble(n) > 0)

@@ -1,6 +1,9 @@
 package study.air.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -19,6 +22,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import study.air.AirTest;
 import study.air.agent.AirAgent.Reply;
@@ -42,6 +47,7 @@ class AgentTest extends AirTest {
     @Autowired TicketService tickets;
     @Autowired ScriptedGemini gemini;
     @Autowired JsonMapper json;
+    @MockitoSpyBean Conversations conversations;
     private String talk;
 
     @BeforeEach
@@ -88,6 +94,19 @@ class AgentTest extends AirTest {
         String token = agent.ask(talk, "결제할게요").proposal().token();
         assertCode("CARD_REQUIRED", () -> agent.confirm(talk, token, null));
         assertThat(agent.confirm(talk, token, "card-0000-1111").status()).isEqualTo(Pnr.Status.TICKETED);
+    }
+
+    @Test
+    void 환불을_마친_뒤에_대화_저장소가_끊겨도_실패했다고_하지_않는다() {
+        Pnr sold = sold("Y", day.atTime(9, 0));
+        clock.forward(Duration.ofDays(1));
+        agent.open(talk, sold.locator(), "HONG");
+        gemini.calls("propose", "{\"action\":\"REFUND\",\"locator\":\"" + sold.locator() + "\"}").says("확인 단추를 누르시면 100,700원을 돌려받습니다.");
+        Reply reply = agent.ask(talk, "환불해 주세요");
+
+        doThrow(new QueryTimeoutException("끊겼습니다.")).when(conversations).save(any());
+        assertThat(agent.confirm(talk, reply.proposal().token(), null).cancelReason()).isEqualTo(Pnr.Closing.REFUND);
+        assertCode("AGENT_DOWN", () -> agent.start());
     }
 
     @Test
@@ -235,6 +254,18 @@ class AgentTest extends AirTest {
         gemini.says("네.");
         agent.ask(talk, "제 예약이 있나요?");
         assertThat(gemini.requests.getLast().path("contents").size()).as("끊긴 질문은 다음 요청에 남지 않는다").isEqualTo(1);
+    }
+
+    @Test
+    void 모델이_번호_자리에_편명을_적거나_프로그램이_넘어져도_대화는_이어진다() {
+        gemini.calls("quote_fare", "{\"segments\":[{\"flightId\":\"ZX101\",\"bookingClass\":\"Y\"}],\"adults\":1}").says("그 편을 다시 찾아보겠습니다.");
+        assertThat(agent.ask(talk, "얼마예요?").text()).isEqualTo("그 편을 다시 찾아보겠습니다.");
+
+        gemini.calls("fare_rules", "{}");   // 도구를 쓴 다음에 이을 대본이 없어 넘어진다
+        assertThatThrownBy(() -> agent.ask(talk, "환불 규정은요?")).isInstanceOf(java.util.NoSuchElementException.class);
+        gemini.says("네.");
+        agent.ask(talk, "여보세요?");
+        assertThat(gemini.requests.getLast().path("contents").toString()).as("답을 받지 못한 도구 호출은 남지 않는다").doesNotContain("fare_rules");
     }
 
     @Test

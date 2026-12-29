@@ -40,11 +40,14 @@ public class PaymentRecovery {
 
     public void finishBefore(LocalDateTime time) {
         for (Payment payment : payments.open(time)) {
+            String trouble = (payment.type() == Payment.Type.CANCEL ? "돌려줄 돈 %,d원이 아직 나가지 않았습니다. 주문번호 %d. 답이 올 때까지 다시 보냅니다."
+                    : "받은 돈 %,d원의 승인 결과를 아직 모릅니다. 주문번호 %d. 답이 올 때까지 다시 묻습니다.").formatted(payment.amount(), payment.id());
             try {
                 checkout.recover(payment);
+                work.done(trouble);
             } catch (PaymentCompany.NoAnswer | RuntimeException e) {
                 log.warn("결제 {}을 끝내지 못했습니다. 다음 차례에 다시 합니다.", payment.id(), e);
-                work.add(WorkQueue.Kind.PAYMENT, payment.pnrId(), "결제 " + payment.id() + "의 결과를 확인하지 못했습니다.");
+                work.add(WorkQueue.Kind.PAYMENT, payment.pnrId(), trouble);
             }
         }
     }

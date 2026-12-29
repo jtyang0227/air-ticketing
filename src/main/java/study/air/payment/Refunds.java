@@ -48,13 +48,17 @@ public class Refunds {
         return cancels;
     }
 
-    /** 같은 주문번호로 여러 번 보내도 결제 회사가 한 번만 돌려준다. */
     public void send(Payment cancel) {
         try {
-            String pgNo = company.cancel(cancel.id(), payments.find(cancel.approveId()).pgNo(), cancel.amount());
-            payments.finish(cancel.id(), Payment.Status.DONE, pgNo, null, LocalDateTime.now(clock));
+            sendAgain(cancel);
         } catch (PaymentCompany.NoAnswer e) {
             payments.finish(cancel.id(), Payment.Status.UNKNOWN, null, e.getMessage(), LocalDateTime.now(clock));
         }
+    }
+
+    /** 같은 주문번호로 여러 번 보내도 결제 회사가 한 번만 돌려준다. */
+    public void sendAgain(Payment cancel) throws PaymentCompany.NoAnswer {
+        String pgNo = company.cancel(cancel.id(), payments.find(cancel.approveId()).pgNo(), cancel.amount());
+        payments.finish(cancel.id(), Payment.Status.DONE, pgNo, null, LocalDateTime.now(clock));
     }
 }

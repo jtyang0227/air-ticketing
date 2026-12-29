@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ public class SaleService {
 
     public List<Sale> notClosed() {
         return seatsOnSale.get().values().stream().distinct()
-                .sorted(java.util.Comparator.comparing(Sale::opensAt).thenComparing(Sale::id)).toList();
+                .sorted(Comparator.comparing(Sale::opensAt).thenComparing(Sale::id)).toList();
     }
 
     public SaleBoard board(long saleId) {

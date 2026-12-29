@@ -57,7 +57,7 @@ class Checkout {
     /** 결과를 모르는 채로 남은 결제를 결제 회사에 물어 끝낸다. 여러 서버가 함께 해도 finish가 한 번만 통과시킨다. */
     void recover(Payment payment) throws PaymentCompany.NoAnswer {
         if (payment.type() == Payment.Type.CANCEL) {
-            refunds.send(payment);
+            refunds.sendAgain(payment);
             return;
         }
         Optional<String> no = company.find(payment.id());

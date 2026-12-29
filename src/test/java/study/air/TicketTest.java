@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -18,7 +19,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import study.air.common.WorkQueue;
 import study.air.flight.SeatClass;
+import study.air.payment.PaymentCompany;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.Pnr;
 import study.air.pnr.Pnr.Status;
@@ -39,7 +42,9 @@ class TicketTest extends AirTest {
     @Autowired PnrService pnrs;
     @Autowired TicketService tickets;
     @Autowired PaymentRecovery recovery;
+    @Autowired WorkQueue work;
     @MockitoSpyBean TicketMapper ticketMapper;
+    @MockitoSpyBean PaymentCompany company;
 
     // ---------- 발권 ----------
 
@@ -225,6 +230,22 @@ class TicketTest extends AirTest {
             Pnr other = pay(book("M", 9, "ZX777"), GOOD, "key-00000002");
             tickets.refund(other.locator(), "HONG", 1);
         });
+    }
+
+    @Test
+    void 돌려줄_돈이_나가지_않으면_직원에게_알리고_나가면_목록에서_내린다() throws Exception {
+        Pnr paid = pay(book("Y", 9, "ZX101"), GOOD, "key-00000001");
+        doThrow(new PaymentCompany.NoAnswer("결제 회사가 답하지 않습니다.")).when(company).cancel(anyLong(), any(), anyLong());
+        tickets.voidTickets(paid.locator(), "HONG");
+        recover();
+        recover();
+        assertThat(work.open()).extracting(WorkQueue.Item::locator).containsExactly(paid.locator());
+        assertThat(atCompany()).isEqualTo(paid.total());
+
+        reset(company);
+        recover();
+        assertThat(atCompany()).isZero();
+        assertThat(work.open()).isEmpty();
     }
 
     @Test

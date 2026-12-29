@@ -143,7 +143,7 @@ public class AirAgent {
         return conversations.with(id, talk -> {
             Pnr pnr = proposals.confirm(talk, token, cardToken);
             talk.contents().add(says("user", "[화면 알림] 손님이 확인 단추를 눌렀고, 예약 " + pnr.locator() + "의 상태는 이제 " + pnr.status() + "다."));
-            conversations.save(talk);
+            conversations.saveIfPossible(talk);
             return pnr;
         });
     }
@@ -164,7 +164,7 @@ public class AirAgent {
         Set<String> opened = Set.copyOf(talk.bookings().keySet());
         try {
             return think(talk, question);
-        } catch (BookingException e) {
+        } catch (RuntimeException e) {
             // 답을 쓰다가 끊겼으면 이 질문은 없던 것으로 한다. 다만 그 전에 잡은 좌석은 그대로 있으므로 알려 준다.
             while (talk.contents().size() > before) {
                 talk.contents().remove(before);
@@ -176,7 +176,7 @@ public class AirAgent {
             return new Reply("답을 마치지 못했지만 좌석은 잡아 두었습니다. 예약번호는 " + String.join(", ", held) + "입니다. 결제 시한은 예약 화면에서 볼 수 있습니다.",
                     List.of(), null, List.of(), List.copyOf(talk.bookings().keySet()));
         } finally {
-            conversations.save(talk);
+            conversations.saveIfPossible(talk);
         }
     }
 
@@ -238,7 +238,8 @@ public class AirAgent {
     private Tools.Result use(JsonNode call, Conversation talk) {
         long start = System.nanoTime();
         Tools.Result result = tools.run(call.path("name").asString(), call.path("args"), talk);
-        rows.addStep(talk.id(), cut(call.path("name").asString(), 30), cut(call.path("args").toString(), 1000),
+        String arguments = call.has("args") ? call.path("args").toString() : "{}";
+        rows.addStep(talk.id(), cut(call.path("name").asString(), 30), cut(arguments, 1000),
                 cut(json.writeValueAsString(result.value()), 2000), (System.nanoTime() - start) / 1_000_000, LocalDateTime.now(clock));
         return result;
     }

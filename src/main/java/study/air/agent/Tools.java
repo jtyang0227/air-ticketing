@@ -193,7 +193,7 @@ class Tools {
 
     private Change change(JsonNode args, Conversation talk) {
         String locator = text(args, "locator");
-        ReissueQuote quote = tickets.reissueQuote(locator, talk.lastName(locator), args.path("segmentNo").asInt(), seat(args));
+        ReissueQuote quote = tickets.reissueQuote(locator, talk.lastName(locator), args.path("segmentNo").asInt(0), seat(args));
         return new Change(quote.charge(), quote.changeFee(), quote.newTotal(), quote.waived());
     }
 
@@ -202,7 +202,7 @@ class Tools {
         if (who == null) {
             throw BookingException.invalid("NEED_TRAVELLERS", "손님이 화면의 탈 사람 칸을 먼저 채워야 합니다.");
         }
-        Pnr held = sales.book(new BookingRequest(segments(args), who.passengers(), who.contactPhone(), args.path("expectedTotal").asLong(),
+        Pnr held = sales.book(new BookingRequest(segments(args), who.passengers(), who.contactPhone(), args.path("expectedTotal").asLong(0),
                 args.path("waitlist").asBoolean(false)), null);
         talk.bookings().put(held.locator(), held.passengers().getFirst().lastName());
         return Booking.of(held);
@@ -216,10 +216,10 @@ class Tools {
             throw BookingException.invalid("ARGUMENT", "제안할 수 없는 일입니다.");
         }
         boolean change = action == Action.REISSUE;
-        return proposals.propose(talk, action, text(args, "locator"), change ? args.path("segmentNo").asInt() : null, change ? seat(args) : null);
+        return proposals.propose(talk, action, text(args, "locator"), change ? args.path("segmentNo").asInt(0) : null, change ? seat(args) : null);
     }
 
-    // ---------- 모델이 적은 값 읽기 ----------
+    // ---------- 모델이 적은 값 읽기. 번호 자리에 편명을 적기도 하므로, 읽지 못한 번호는 0으로 보고 없는 편이라고 답한다 ----------
 
     private static String text(JsonNode args, String name) {
         String value = args.path(name).asString("").trim();
@@ -242,12 +242,12 @@ class Tools {
     }
 
     private static SeatClass seat(JsonNode args) {
-        return new SeatClass(args.path("flightId").asLong(), text(args, "bookingClass"));
+        return new SeatClass(args.path("flightId").asLong(0), text(args, "bookingClass"));
     }
 
     private static List<BookingRequest.Segment> segments(JsonNode args) {
         List<BookingRequest.Segment> segments = args.path("segments").valueStream()
-                .map(s -> new BookingRequest.Segment(s.path("flightId").asLong(), text(s, "bookingClass"))).toList();
+                .map(s -> new BookingRequest.Segment(s.path("flightId").asLong(0), text(s, "bookingClass"))).toList();
         if (segments.isEmpty()) {
             throw BookingException.invalid("ARGUMENT", "탈 편을 골라야 합니다.");
         }

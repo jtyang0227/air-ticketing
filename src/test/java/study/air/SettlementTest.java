@@ -110,6 +110,20 @@ class SettlementTest extends AirTest {
         jdbc.update("UPDATE sales_entry SET amount = ?", sold.total());
     }
 
+    @Test
+    void 두_서버가_같은_시각에_정산해도_직원에게는_한_번만_올리고_처리하면_내려간다() throws Exception {
+        for (int no = 1; no <= 3; no++) {
+            jdbc.update("DELETE FROM pg_transaction WHERE order_no = ?", order(pay("test-0001", no)));
+        }
+        assertThat(together(4, no -> settlements.close(today))).containsOnly("OK");
+        assertThat(work.open()).hasSize(3);
+
+        work.close(work.open().getFirst().id());
+        assertThat(work.open()).hasSize(2);
+        settlements.close(today);
+        assertThat(work.open()).as("풀지 않고 닫은 일은 그날을 다시 정산하면 또 올라온다").hasSize(3);
+    }
+
     private Pnr pay(String card, int no) {
         Pnr held = pnrs.book(request(List.of(seg(flight, "M")), adult()));
         return tickets.pay(held.locator(), "HONG", held.total(), new TicketService.Card(card, "key-settle-" + no));

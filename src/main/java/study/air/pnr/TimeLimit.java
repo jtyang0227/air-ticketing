@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import study.air.common.WorkQueue;
+import study.air.flight.SeatClass;
 
 /** 발권 시한이 지난 예약을 거두고, 돌아온 좌석을 대기 손님에게 넘긴다. */
 @Component
@@ -42,7 +43,13 @@ public class TimeLimit {
                 log.error("시한이 지난 예약 {}을 거두지 못했습니다. 다음 차례에 다시 합니다.", id, e);
             }
         }
-        pnrs.openSeatsWithWaiting().forEach(seat -> tx.executeWithoutResult(s -> waitlist.offer(seat)));
+        for (SeatClass seat : pnrs.openSeatsWithWaiting()) {
+            try {
+                tx.executeWithoutResult(s -> waitlist.offer(seat));
+            } catch (RuntimeException e) {
+                log.error("{}에 난 좌석을 대기 손님에게 주지 못했습니다. 다음 차례에 다시 합니다.", seat, e);
+            }
+        }
     }
 
     /** 다른 서버가 이미 잡고 있으면 건너뛴다. 찾은 뒤에 결제를 시작했을 수도 있으므로 잠근 다음 한 번 더 확인한다. */

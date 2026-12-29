@@ -3,6 +3,7 @@ package study.air.pnr;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -20,6 +21,7 @@ public class Waitlist {
     static final Duration HOLD = Duration.ofHours(2);
     /** 출발이 이만큼 남을 때까지 확정되지 않으면 대기를 거둔다. */
     static final Duration CLOSE = Duration.ofHours(3);
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
 
     private final PnrMapper pnrs;
     private final FlightMapper flights;
@@ -55,7 +57,7 @@ public class Waitlist {
         fares.store(row.id(), fares.quote(types, List.of(seat)).items(), now);
         LocalDateTime limit = earlier(now.plus(HOLD), departure.minus(FlightService.SALES_CLOSE));
         pnrs.confirm(row.id(), limit);
-        work.add(WorkQueue.Kind.WAITLIST_CONFIRMED, row.id(), "대기 예약 " + row.locator() + "이 확정됐습니다. " + limit + "까지 결제하도록 알려 주세요.");
+        work.add(WorkQueue.Kind.WAITLIST_CONFIRMED, row.id(), "대기 예약 " + row.locator() + "이 확정됐습니다. " + limit.format(TIME) + "까지 결제하도록 알려 주세요.");
     }
 
     static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {

@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import study.air.common.WorkQueue;
@@ -28,5 +29,10 @@ class SettlementController {
     @GetMapping("/api/work")
     List<WorkQueue.Item> work() {
         return work.open();
+    }
+
+    @PostMapping("/api/work/{id}/close")
+    void close(@PathVariable long id) {
+        work.close(id);
     }
 }

@@ -6,7 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -42,6 +45,7 @@ class Conversations {
     record Travellers(List<BookingRequest.Passenger> passengers, String contactPhone) {
     }
 
+    private static final Logger log = LoggerFactory.getLogger(Conversations.class);
     private static final Duration KEEP = Duration.ofHours(1);
     private static final Duration LONGEST_ANSWER = Duration.ofMinutes(2);
 
@@ -55,29 +59,50 @@ class Conversations {
 
     String start() {
         String id = UUID.randomUUID().toString();
-        save(new Conversation(id, json.createArrayNode(), null, new LinkedHashMap<>()));
-        return id;
+        return guard(() -> {
+            save(new Conversation(id, json.createArrayNode(), null, new LinkedHashMap<>()));
+            return id;
+        });
     }
 
     /** 한 대화에서는 한 번에 한 가지 일만 한다. */
     <T> T with(String id, Function<Conversation, T> work) {
         String busy = key(id) + ":busy";
-        try {
+        return guard(() -> {
             if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(busy, "1", LONGEST_ANSWER))) {
                 throw BookingException.conflict("AGENT_BUSY", "앞에 하신 말씀에 답하는 중입니다.");
             }
             try {
                 return work.apply(find(id));
             } finally {
-                redis.delete(busy);
+                ifPossible(() -> redis.delete(busy));
             }
-        } catch (DataAccessException e) {
-            throw BookingException.unavailable("AGENT_DOWN", "AIR 에이전트가 지금 답할 수 없습니다. 예약과 환불은 화면에서 그대로 할 수 있습니다.");
-        }
+        });
     }
 
     void save(Conversation talk) {
         redis.opsForValue().set(key(talk.id()), json.writeValueAsString(talk), KEEP);
+    }
+
+    /** 좌석을 잡았거나 환불까지 마친 뒤에 부른다. 이때 Redis가 끊겨도 이미 끝난 일을 오류로 바꾸지 않는다. */
+    void saveIfPossible(Conversation talk) {
+        ifPossible(() -> save(talk));
+    }
+
+    private static void ifPossible(Runnable work) {
+        try {
+            work.run();
+        } catch (DataAccessException e) {
+            log.warn("대화를 저장하지 못했습니다: {}", e.getMessage());
+        }
+    }
+
+    private static <T> T guard(Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (DataAccessException e) {
+            throw BookingException.unavailable("AGENT_DOWN", "AIR 에이전트가 지금 답할 수 없습니다. 예약과 환불은 화면에서 그대로 할 수 있습니다.");
+        }
     }
 
     private Conversation find(String id) {
