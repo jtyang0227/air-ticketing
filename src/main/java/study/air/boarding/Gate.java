@@ -90,6 +90,12 @@ public class Gate {
         }
     }
 
+    /** 이 시각까지 떠났는데 아직 마무리하지 못한 편이 있는지. 있으면 누가 탔는지 다 모르므로 그날의 매출을 셀 수 없다. */
+    @Transactional(readOnly = true)
+    public boolean unfinished(LocalDateTime by) {
+        return !boarding.departed(by).isEmpty();
+    }
+
     /** 탄 구간은 탑승으로 끝내고, 수속만 하고 타지 않은 손님은 항공권을 다시 타기 전으로 돌려놓아 규정대로 환불받을 수 있게 한다. */
     private void close(long flightId) {
         Flight flight = flights.lock(flightId);

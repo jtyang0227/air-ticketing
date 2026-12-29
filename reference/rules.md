@@ -121,3 +121,43 @@ IATA의 BCBP Implementation Guide 7판(2021-03-02), https://www.iata.org/content
 > the cache’s low Time to Live (TTL) of just 60 seconds meant frequent refreshes from Navitaire
 
 > This system was not used for international routes due to functional and accuracy issues, such as incorrect tax calculations.
+
+## 항공매출안내
+
+IATA의 회계 작업반(IAWG)이 항공사를 위해 쓴 IFRS 15(수익을 언제 적을지 정한 국제회계기준) 안내서, https://www.iata.org/contentassets/e65a4360f04e41b1a6c45063060d1939/iawg-guidance-ifrs-15.pdf . 기준 그 자체는 아니다. 회계 전문가에게 확인받지 않고 읽은 대로 옮겼다.
+
+### 태운 날
+
+운송에서 번 돈을 적는 때다(24쪽).
+
+> revenue is recognized over time as the service is consumed by the passenger as provided
+
+### 대신 받은 돈
+
+손님에게 받아 다른 곳에 내는 세금과 요금은 우리 매출에 넣지 않는다(8쪽).
+
+> collected on behalf of third parties from passengers and remitted by the airline
+
+> should be recorded on a net basis under IFRS 15.
+
+### 변경 수수료
+
+바꾼 날이 아니라 비행기가 떠나는 날 적는다(16쪽).
+
+> Change fee revenue should be recognized at the time of the flight.
+
+### 취소 수수료
+
+예약을 바꾸는 것이 아니라 손님이 취소했을 때 물린 돈이다(13쪽 표).
+
+> Recognize when performance obligation fulfilled on cancellation
+
+### 타지 않은 손님
+
+환불도 변경도 되지 않는 항공권의 권리는 떠나는 날에 끝나므로, 손님이 타지 않아도 그날 적는다. 1년 안에 환불하거나 바꿀 수 있는 항공권은 따로 다룬다(29쪽).
+
+> have rights that expire on the travel date
+
+> revenue is recognized irrespective of whether the passenger travels.
+
+> Refundable tickets (including partially used) which can be refunded or exchanged within one year

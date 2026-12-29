@@ -36,6 +36,7 @@ import study.air.fare.PassengerType;
 import study.air.flight.FlightMapper;
 import study.air.flight.Shelf;
 import study.air.pnr.BookingRequest;
+import study.air.settlement.SettlementService;
 
 /** 실제 Oracle과 Redis로 돌리는 시험의 공통 도구. 시험마다 표를 비우고 시작한다. */
 @SpringBootTest
@@ -45,13 +46,14 @@ public abstract class AirTest {
     /** 등급마다의 어른 운임. */
     private static final Map<String, Long> FARE = Map.of("Y", 89_000L, "M", 62_000L, "K", 19_900L);
     /** 자식 표부터 지워야 하므로 순서가 중요하다. */
-    private static final List<String> TABLES = List.of("sms_message", "disruption_pnr", "notice", "disruption", "agent_step", "agent_proposal", "memory_gap", "work_queue", "sales_entry", "reissue", "boarding", "coupon", "ticket", "payment", "pg_transaction",
+    private static final List<String> TABLES = List.of("sms_message", "disruption_pnr", "notice", "disruption", "agent_step", "agent_proposal", "memory_gap", "work_queue", "sales_entry", "revenue_entry", "day_closing", "reissue", "boarding", "coupon", "ticket", "payment", "pg_transaction",
             "stored_fare_item", "stored_fare", "sale_item", "sale", "pnr_segment", "passenger", "pnr", "inventory", "flight");
 
     @Autowired protected FlightMapper flights;
     @Autowired protected Shelf shelf;
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected TestClock clock;
+    @Autowired private SettlementService settlements;
     protected LocalDate day;
 
     @BeforeEach
@@ -62,23 +64,54 @@ public abstract class AirTest {
         day = LocalDate.now(clock).plusDays(10);
     }
 
-    /** 어떤 시험이 끝나도 좌석과 돈은 맞아야 한다. */
+    /** 어떤 시험이 끝나도 좌석과 돈은 맞아야 한다. 그대로 시간이 흘러 모든 편이 떠나고 하루를 닫은 뒤에도 그래야 한다. */
     @AfterEach
+    void balancesToTheEnd() {
+        booksBalance();
+        LocalDateTime last = jdbc.queryForObject("SELECT MAX(departure_at + NUMTODSINTERVAL(delay_minutes, 'MINUTE')) FROM flight", LocalDateTime.class);
+        if (last == null || count("ticket") == 0) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate end = last.isAfter(now) ? last.toLocalDate() : now.toLocalDate();   // 오늘 환불한 돈까지 넘기도록 오늘도 닫는다
+        clock.forward(Duration.between(now, end.plusDays(1).atTime(2, 10)));
+        settlements.closeUntil(end);
+        booksBalance();
+        assertThat(jdbc.queryForList("""
+                SELECT t.ticket_no FROM ticket t JOIN coupon c ON c.ticket_no = t.ticket_no JOIN flight f ON f.id = c.flight_id
+                 WHERE f.cancelled_at IS NULL AND c.status IN ('CKIN', 'LFTD', 'FLWN') AND TRUNC(CAST(f.departure_at AS DATE)) <= (SELECT MAX(business_date) FROM day_closing)
+                   AND NOT EXISTS (SELECT 1 FROM revenue_entry e WHERE e.pnr_id = t.pnr_id AND e.passenger_no = t.passenger_no AND e.segment_no = c.segment_no
+                                      AND c.status = 'FLWN' AND e.kind = 'FLOWN')""")).as("닫은 날에 태운 손님은 모두 매출이 됐다").isEmpty();
+    }
+
     protected void booksBalance() {
         assertThat(jdbc.queryForList("""
                 SELECT i.flight_id, i.booking_class FROM inventory i
                  WHERE i.closed = 0 AND i.capacity <> i.available
                      + (SELECT NVL(SUM(s.seats), 0) FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
-                         WHERE s.flight_id = i.flight_id AND s.booking_class = i.booking_class AND p.status IN ('HELD', 'TICKETING', 'TICKETED'))
+                         WHERE s.flight_id = i.flight_id AND s.booking_class = i.booking_class AND (p.status IN ('HELD', 'TICKETING', 'TICKETED')
+                            OR EXISTS (SELECT 1 FROM ticket t JOIN coupon c ON c.ticket_no = t.ticket_no WHERE t.pnr_id = p.id AND c.segment_no = s.segment_no AND c.status = 'FLWN')))
                      + (SELECT NVL(SUM(s.seats), 0) FROM reissue r JOIN pnr_segment s ON s.pnr_id = r.pnr_id AND s.segment_no = r.segment_no
                          WHERE r.flight_id = i.flight_id AND r.booking_class = i.booking_class AND r.status = 'PENDING')"""))
-                .as("정원 = 남은 좌석 + 잡힌 좌석").isEmpty();
+                .as("정원 = 남은 좌석 + 잡힌 좌석. 가는 편을 타고 오는 편만 환불했으면 탄 좌석은 그대로 잡혀 있다").isEmpty();
         assertThat(jdbc.queryForList("SELECT flight_id FROM inventory WHERE closed = 1 AND available > 0")).as("결항한 편에는 팔 좌석이 없다").isEmpty();
         assertThat(jdbc.queryForList("""
                 SELECT p.locator FROM pnr p
                  WHERE (SELECT NVL(SUM(CASE type WHEN 'APPROVE' THEN amount ELSE -amount END), 0) FROM payment
                          WHERE pnr_id = p.id AND (status = 'DONE' OR (type = 'CANCEL' AND status <> 'FAILED')))
                     <> (SELECT NVL(SUM(amount), 0) FROM sales_entry WHERE pnr_id = p.id)""")).as("받은 돈 = 판 금액").isEmpty();
+        assertThat(jdbc.queryForList("""
+                SELECT p.locator FROM pnr p
+                 WHERE (SELECT NVL(SUM(amount), 0) FROM sales_entry WHERE pnr_id = p.id)
+                    <> (SELECT NVL(SUM(amount + airport), 0) FROM revenue_entry WHERE pnr_id = p.id)
+                     + (SELECT NVL(SUM(CASE WHEN e.kind IS NULL OR (c.status = 'OPEN' AND i.refundable = 1) THEN i.amount END), 0)
+                          FROM ticket t JOIN coupon c ON c.ticket_no = t.ticket_no AND c.status IN ('OPEN', 'CKIN', 'LFTD', 'FLWN')
+                          JOIN stored_fare_item i ON i.stored_fare_id = t.stored_fare_id AND i.passenger_no = t.passenger_no AND i.segment_no = c.segment_no
+                          LEFT JOIN revenue_entry e ON e.pnr_id = t.pnr_id AND e.passenger_no = t.passenger_no AND e.segment_no = c.segment_no
+                         WHERE t.pnr_id = p.id)
+                   AND NOT EXISTS (SELECT 1 FROM sales_entry s WHERE s.pnr_id = p.id AND s.kind = 'REFUND'
+                                      AND NOT EXISTS (SELECT 1 FROM revenue_entry e WHERE e.pnr_id = p.id AND e.kind = 'KEPT'))"""))
+                .as("판 금액 = 매출과 공항 몫 + 아직 쓰지 않은 구간. 환불한 예약은 그날을 닫은 다음에 본다").isEmpty();
     }
 
     /** 여러 명이 한 순간에 같은 일을 한다. 업무 규칙으로 거절되면 그 코드를, 성공하면 "OK"를 돌려준다. */

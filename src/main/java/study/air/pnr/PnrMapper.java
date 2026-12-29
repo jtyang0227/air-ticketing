@@ -64,8 +64,8 @@ public interface PnrMapper {
 
     void changeSegment(@Param("id") long id, @Param("no") int no, @Param("to") SeatClass to);
 
-    /** 이 예약의 모든 구간을 수수료 없이 바꾸거나 돌려받을 수 있게 한다. */
-    void waive(long id);
+    /** 이 예약에서 아직 떠나지 않은 구간과 결항한 구간을 모두 수수료 없이 바꾸거나 돌려받을 수 있게 한다. */
+    void waive(@Param("id") long id, @Param("now") LocalDateTime now);
 
     void close(@Param("id") long id, @Param("reason") Pnr.Closing reason, @Param("now") LocalDateTime now);
 

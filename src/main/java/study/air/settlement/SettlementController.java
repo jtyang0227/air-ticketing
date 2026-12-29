@@ -26,6 +26,11 @@ class SettlementController {
         return service.of(date);
     }
 
+    @PostMapping("/api/settlements/{date}/close")
+    Settlement close(@PathVariable LocalDate date) {
+        return service.closeUntil(date);
+    }
+
     @GetMapping("/api/work")
     List<WorkQueue.Item> work() {
         return work.open();

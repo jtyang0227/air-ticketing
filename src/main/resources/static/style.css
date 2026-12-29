@@ -233,6 +233,7 @@ tr.old td { color: var(--soft); }
 
 /* 직원 */
 h2.sentence { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.6; }
+.held { max-width: 560px; margin-top: 16px; }
 .flying { table-layout: fixed; }
 .flying th:first-child { width: 26%; }
 .flying th:nth-child(2) { width: 14%; }

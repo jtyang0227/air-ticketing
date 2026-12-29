@@ -39,6 +39,9 @@ public class WorkQueue {
         /** 조건을 인덱스(work_queue_open_ux)와 똑같이 적어야 인덱스를 쓴다. */
         @Update("UPDATE work_queue SET closed_at = #{now} WHERE CASE WHEN closed_at IS NULL THEN note END = #{note}")
         void done(@Param("note") String note, @Param("now") LocalDateTime now);
+
+        @Update("UPDATE work_queue SET closed_at = #{now} WHERE CASE WHEN closed_at IS NULL THEN note END LIKE #{start} || '%'")
+        void doneAll(@Param("start") String start, @Param("now") LocalDateTime now);
     }
 
     private final Items items;
@@ -66,6 +69,11 @@ public class WorkQueue {
     /** 올려 두었던 일을 기계가 뒤늦게 끝냈다. */
     public void done(String note) {
         items.done(note, LocalDateTime.now(clock));
+    }
+
+    /** 이렇게 시작하는 일이 모두 풀렸다. */
+    public void doneAll(String start) {
+        items.doneAll(start, LocalDateTime.now(clock));
     }
 
     public List<Item> open() {

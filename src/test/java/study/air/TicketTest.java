@@ -265,7 +265,6 @@ class TicketTest extends AirTest {
         assertThat(refunded.tickets().getFirst().coupons()).extracting(Pnr.Coupon::status).containsExactly("FLWN", "RFND");
         assertThat(available(back, "Y")).isEqualTo(9);
         assertThat(available(go, "Y")).isEqualTo(8);
-        jdbc.update("UPDATE inventory SET capacity = capacity - 1 WHERE flight_id = ?", go);   // 탄 자리는 돌아오지 않는다
     }
 
     /** 쿠폰의 일곱 상태 가운데 아직 쓰지 않은 것(OPEN)만 셋 다 된다. */

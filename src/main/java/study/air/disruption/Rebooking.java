@@ -104,7 +104,7 @@ public class Rebooking {
             return true;
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        Done done = d.kind() == Kind.CANCEL ? cancelled(d, row, segment, segments, now) : delayed(d, row, segment, segments);
+        Done done = d.kind() == Kind.CANCEL ? cancelled(d, row, segment, segments, now) : delayed(d, row, segment, segments, now);
         if (done != null) {
             long notice = notices.add(pnrId, d.flightId(), done.notice());
             disruptions.handle(d.id(), pnrId, segment.segmentNo(), done.outcome(), done.toFlightId(), notice, now);
@@ -121,7 +121,7 @@ public class Rebooking {
             case TICKETED -> {
                 checkIn.forget(row.id(), lost.flightId());
                 Seat seat = move(row, lost, segments, now);
-                pnrs.waive(row.id());
+                pnrs.waive(row.id(), now);
                 yield seat == null ? new Done(Outcome.CHOICE, null, Wording.choice(d, row, lost))
                         : new Done(Outcome.MOVED, seat.flightId(), Wording.moved(d, row, lost, seat));
             }
@@ -147,7 +147,7 @@ public class Rebooking {
                         : s.segmentNo() == lost.segmentNo() || s.leavesAt().isAfter(seat.landsAt()));
     }
 
-    private Done delayed(Disruption d, Pnr.Row row, Pnr.Segment late, List<Pnr.Segment> segments) {
+    private Done delayed(Disruption d, Pnr.Row row, Pnr.Segment late, List<Pnr.Segment> segments, LocalDateTime now) {
         if (row.status() != Pnr.Status.HELD && row.status() != Pnr.Status.TICKETED) {
             return null;
         }
@@ -155,7 +155,7 @@ public class Rebooking {
                 && !s.leavesAt().isAfter(late.landsAt())).findFirst().orElse(null);
         boolean waived = row.status() == Pnr.Status.TICKETED && (late.delayMinutes() >= WAIVED_DELAY || missed != null);
         if (waived) {
-            pnrs.waive(row.id());
+            pnrs.waive(row.id(), now);
         }
         return new Done(Outcome.TOLD, null, Wording.late(d, row, late, missed, waived));
     }

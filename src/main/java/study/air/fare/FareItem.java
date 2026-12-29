@@ -8,6 +8,8 @@ public record FareItem(int passengerNo, int segmentNo, String code, Kind kind, l
 
     /** 변경 수수료. 나머지 번호는 surcharge 표에 있다. */
     public static final String CHANGE_FEE = "CP";
+    /** 공항시설사용료. 손님에게 받아 공항에 내는 돈이라 우리 매출이 아니다. */
+    public static final String AIRPORT_FEE = "BP";
 
     public static long total(Iterable<FareItem> items) {
         long total = 0;

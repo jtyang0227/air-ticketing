@@ -87,7 +87,11 @@
     UPDATE pnr_segment SET flight_id = #{to.flightId}, booking_class = #{to.bookingClass}, waived = 0 WHERE pnr_id = #{id} AND segment_no = #{no}
   </update>
 
-  <update id="waive">UPDATE pnr_segment SET waived = 1 WHERE pnr_id = #{id}</update>
+  <!-- 이미 떠난 구간은 뺀다. 가는 편을 놓친 손님이, 오는 편이 결항했다고 놓친 편의 값까지 돌려받지는 않는다. -->
+  <update id="waive">
+    UPDATE pnr_segment SET waived = 1
+     WHERE pnr_id = #{id} AND flight_id IN (SELECT id FROM flight WHERE cancelled_at IS NOT NULL OR departure_at + NUMTODSINTERVAL(delay_minutes, 'MINUTE') &gt; #{now})
+  </update>
 
   <update id="close">
     UPDATE pnr SET status = 'CANCELLED', cancel_reason = #{reason}, cancelled_at = #{now} WHERE id = #{id}

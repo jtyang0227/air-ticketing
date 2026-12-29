@@ -59,4 +59,94 @@
      WHERE paid &lt;&gt; sold
      ORDER BY pnr_id
   </select>
+
+  <!-- 판 돈에서 매출과 공항 몫으로 넘긴 돈을 빼면 아직 넘기지 않은 구간의 금액이 남아야 한다. 태운 구간은 넘기고 나면 한 푼도 남지 않고,
+       타지 않아 운임만 넘긴 구간은 돌려줄 세금만 남는다. 넘긴 금액이 틀려도 드러나도록, 남을 금액은 넘긴 기록에서 빼지 않고 산 값에서 바로 센다.
+       그날 판 예약까지 보면 특가를 연 날에는 12만 건을 하나씩 세느라 몇 초씩 걸린다. 틀린 금액으로 판 예약도 떠나는 날에는 여기에 걸리므로, 그날 넘긴 예약만 본다.
+       환불한 날을 아직 닫지 않은 예약은 남은 돈이 맡아 둔 돈에 섞여 있으므로, 그날을 닫을 때 본다. -->
+  <select id="unusedDifferent" resultType="study.air.settlement.SettlementMapper$Unused">
+    SELECT * FROM (
+      SELECT d.pnr_id, r.locator,
+             (SELECT NVL(SUM(amount), 0) FROM sales_entry WHERE pnr_id = d.pnr_id)
+           - (SELECT NVL(SUM(amount + airport), 0) FROM revenue_entry WHERE pnr_id = d.pnr_id) AS held,
+             (SELECT NVL(SUM(CASE WHEN e.kind IS NULL OR (c.status = 'OPEN' AND i.refundable = 1) THEN i.amount END), 0)
+                FROM ticket t
+                JOIN coupon c ON c.ticket_no = t.ticket_no AND c.status IN ('OPEN', 'CKIN', 'LFTD', 'FLWN')
+                JOIN stored_fare_item i ON i.stored_fare_id = t.stored_fare_id AND i.passenger_no = t.passenger_no AND i.segment_no = c.segment_no
+                LEFT JOIN revenue_entry e ON e.pnr_id = t.pnr_id AND e.passenger_no = t.passenger_no AND e.segment_no = c.segment_no
+               WHERE t.pnr_id = d.pnr_id) AS unused
+        FROM (SELECT DISTINCT pnr_id FROM revenue_entry WHERE business_date = CAST(#{from} AS DATE)) d JOIN pnr r ON r.id = d.pnr_id
+       WHERE NOT EXISTS (SELECT 1 FROM sales_entry WHERE pnr_id = d.pnr_id AND kind = 'REFUND')
+          OR EXISTS (SELECT 1 FROM revenue_entry WHERE pnr_id = d.pnr_id AND kind = 'KEPT'))
+     WHERE held &lt;&gt; unused
+     ORDER BY pnr_id
+  </select>
+
+  <delete id="forget">DELETE FROM revenue_entry WHERE business_date = CAST(#{from} AS DATE)</delete>
+
+  <!-- 태운 구간은 운임과 유류할증료, 수수료를 모두 매출로, 공항시설사용료는 공항에 낼 돈으로 넘긴다.
+       타지 않은 구간은 환불도 변경도 되지 않는 운임일 때만, 돌려주지 않아도 되는 돈만 넘긴다. 나머지는 손님이 찾아갈 때까지 맡아 둔다. -->
+  <insert id="earnDeparted">
+    INSERT INTO revenue_entry (pnr_id, passenger_no, segment_no, kind, amount, airport, business_date, created_at)
+    SELECT t.pnr_id, t.passenger_no, c.segment_no, DECODE(c.status, 'FLWN', 'FLOWN', 'NO_SHOW'),
+           SUM(CASE WHEN (c.status = 'FLWN' AND i.code &lt;&gt; #{airportFee}) OR (c.status = 'OPEN' AND i.refundable = 0) THEN i.amount ELSE 0 END),
+           SUM(CASE WHEN c.status = 'FLWN' AND i.code = #{airportFee} THEN i.amount ELSE 0 END),
+           CAST(#{from} AS DATE), #{now}
+      FROM (SELECT id, departure_at + NUMTODSINTERVAL(delay_minutes, 'MINUTE') AS leaves_at FROM flight WHERE cancelled_at IS NULL) f
+      JOIN coupon c ON c.flight_id = f.id AND c.status IN ('FLWN', 'OPEN')
+      JOIN ticket t ON t.ticket_no = c.ticket_no
+      JOIN stored_fare_item i ON i.stored_fare_id = t.stored_fare_id AND i.passenger_no = t.passenger_no AND i.segment_no = c.segment_no
+     WHERE f.leaves_at &gt;= #{from} AND f.leaves_at &lt; #{to}
+       AND (c.status = 'FLWN' OR (
+            EXISTS (SELECT 1 FROM pnr_segment s WHERE s.pnr_id = t.pnr_id AND s.segment_no = c.segment_no AND s.waived = 0)
+            AND NOT EXISTS (SELECT 1 FROM stored_fare_item b JOIN fare_rule r ON r.fare_basis = b.code AND r.min_days = -999 AND r.allowed = 1
+                             WHERE b.stored_fare_id = t.stored_fare_id AND b.passenger_no = t.passenger_no AND b.segment_no = c.segment_no)))
+     GROUP BY t.pnr_id, t.passenger_no, c.segment_no, c.status
+  </insert>
+
+  <!-- 환불한 구간의 산 값에서 돌려준 돈과, 타지 않아 떠난 날에 이미 넘긴 돈을 뺀다. 모두 돌려준 환불도 0원으로 적어야 그 예약을 다시 세어 본다.
+       산 값보다 많이 돌려주었으면 0원으로 적고, 맡아 둔 돈이 모자란 예약으로 드러나게 한다. -->
+  <insert id="earnRefunded">
+    INSERT INTO revenue_entry (pnr_id, kind, amount, airport, business_date, created_at)
+    SELECT s.pnr_id, 'KEPT',
+           GREATEST(0, s.amount
+             + (SELECT NVL(SUM(i.amount), 0) FROM ticket t
+                  JOIN coupon c ON c.ticket_no = t.ticket_no AND c.status = 'RFND'
+                  JOIN stored_fare_item i ON i.stored_fare_id = t.stored_fare_id AND i.passenger_no = t.passenger_no AND i.segment_no = c.segment_no
+                 WHERE t.pnr_id = s.pnr_id)
+             - (SELECT NVL(SUM(e.amount), 0) FROM revenue_entry e WHERE e.pnr_id = s.pnr_id AND e.kind = 'NO_SHOW')),
+           0, s.business_date, #{now}
+      FROM sales_entry s
+     WHERE s.business_date = CAST(#{from} AS DATE) AND s.kind = 'REFUND'
+  </insert>
+
+  <select id="earned" resultType="study.air.settlement.Settlement$Earned">
+    SELECT kind, COUNT(*) AS count, SUM(amount) AS amount, SUM(airport) AS airport FROM revenue_entry
+     WHERE business_date = CAST(#{from} AS DATE) GROUP BY kind ORDER BY kind
+  </select>
+
+  <select id="moved" resultType="long">
+    SELECT (SELECT NVL(SUM(amount), 0) FROM sales_entry WHERE business_date &gt;= CAST(#{from} AS DATE) AND business_date &lt; CAST(#{to} AS DATE))
+         - (SELECT NVL(SUM(amount + airport), 0) FROM revenue_entry WHERE business_date &gt;= CAST(#{from} AS DATE) AND business_date &lt; CAST(#{to} AS DATE))
+      FROM dual
+  </select>
+
+  <!-- 읽는 사람은 막지 않고, 하루를 닫으려는 다른 서버만 기다리게 한다. -->
+  <update id="lockClosings">LOCK TABLE day_closing IN EXCLUSIVE MODE</update>
+
+  <select id="closingBefore" resultType="study.air.settlement.SettlementMapper$Closing">
+    SELECT business_date, held FROM day_closing WHERE business_date &lt; CAST(#{to} AS DATE) ORDER BY business_date DESC FETCH FIRST 1 ROW ONLY
+  </select>
+
+  <select id="closedAt" resultType="java.time.LocalDateTime">
+    SELECT MIN(closed_at) FROM day_closing WHERE business_date &gt;= CAST(#{from} AS DATE)
+  </select>
+
+  <select id="nextToClose" resultType="java.time.LocalDate">
+    SELECT COALESCE((SELECT MAX(business_date) + 1 FROM day_closing), (SELECT MIN(business_date) FROM sales_entry)) FROM dual
+  </select>
+
+  <insert id="insertClosing">
+    INSERT INTO day_closing (business_date, held, closed_at) VALUES (CAST(#{from} AS DATE), #{held}, #{now})
+  </insert>
 </mapper>

@@ -43,6 +43,10 @@ public class Disruptions {
         if (flight.delayMinutes() == minutes) {
             throw BookingException.conflict("SAME_DELAY", "지금 알린 시각과 같습니다.");
         }
+        // 늦춘 시각을 당기다가 지난 시각을 적으면, 아직 뜨지 않은 편이 이미 떠난 편이 되고 닫은 날의 매출에도 끼어든다.
+        if (!flight.departureAt().plusMinutes(minutes).isAfter(now)) {
+            throw BookingException.conflict("PAST_DEPARTURE", "이미 지난 시각으로는 바꿀 수 없습니다. 지금보다 뒤에 떠나게 적어야 합니다.");
+        }
         flights.delay(flightId, minutes);
         disruptions.add(flightId, Kind.DELAY, reason, minutes, now);
     }

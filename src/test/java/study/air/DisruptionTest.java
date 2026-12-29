@@ -443,6 +443,8 @@ class DisruptionTest extends AirTest {
 
         clock.forward(Duration.between(LocalDateTime.now(clock), day.atTime(9, 20)));
         assertThat(tickets.refundQuote(paid.locator(), "HONG").total()).isEqualTo(62_000 - 15_000 + 11_700);
+        assertCode("PAST_DEPARTURE", () -> disruptions.delay(late, 10, Reason.CONNECTION));
+        disruptions.delay(late, 30, Reason.CONNECTION);
         clock.forward(Duration.ofMinutes(30));
         assertThat(tickets.refundQuote(paid.locator(), "HONG").total()).isEqualTo(11_700);
         assertCode("DEPARTED", () -> disruptions.cancel(late, Reason.WEATHER));
