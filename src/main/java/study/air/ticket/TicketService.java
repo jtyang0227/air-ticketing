@@ -4,8 +4,11 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Semaphore;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -42,9 +45,11 @@ public class TicketService {
     private final Fares fares;
     private final TransactionTemplate tx;
     private final Clock clock;
+    /** 결제 회사의 답을 함께 기다릴 수 있는 자리. 결제 회사가 멈춰도 결제 손님이 서버의 접속을 다 차지하지 않게 한다. */
+    private final Semaphore counter;
 
     TicketService(TicketDesk desk, Checkout checkout, PaymentMapper payments, Refunds refunds, PnrService pnrs, PnrMapper pnrRows, Fares fares,
-                  TransactionTemplate tx, Clock clock) {
+                  TransactionTemplate tx, Clock clock, @Value("${air.pay.at-once}") int atOnce) {
         this.desk = desk;
         this.checkout = checkout;
         this.payments = payments;
@@ -54,10 +59,15 @@ public class TicketService {
         this.fares = fares;
         this.tx = tx;
         this.clock = clock;
+        this.counter = new Semaphore(atOnce);
     }
 
     /** 결제하고 발권한다. 돌아온 예약이 TICKETING이면 결제 결과를 아직 모르는 것이다. */
     public Pnr pay(String locator, String lastName, long total, Card card) {
+        return atCounter(() -> payNow(locator, lastName, total, card));
+    }
+
+    private Pnr payNow(String locator, String lastName, long total, Card card) {
         Payment opened = tx.execute(s -> {
             Pnr.Row row = pnrs.lock(locator, lastName);
             if (alreadyAsked(row, total, card)) {
@@ -99,6 +109,10 @@ public class TicketService {
 
     /** 한 구간을 다른 편으로 바꾼다. 더 받을 돈이 있으면 결제까지 한 뒤에 새 항공권을 만든다. */
     public Pnr reissue(String locator, String lastName, int segmentNo, SeatClass to, long expectedCharge, Card card) {
+        return atCounter(() -> reissueNow(locator, lastName, segmentNo, to, expectedCharge, card));
+    }
+
+    private Pnr reissueNow(String locator, String lastName, int segmentNo, SeatClass to, long expectedCharge, Card card) {
         List<Payment> cancels = new ArrayList<>();
         Payment opened = tx.execute(s -> {
             Pnr.Row row = pnrs.lock(locator, lastName);
@@ -123,12 +137,26 @@ public class TicketService {
     }
 
     private Pnr giveBack(String locator, String lastName, Pnr.Closing reason, Function<Pnr.Row, List<Payment>> work) {
-        List<Payment> cancels = tx.execute(s -> {
-            Pnr.Row row = pnrs.lock(locator, lastName);
-            return row.cancelReason() == reason ? List.<Payment>of() : work.apply(ticketed(row));
+        return atCounter(() -> {
+            List<Payment> cancels = tx.execute(s -> {
+                Pnr.Row row = pnrs.lock(locator, lastName);
+                return row.cancelReason() == reason ? List.<Payment>of() : work.apply(ticketed(row));
+            });
+            cancels.forEach(refunds::send);
+            return pnrs.retrieve(locator, lastName);
         });
-        cancels.forEach(refunds::send);
-        return pnrs.retrieve(locator, lastName);
+    }
+
+    /** 결제 회사를 부르는 일은 자리가 있을 때만 시작한다. 자리가 없으면 기다리게 하지 않고 바로 알린다. */
+    private <T> T atCounter(Supplier<T> work) {
+        if (!counter.tryAcquire()) {
+            throw BookingException.unavailable("PAYMENT_BUSY", "결제가 밀려 있어 이번에 누른 것은 보내지 않았습니다. 잠시 뒤에 다시 눌러 주세요.");
+        }
+        try {
+            return work.get();
+        } finally {
+            counter.release();
+        }
     }
 
     /** 같은 키로 이미 시작한 결제가 있는지 본다. 예약을 잠근 뒤에 보므로 동시에 온 두 번째 요청은 여기서 걸린다. */

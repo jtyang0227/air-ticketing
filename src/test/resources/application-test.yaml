@@ -7,5 +7,6 @@ air:
   seed: false
   jobs: false
   search.fresh: 0s
+  pay.at-once: 30
   pay.delay: 0ms
   agent.key: ""

@@ -49,6 +49,10 @@ public class SaleDay {
         long saleId = number(sale, "id");
         String wanted = body(number(sale, "flightId"), "K");
         List<Long> ordinary = ordinaryFlights();
+        if (ordinary.isEmpty()) {
+            System.out.println("일반 손님이 살 좌석이 남지 않았습니다. 여러 번 재는 동안 다 팔린 것이니 데이터베이스를 새로 만들고 다시 재세요.");
+            return;
+        }
 
         AtomicBoolean done = new AtomicBoolean(false);
         AtomicInteger waitingForDb = new AtomicInteger();

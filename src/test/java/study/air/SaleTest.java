@@ -14,6 +14,7 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import study.air.common.BookingException;
+import study.air.common.FlightLine;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.PnrService;
 import study.air.pnr.Pnr;
@@ -106,7 +107,7 @@ class SaleTest extends AirTest {
             public void endBooking(long saleId, String token, boolean booked) {
                 cut.endBooking(saleId, token, booked);
             }
-        }, settings, pnrs, clock);
+        }, settings, pnrs, new FlightLine(), clock);
 
         Pnr pnr = service.book(request(List.of(seg(flight, "K")), adult()), service.enter(sale).token());
         assertThat(pnrs.retrieve(pnr.locator(), "Hong").status()).isEqualTo(Pnr.Status.HELD);

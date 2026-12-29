@@ -30,6 +30,8 @@ public class SettlementService {
     private static final Logger log = LoggerFactory.getLogger(SettlementService.class);
     /** 자정 직전에 시작한 거래가 모두 끝나기를 기다리는 시간. 이 전에 닫으면 닫은 날에 거래가 뒤늦게 끼어든다. */
     private static final Duration LAST_DEALS = Duration.ofMinutes(10);
+    /** 하루를 닫는 데 걸려도 되는 시간(초). 손님이 기다리는 일이 아니므로 다른 트랜잭션보다 길게 둔다. 18,000명이 떠난 날은 2초쯤 걸렸다. */
+    private static final int LONGEST = 600;
     /** 닫은 날이 하나도 없으면 처음부터 센다. */
     private static final LocalDateTime BEGINNING = LocalDate.EPOCH.atStartOfDay();
 
@@ -43,7 +45,8 @@ public class SettlementService {
         this.settlements = settlements;
         this.gate = gate;
         this.work = work;
-        this.tx = tx;
+        this.tx = new TransactionTemplate(tx.getTransactionManager());
+        this.tx.setTimeout(LONGEST);
         this.clock = clock;
     }
 
@@ -104,7 +107,7 @@ public class SettlementService {
     }
 
     /** 떠난 편과 환불에서 매출이 된 돈을 넘기고, 어긋난 것이 없으면 그날까지 맡아 둔 돈을 적어 하루를 닫는다. 어긋난 거래는 직원 목록에 올린다. */
-    @Transactional
+    @Transactional(timeout = LONGEST)
     public Settlement close(LocalDate date) {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime from = date.atStartOfDay();

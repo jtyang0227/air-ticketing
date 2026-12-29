@@ -182,14 +182,14 @@ async function money() {
   trip.status === 'HELD' && pay(), trip.status === 'TICKETED' && await giveBack()];
 }
 
-/** 거절은 끝난 결제라서 다음에는 새 키를 쓴다. 연결이 끊겼을 때는 같은 키로 다시 물어야 두 번 결제되지 않는다. */
+/** 거절은 끝난 결제라서 다음에는 새 키를 쓴다. 끝났는지 모를 때는 같은 키로 다시 물어야 두 번 결제되지 않는다. */
 function paying(send) {
   let key = newKey();
   return async () => {
     try {
       await show(await send({ 'Idempotency-Key': key }));
     } catch (error) {
-      if (error.code !== 'OFFLINE') key = newKey();
+      if (!error.unsure) key = newKey();
       throw error;
     }
   };

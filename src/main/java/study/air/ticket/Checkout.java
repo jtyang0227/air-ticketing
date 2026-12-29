@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import study.air.common.Trouble;
 import study.air.payment.Payment;
 import study.air.payment.PaymentCompany;
 import study.air.payment.PaymentMapper;
@@ -51,6 +52,12 @@ class Checkout {
         } catch (PaymentCompany.NoAnswer e) {
             // 승인됐는지 모르므로 성공도 실패도 아니다. 예약을 그대로 두고 PaymentRecovery가 확인하게 한다.
             payments.finish(payment.id(), Payment.Status.UNKNOWN, null, e.getMessage(), LocalDateTime.now(clock));
+        } catch (RuntimeException e) {
+            if (!Trouble.passing(e)) {
+                throw e;
+            }
+            // 돈은 받았고 항공권만 아직이다. 손님에게는 답이 오지 않은 결제와 똑같이 "확인하는 중"으로 보인다.
+            log.warn("결제 {}의 항공권을 아직 만들지 못했습니다. 30초 뒤부터 이어서 합니다.", payment.id(), e);
         }
     }
 
@@ -83,6 +90,9 @@ class Checkout {
                 }
             });
         } catch (RuntimeException e) {
+            if (Trouble.passing(e)) {
+                throw e;   // 데이터베이스가 잠깐 막힌 것뿐이다. 취소하지 않고 두면 PaymentRecovery가 이어서 발권한다.
+            }
             log.error("결제 {}은 승인됐지만 항공권을 만들지 못해 승인을 취소합니다.", payment.id(), e);
             undo(payment, pgNo);
         }

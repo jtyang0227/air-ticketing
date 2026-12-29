@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import study.air.common.BookingException;
+import study.air.common.FlightLine;
 import study.air.common.NewId;
 import study.air.common.Shared;
 import study.air.flight.SeatClass;
@@ -29,16 +30,18 @@ public class SaleService {
     private final WaitingLine line;
     private final SaleProperties settings;
     private final PnrService pnrs;
+    private final FlightLine flightLine;
     private final Clock clock;
     /** 몇 명이 몰려도 특가 하나의 남은 좌석은 서버마다 1초에 한 번쯤만 DB에서 읽는다. */
     private final Map<Long, Shared<SaleBoard>> boards = new ConcurrentHashMap<>();
     private volatile Shared<Map<SeatClass, Sale>> seatsOnSale;
 
-    public SaleService(SaleMapper sales, WaitingLine line, SaleProperties settings, PnrService pnrs, Clock clock) {
+    public SaleService(SaleMapper sales, WaitingLine line, SaleProperties settings, PnrService pnrs, FlightLine flightLine, Clock clock) {
         this.sales = sales;
         this.line = line;
         this.settings = settings;
         this.pnrs = pnrs;
+        this.flightLine = flightLine;
         this.clock = clock;
         forgetSeats();
     }
@@ -76,6 +79,11 @@ public class SaleService {
      * key는 손님 화면이 만든 것으로, 답을 받지 못해 같은 키로 다시 부르면 처음 잡은 예약을 돌려준다.
      */
     public Pnr book(BookingRequest request, String token, String key) {
+        return flightLine.through(request.segments().stream().map(BookingRequest.Segment::flightId).toList(), () -> bookInLine(request, token, key));
+    }
+
+    /** 데이터베이스는 여기서부터 쓴다. 줄 밖에서 한 번이라도 쓰면, 한 편에 몰린 손님이 다른 편 손님의 연결까지 차지한다. */
+    private Pnr bookInLine(BookingRequest request, String token, String key) {
         // 좌석을 보기 전에 찾는다. 마지막 좌석을 잡고 답만 잃은 손님에게 매진이라고 하지 않기 위해서다.
         Pnr before = pnrs.booked(request, key);
         Map<SeatClass, Sale> onSale = seatsOnSale.get();

@@ -7,6 +7,7 @@ spring:
     hikari:
       maximum-pool-size: 20
       connection-timeout: 10000
+  transaction.default-timeout: 10s      # 느린 쿼리 하나가 연결을 오래 쥐지 못하게 한다. 더 걸려도 되는 일은 코드에서 따로 늘린다. 잠긴 줄을 기다리는 시간은 FOR UPDATE WAIT로 정한다
   data.redis:
     host: ${AIR_REDIS_HOST:localhost}
     timeout: 1s
@@ -24,6 +25,7 @@ air:
   practice: true
   jobs: true
   search.fresh: 1s      # 검색에 보이는 좌석과 값은 이보다 낡지 않는다
+  pay.at-once: 1000     # 결제 회사의 답을 함께 기다리는 손님 수. 넘으면 보내지 않고 바로 알린다
   pay.delay: 300ms      # 결제 회사 흉내가 답할 때까지 걸리는 시간
   sale:
     require-line: ${AIR_SALE_REQUIRE_LINE:true}

@@ -16,15 +16,34 @@ public interface FlightMapper {
     /** 결항이나 지연을 두 사람이 한꺼번에 알리지 못하게 잠그고 읽는다. */
     Flight lock(long id);
 
-    /** 남은 좌석이 충분할 때만 줄인다. 바뀐 줄이 0이면 좌석이 모자라거나 없는 등급이다. */
-    int takeSeats(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass, @Param("seats") int seats);
+    /** 남은 좌석이 충분할 때만 줄인다. 0이면 좌석이 모자라거나 없는 등급이다. */
+    default int takeSeats(long flightId, String bookingClass, int seats) {
+        return lockSeats(flightId, bookingClass, seats).isEmpty() ? 0 : changeSeats(flightId, bookingClass, -seats);
+    }
 
-    /** 결항으로 닫힌 편이면 아무 줄도 바뀌지 않는다. */
-    int returnSeats(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass, @Param("seats") int seats);
+    /** 결항으로 닫힌 편이면 0이다. */
+    default int returnSeats(long flightId, String bookingClass, int seats) {
+        return lockSeats(flightId, bookingClass, 0).isEmpty() ? 0 : changeSeats(flightId, bookingClass, seats);
+    }
+
+    /** 이 편의 모든 등급을 더 팔지 못하게 닫는다. */
+    default void closeSales(long flightId) {
+        lockSeats(flightId, null, 0);
+        closeSeats(flightId);
+    }
+
+    /**
+     * 좌석을 바꾸기 전에 그 줄을 잠근다. UPDATE는 누가 잠근 채 둔 줄을 끝없이 기다리고, 기다릴 시간은 FOR UPDATE에만 정할 수 있다.
+     * 남은 좌석이 atLeast보다 적은 줄은 기다리지 않고 빼놓는다. 등급이 없으면 그 편의 모든 등급을 잠근다.
+     */
+    List<Integer> lockSeats(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass, @Param("atLeast") int atLeast);
+
+    /** 잠근 뒤에만 부른다. */
+    int changeSeats(@Param("flightId") long flightId, @Param("bookingClass") String bookingClass, @Param("by") int by);
+
+    void closeSeats(long flightId);
 
     void cancel(@Param("id") long id, @Param("now") LocalDateTime now);
-
-    void closeSales(long id);
 
     void delay(@Param("id") long id, @Param("minutes") int minutes);
 

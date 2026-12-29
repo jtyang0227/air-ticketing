@@ -36,11 +36,11 @@ async function send(method, path, body, headers) {
     const text = await response.text();
     return { response, answer: text ? JSON.parse(text) : null };
   } catch {
-    throw Object.assign(new Error('서버에 닿지 않습니다. 연결을 확인하고 다시 눌러 주세요.'), { code: 'OFFLINE' });
+    throw Object.assign(new Error('서버에 닿지 않습니다. 연결을 확인하고 다시 눌러 주세요.'), { code: 'OFFLINE', unsure: true });
   }
 }
 
-/** 서버가 거절하면 code와 우리말 설명이 담긴 오류를 던진다. 두 번 보내도 괜찮은 요청(읽기, 키가 있는 요청)은 끊겨도 세 번까지 다시 보낸다. */
+/** 서버가 거절하면 code와 우리말 설명이 담긴 오류를 던진다. 끊겼거나 서버가 5xx로 답했으면 끝난 일인지 알 수 없으므로 unsure를 붙인다. 두 번 보내도 괜찮은 요청(읽기, 키가 있는 요청)은 끊겨도 세 번까지 다시 보낸다. */
 export async function api(method, path, body, headers = {}) {
   const safe = method === 'GET' || 'Idempotency-Key' in headers;
   for (let tries = 0; ; tries++) {
@@ -48,7 +48,7 @@ export async function api(method, path, body, headers = {}) {
       const { response, answer } = await send(method, path, body, headers);
       if (response.ok) return answer;
       const why = answer?.code ? answer.detail : response.status < 500 ? '요청을 처리하지 못했습니다. 적은 내용을 확인해 주세요.' : '서버에 문제가 생겨 처리하지 못했습니다. 잠시 뒤에 다시 눌러 주세요.';
-      throw Object.assign(new Error(why), { code: answer?.code ?? response.status });
+      throw Object.assign(new Error(why), { code: answer?.code ?? response.status, unsure: response.status >= 500 });
     } catch (error) {
       if (error.code !== 'OFFLINE' || !safe || tries === 3) throw error;
       await new Promise(done => setTimeout(done, 1000 * 2 ** tries));

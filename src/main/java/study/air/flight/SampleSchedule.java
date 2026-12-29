@@ -45,8 +45,9 @@ class SampleSchedule implements ApplicationRunner {
         return departure.getHour() < 8 || departure.getHour() >= 20 ? week - 12 : week;
     }
 
+    /** 느린 컴퓨터에서 처음 켤 때는 다른 일보다 오래 걸릴 수 있다. */
     @Override
-    @Transactional
+    @Transactional(timeout = 300)
     public void run(ApplicationArguments args) {
         LocalDate today = LocalDate.now(clock);
         for (int day = 0; day < 30; day++) {

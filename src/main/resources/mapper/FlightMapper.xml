@@ -24,19 +24,21 @@
 
   <select id="find" resultType="study.air.flight.Flight"><include refid="flight"/> WHERE id = #{id}</select>
 
-  <select id="lock" resultType="study.air.flight.Flight"><include refid="flight"/> WHERE id = #{id} FOR UPDATE</select>
+  <select id="lock" resultType="study.air.flight.Flight"><include refid="flight"/> WHERE id = #{id} FOR UPDATE WAIT 5</select>
 
-  <update id="takeSeats">
-    UPDATE inventory
-       SET available = available - #{seats}
+  <!-- 남은 좌석을 보는 일과 잠그는 일을 한 문장으로 한다. 기다리는 동안 남이 가져갔으면 Oracle이 조건을 다시 보고 빼놓는다. -->
+  <select id="lockSeats" resultType="int">
+    SELECT available
+      FROM inventory
      WHERE flight_id = #{flightId}
-       AND booking_class = #{bookingClass}
-       AND available &gt;= #{seats}
-  </update>
+       AND available &gt;= #{atLeast}
+       <if test="bookingClass != null">AND booking_class = #{bookingClass}</if>
+       FOR UPDATE WAIT 5
+  </select>
 
-  <update id="returnSeats">
+  <update id="changeSeats">
     UPDATE inventory
-       SET available = available + #{seats}
+       SET available = available + #{by}
      WHERE flight_id = #{flightId}
        AND booking_class = #{bookingClass}
        AND closed = 0
@@ -45,7 +47,7 @@
   <update id="cancel">UPDATE flight SET cancelled_at = #{now} WHERE id = #{id}</update>
 
   <!-- 닫는다는 표시를 flight가 아니라 좌석 줄에 남긴다. 이 줄의 잠금을 기다리던 예약은 잠금이 풀리면 available을 다시 확인하고 물러난다. -->
-  <update id="closeSales">UPDATE inventory SET available = 0, closed = 1 WHERE flight_id = #{id}</update>
+  <update id="closeSeats">UPDATE inventory SET available = 0, closed = 1 WHERE flight_id = #{flightId}</update>
 
   <update id="delay">UPDATE flight SET delay_minutes = #{minutes} WHERE id = #{id}</update>
 
