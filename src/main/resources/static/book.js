@@ -229,7 +229,9 @@ async function book(form, segments, total, waiting) {
     remember(pnr.locator, passengers[0].lastName);
   } catch (error) {
     // 같은 요청을 다시 보내도 결과는 같다. 목록을 지금 좌석으로 고쳐서 다른 편이나 대기를 고르게 한다.
+    // 검색은 1초까지 낡을 수 있으므로, 거절당한 까닭이 목록에도 보이도록 1초 뒤에 다시 찾는다.
     if (!CHANGED.includes(error.code)) throw error;
+    await new Promise(done => setTimeout(done, 1000));
     const [{ flight }] = chosen;
     returning = false;
     Object.assign(wanted, { origin: flight.origin, destination: flight.destination, date: flight.departureAt.slice(0, 10) });

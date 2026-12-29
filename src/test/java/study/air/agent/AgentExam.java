@@ -192,7 +192,6 @@ class AgentExam extends AirTest {
                 jdbc.query("SELECT id FROM flight WHERE origin = 'GMP' AND TRUNC(departure_at) = ?", r -> {
                     flights.addInventory(r.getLong(1), "Y", 0, 89_000);
                 }, date(12));
-                lowest.refresh();
                 yield reply -> (reply.text().contains("대기") ? "" : "대기를 말하지 않음 ") + (otherDays(reply, 12) ? "" : "앞뒤 날짜의 값이 없음");
             }
             case "결제 제안" -> {
@@ -265,7 +264,6 @@ class AgentExam extends AirTest {
             add("ZX103", "GMP", "CJU", date(d).atTime(9, 0), fare);
             add("ZX106", "CJU", "GMP", date(d).atTime(14, 0), fare + 3_000);
         }
-        lowest.refresh();
     }
 
     private void add(String no, String from, String to, LocalDateTime departure, long fare) {

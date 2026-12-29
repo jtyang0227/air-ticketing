@@ -13,9 +13,12 @@ public record Availability(long flightId, String flightNo, String origin, String
     public record ClassSeats(String bookingClass, String brand, long fare, long total, int bookableSeats, boolean waitlist) {
     }
 
-    /** DB에서 읽은 한 줄(항공편 × 등급). */
+    /** DB에서 읽은 한 줄(항공편 × 등급). scn은 이 줄을 이루는 값을 마지막으로 바꾼 커밋의 번호다. */
     public record Row(long flightId, String flightNo, String origin, String destination,
-                      LocalDateTime departureAt, LocalDateTime arrivalAt, int delayMinutes, String bookingClass, String brand,
-                      long fare, long total, int available) {
+                      LocalDateTime departureAt, LocalDateTime arrivalAt, int delayMinutes, boolean cancelled, String bookingClass, String brand,
+                      long fare, long total, int available, long scn) {
+        boolean onSale(LocalDateTime open) {
+            return !cancelled && !departureAt.isBefore(open);
+        }
     }
 }

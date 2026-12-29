@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="study.air.flight.FlightMapper">
-  <select id="search" resultType="study.air.flight.Availability$Row">
-    SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at,
-           f.delay_minutes, i.booking_class, b.name AS brand, i.amount AS fare,
-           i.amount + (SELECT SUM(adult) FROM surcharge) AS total, i.available
+  <!-- ORA_ROWSCN은 그 줄을 마지막으로 바꾼 커밋의 번호다. 커밋한 순서대로 커지므로, 먼저 바꾸고 나중에 커밋한 예약도 빠뜨리지 않는다.
+       번호는 블록마다 하나라서 바뀌지 않은 이웃 줄도 함께 나오지만, 같은 값을 한 번 더 놓을 뿐이다.
+       세금이나 등급 이름이 바뀌면 모든 줄이 나온다. -->
+  <select id="changed" resultType="study.air.flight.Availability$Row" fetchSize="1000">
+    SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, f.delay_minutes,
+           NVL2(f.cancelled_at, 1, 0) AS cancelled, i.booking_class, b.name AS brand, i.amount AS fare, i.amount + s.adult AS total,
+           i.available, GREATEST(f.ORA_ROWSCN, i.ORA_ROWSCN, b.ORA_ROWSCN, s.scn) AS scn
       FROM flight f
       JOIN inventory i ON i.flight_id = f.id
       JOIN fare_brand b ON b.booking_class = i.booking_class
-     WHERE f.origin = #{origin}
-       AND f.destination = #{destination}
-       AND f.departure_at &gt;= #{from}
-       AND f.departure_at &lt; #{to}
-       AND f.cancelled_at IS NULL
-     ORDER BY f.departure_at, f.id, i.amount DESC
+     CROSS JOIN (SELECT SUM(adult) AS adult, MAX(ORA_ROWSCN) AS scn FROM surcharge) s
+     WHERE f.departure_at &gt;= #{from}
+       AND GREATEST(f.ORA_ROWSCN, i.ORA_ROWSCN, b.ORA_ROWSCN, s.scn) &gt; #{scn}
   </select>
 
   <sql id="flight">

@@ -6,5 +6,6 @@ spring:
 air:
   seed: false
   jobs: false
+  search.fresh: 0s
   pay.delay: 0ms
   agent.key: ""

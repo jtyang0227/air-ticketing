@@ -8,8 +8,8 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface FlightMapper {
-    List<Availability.Row> search(@Param("origin") String origin, @Param("destination") String destination,
-                                  @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+    /** 이 번호 뒤에 커밋한 변경이 있는 줄. from보다 먼저 떠난 편은 빼고, 번호가 0이면 모두 읽는다. */
+    List<Availability.Row> changed(@Param("scn") long scn, @Param("from") LocalDateTime from);
 
     Flight find(long id);
 

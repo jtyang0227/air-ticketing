@@ -18,10 +18,12 @@ mybatis:
   mapper-locations: classpath:mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
+    default-fetch-size: 100      # 정하지 않으면 Oracle 드라이버가 답을 10줄씩 나눠 받는다
 air:
   seed: true
   practice: true
   jobs: true
+  search.fresh: 1s      # 검색에 보이는 좌석과 값은 이보다 낡지 않는다
   pay.delay: 300ms      # 결제 회사 흉내가 답할 때까지 걸리는 시간
   sale:
     require-line: ${AIR_SALE_REQUIRE_LINE:true}

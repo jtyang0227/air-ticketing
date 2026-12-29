@@ -198,13 +198,11 @@ class BookingTest extends AirTest {
         long other = flight("ZX105", day.atTime(15, 0), "M", 5);
         jdbc.update("UPDATE inventory SET amount = 70000 WHERE flight_id = ?", other);
         flight("ZX101", day.plusDays(1).atTime(9, 0), "Y", 5);
-        lowest.refresh();
+
         assertThat(lowest.between("gmp", "cju", day, day.plusDays(1))).containsExactly(
                 new LowestFares.Day(day, "M", "할인", 74_700, 6), new LowestFares.Day(day.plusDays(1), "Y", "일반", 101_700, 5));
 
         pnrs.book(request(List.of(seg(cheap, "M")), adult()));
-        clock.forward(Duration.ofMinutes(5));
-        lowest.refresh();
         assertThat(lowest.between("GMP", "CJU", day, day)).containsExactly(new LowestFares.Day(day, "M", "할인", 82_700, 5));
     }
 }

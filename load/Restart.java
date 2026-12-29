@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
@@ -23,6 +24,7 @@ import java.util.regex.Pattern;
 /**
  * 특가를 파는 동안 서버를 바꾸거나 죽여도 손님이 끝까지 살 수 있는지 본다.
  * 손님은 줄을 서고, 이름을 적고, 결제하고, 항공권을 확인한다. 요청이 끊기면 브라우저처럼 1초 뒤에 같은 요청을 다시 보낸다.
+ * 그동안 다른 손님 열 명은 최저가 달력과 항공편 목록을 둘러본다.
  * 실행: java load/Restart.java [특가 좌석] [손님] [답을 잃는 비율 %] [key|nokey] [서버 주소]
  *   답을 잃는 비율: 서버는 처리했는데 손님은 답을 받지 못한 경우를 흉내 낸다. 휴대전화가 잠깐 끊길 때 생긴다.
  *   nokey: 예약에 키를 붙이지 않는다(키가 왜 필요한지 견줄 때만 쓴다).
@@ -35,6 +37,8 @@ public class Restart {
     static final AtomicLong longest = new AtomicLong();
     static final AtomicInteger unsure = new AtomicInteger();
     static final AtomicLong slowestTicket = new AtomicLong();
+    static final AtomicInteger looks = new AtomicInteger();
+    static final Map<String, Integer> badLooks = new ConcurrentSkipListMap<>();
     static final Map<String, Integer> broken = new ConcurrentSkipListMap<>();
     static String server;
     static double loses;
@@ -58,6 +62,7 @@ public class Restart {
         System.out.println("특가가 열렸습니다. 지금부터 서버를 바꾸거나 죽여 보세요.");
 
         List<Future<String>> guests = new ArrayList<>();
+        AtomicBoolean selling = new AtomicBoolean(true);
         long began = System.nanoTime();
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < people; i++) {
@@ -67,6 +72,19 @@ public class Restart {
                     return visit(id, no % 2 == 0 ? flights : flights.reversed(), "010-%04d-%04d".formatted(id % 10_000, no));
                 }));
             }
+            for (int i = 0; i < 10; i++) {
+                pool.submit(() -> {
+                    while (selling.get()) {
+                        lookAround();
+                        think(100, 300);
+                    }
+                    return null;
+                });
+            }
+            for (var g : guests) {
+                g.get();
+            }
+            selling.set(false);
         }
         double seconds = (System.nanoTime() - began) / 1e9;
         Map<String, Integer> results = new TreeMap<>();
@@ -77,6 +95,7 @@ public class Restart {
         System.out.printf("특가 %d석에 손님 %d명, %.0f초 동안%n", seats, people, seconds);
         System.out.printf("  손님     %s%n", results);
         System.out.printf("  요청     %d건 가운데 끊긴 것 %s, 답만 잃은 것 %d건, 가장 오래 못 받은 손님 %.1f초%n", requests.get(), broken.isEmpty() ? "없음" : broken, lost.get(), longest.get() / 1e9);
+        System.out.printf("  둘러보기 %d번 가운데 잘못된 답 %s%n", looks.get(), badLooks.isEmpty() ? "없음" : badLooks);
         System.out.printf("  좌석     판 것 %d석, 손님이 예약번호를 아는 것 %d석, 아무도 모르는 것 %d석%n", seats - left, known.get(), seats - left - known.get());
         System.out.printf("  결제     결과를 모르게 된 손님 %d명, 결제부터 항공권까지 가장 오래 걸린 손님 %.0f초%n", unsure.get(), slowestTicket.get() / 1e9);
         System.out.printf("  정산     %s%n", settle());
@@ -123,6 +142,18 @@ public class Restart {
             }
         }
         return "결제 못 함";
+    }
+
+    static void lookAround() {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        for (String path : List.of("/api/fares/calendar?origin=GMP&destination=CJU&days=31&from=" + today,
+                "/api/flights?origin=GMP&destination=CJU&seats=1&date=" + today.plusDays(ThreadLocalRandom.current().nextInt(1, 29)))) {
+            looks.incrementAndGet();
+            int status = send("GET", path, null).status();
+            if (status != 200) {
+                badLooks.merge((path.contains("calendar") ? "달력 " : "목록 ") + status, 1, Integer::sum);
+            }
+        }
     }
 
     static Answer book(String flight, String phone, String token) throws InterruptedException {

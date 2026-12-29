@@ -34,6 +34,7 @@ import org.springframework.test.context.ActiveProfiles;
 import study.air.common.BookingException;
 import study.air.fare.PassengerType;
 import study.air.flight.FlightMapper;
+import study.air.flight.Shelf;
 import study.air.pnr.BookingRequest;
 
 /** 실제 Oracle과 Redis로 돌리는 시험의 공통 도구. 시험마다 표를 비우고 시작한다. */
@@ -48,6 +49,7 @@ public abstract class AirTest {
             "stored_fare_item", "stored_fare", "sale_item", "sale", "pnr_segment", "passenger", "pnr", "inventory", "flight");
 
     @Autowired protected FlightMapper flights;
+    @Autowired protected Shelf shelf;
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected TestClock clock;
     protected LocalDate day;
@@ -56,6 +58,7 @@ public abstract class AirTest {
     protected void clean() {
         TABLES.forEach(table -> jdbc.update("DELETE FROM " + table));
         clock.reset();
+        shelf.refill();
         day = LocalDate.now(clock).plusDays(10);
     }
 

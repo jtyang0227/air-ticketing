@@ -103,3 +103,21 @@ IATA의 BCBP Implementation Guide 7판(2021-03-02), https://www.iata.org/content
 수속한 순서다. 유아의 순번은 비워 두는 항공사도 있다.
 
 > Sequence number should be unique for a given flight.
+
+## 조회분리사례
+
+예약 시스템 회사 나비테어(아마데우스의 자회사)가 2026년에 낸 제주항공 사례, https://www.navitaire.com/downloads/Navitaire%20Edge%20Shopping%20Case%20Study%20_Jeju%20Air.pdf . 파는 쪽이 쓴 글이라 숫자는 그 회사의 말이다.
+
+### 조회와 예약의 비율
+
+2025년 5월과 12월을 견준 값이다. 조회의 99%쯤을 예약 시스템 밖의 조회 전용 시스템이 답하게 바꿨다고 한다.
+
+> Jeju Air saw dramatic improvements, with the look-to-booked ratio dropping from 1,362:1 to just 10:1.
+
+### 앞서 쓰던 캐시
+
+항공사가 따로 만들어 국내선에 쓰던 것이다.
+
+> the cache’s low Time to Live (TTL) of just 60 seconds meant frequent refreshes from Navitaire
+
+> This system was not used for international routes due to functional and accuracy issues, such as incorrect tax calculations.

@@ -13,7 +13,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 앱을 켤 때 앞으로 30일 치 가상 시간표를 채우고 최저가 달력도 맞춘다. 이미 있는 편은 건너뛴다. */
+/** 앱을 켤 때 앞으로 30일 치 가상 시간표를 채운다. 이미 있는 편은 건너뛴다. */
 @Component
 @ConditionalOnBooleanProperty("air.seed")
 class SampleSchedule implements ApplicationRunner {
@@ -28,12 +28,10 @@ class SampleSchedule implements ApplicationRunner {
             new Route("ZX301", "PUS", "CJU", "10:00", 55, 71000), new Route("ZX302", "CJU", "PUS", "16:10", 55, 71000));
 
     private final FlightMapper flights;
-    private final LowestFares fares;
     private final Clock clock;
 
-    SampleSchedule(FlightMapper flights, LowestFares fares, Clock clock) {
+    SampleSchedule(FlightMapper flights, Clock clock) {
         this.flights = flights;
-        this.fares = fares;
         this.clock = clock;
     }
 
@@ -63,7 +61,6 @@ class SampleSchedule implements ApplicationRunner {
                 }
             }
         }
-        fares.refresh();
     }
 
     /** 함께 켜진 다른 서버가 같은 편을 넣고 있으면 그쪽이 끝나기를 기다렸다가 건너뛴다. */

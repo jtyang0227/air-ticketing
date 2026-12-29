@@ -145,7 +145,7 @@ class Tools {
         if (open) {
             return found;
         }
-        // 최저가 달력은 2분마다 고치므로, 방금 매진된 그날이 남아 있을 수 있다.
+        // 여러 명이 앉을 좌석은 모자라도 한 자리는 남은 그날을 다른 날처럼 권하지 않는다.
         List<LowestFares.Day> near = lowest.between(origin, destination, date.minusDays(3), date.plusDays(3)).stream().filter(d -> !d.date().equals(date)).toList();
         return new NearDays("이날은 바로 살 수 있는 좌석이 없다. 대기를 받는지와 함께, nearDays에서 싼 날 두세 개를 골라 날짜와 값을 알려 준다.", found, near);
     }
