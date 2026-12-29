@@ -245,9 +245,10 @@ class Tools {
         return new SeatClass(args.path("flightId").asLong(0), text(args, "bookingClass"));
     }
 
+    /** 두 사람이 탄다고 같은 구간을 두 번 적는 모델이 있다. 사람 수는 따로 세므로 같은 구간은 하나로 본다. */
     private static List<BookingRequest.Segment> segments(JsonNode args) {
         List<BookingRequest.Segment> segments = args.path("segments").valueStream()
-                .map(s -> new BookingRequest.Segment(s.path("flightId").asLong(0), text(s, "bookingClass"))).toList();
+                .map(s -> new BookingRequest.Segment(s.path("flightId").asLong(0), text(s, "bookingClass"))).distinct().toList();
         if (segments.isEmpty()) {
             throw BookingException.invalid("ARGUMENT", "탈 편을 골라야 합니다.");
         }

@@ -136,6 +136,30 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 예약해_달라고_했는데_되물으면_바로_좌석을_잡게_한다() {
+        long flight = flight("ZX101", day.atTime(9, 0), "Y", 5);
+        String fare = "{\"segments\":[{\"flightId\":" + flight + ",\"bookingClass\":\"Y\"}],\"adults\":1}";
+        String hold = "{\"segments\":[{\"flightId\":" + flight + ",\"bookingClass\":\"Y\"}],\"expectedTotal\":101700}";
+        gemini.calls("quote_fare", fare).says("총액은 101,700원입니다. 예약을 진행해 드릴까요?");
+        assertThat(agent.ask(talk, "그 편으로 예약해 주세요.").text()).as("탈 사람을 적기 전에는 되물어도 된다").endsWith("드릴까요?");
+
+        agent.setTravellers(talk, new Travellers(List.of(adult()), "010-1234-5678"));
+        gemini.calls("quote_fare", fare).says("총액은 101,700원입니다. 예약을 진행해 드릴까요?").calls("hold_seats", hold).says("좌석을 잡아 두었습니다. 101,700원입니다.");
+        assertThat(agent.ask(talk, "그 편으로 예약해 주세요.").bookings()).hasSize(1);
+    }
+
+    @Test
+    void 모델이_구간을_사람_수만큼_되풀이해_적어도_한_구간으로_잡는다() {
+        long flight = flight("ZX101", day.atTime(9, 0), "Y", 5);
+        String segment = "{\"flightId\":" + flight + ",\"bookingClass\":\"Y\"}";
+        agent.setTravellers(talk, new Travellers(List.of(adult(), adult()), "010-1234-5678"));
+        gemini.calls("hold_seats", "{\"segments\":[" + segment + "," + segment + "],\"expectedTotal\":203400}").says("좌석을 잡아 두었습니다.");
+        String locator = agent.ask(talk, "둘이 갈 거예요. 예약해 주세요.").bookings().getFirst();
+        assertThat(pnrs.retrieve(locator, "HONG").segments()).hasSize(1);
+        assertThat(available(flight, "Y")).as("두 사람이니 두 자리").isEqualTo(3);
+    }
+
+    @Test
     void 말을_거듭_틀려도_코드가_계산한_확인_단추는_쓸_수_있다() {
         Pnr sold = sold("Y", day.atTime(9, 0));
         agent.open(talk, sold.locator(), "HONG");
@@ -234,6 +258,27 @@ class AgentTest extends AirTest {
     }
 
     @Test
+    void 근거_없이_규칙을_말하는_답은_손님에게_나가지_않는다() {
+        String invented = "임신 32주 미만이라면 진단서 없이 탑승하실 수 있습니다.";
+        gemini.says(invented).says("모르겠습니다.");
+        assertThat(agent.ask(talk, "임신 8개월인데 타도 되나요?").text()).doesNotContain("32주").contains("직원이 답을 채우도록 적어 두었습니다");
+        assertThat(gemini.requests.getLast().toString()).contains("근거 번호를 적지 않았다");
+
+        gemini.says(invented).says(invented).says(invented);
+        assertThat(agent.ask(talk, "아홉 달째예요. 타도 되나요?").text()).as("거듭 지어내면 모르는 질문으로 적어 둔다").doesNotContain("32주").contains("직원이 답을 채우도록");
+        assertThat(memory.gaps()).hasSize(2);
+
+        gemini.says("안녕하세요. 항공권 예약과 환불을 도와드리겠습니다.");
+        assertThat(agent.ask(talk, "안녕하세요").text()).as("인사는 규칙이 아니다").startsWith("안녕하세요");
+    }
+
+    @Test
+    void 기다리라고만_하는_답은_다시_쓰게_한다() {
+        gemini.says("환불 금액을 확인하겠습니다. 잠시만 기다려 주시기 바랍니다.").says("화면 왼쪽 칸에 예약번호와 성을 적어 주세요.");
+        assertThat(agent.ask(talk, "예약번호 QNY945 환불해 주세요.").text()).as("답은 한 번뿐이라 기다려도 다음 말은 오지 않는다").startsWith("화면 왼쪽 칸에");
+    }
+
+    @Test
     void 도구_이름을_적은_답은_다시_쓰게_한다() {
         gemini.says("수속을 취소하시면 propose를 통해 환불을 제안해 드리겠습니다.").says("수속을 먼저 취소해 주시면 환불을 도와드리겠습니다.");
         assertThat(agent.ask(talk, "수속했는데 환불할 수 있어요?").text()).startsWith("수속을 먼저 취소해").doesNotContain("propose");
@@ -299,10 +344,12 @@ class AgentTest extends AirTest {
     void 찾아본_규칙이_길어도_답한다() {
         gemini.says("모르겠습니다.");
         agent.ask(talk, "강아지를 데리고 탈 수 있나요?");
-        memory.learn(memory.gaps().getFirst().id(), "강아지를 데리고 탈 수 있다", "강아지는 가방에 넣는다. ".repeat(70));   // 직원이 적을 수 있는 만큼 긴 답
+        long gap = memory.gaps().getFirst().id();
+        memory.learn(gap, "강아지를 데리고 탈 수 있다", "강아지는 가방에 넣는다. ".repeat(70));   // 직원이 적을 수 있는 만큼 긴 답
 
-        gemini.calls("look_up_rules", "{\"question\":\"강아지\"}").says("가방에 넣어 데리고 탈 수 있습니다.");
-        assertThat(agent.ask(talk, "강아지는요?").text()).isEqualTo("가방에 넣어 데리고 탈 수 있습니다.");
+        String answer = "가방에 넣어 데리고 탈 수 있습니다 [LEARN-%02d].".formatted(gap);
+        gemini.calls("look_up_rules", "{\"question\":\"강아지\"}").says(answer);
+        assertThat(agent.ask(talk, "강아지는요?").text()).isEqualTo(answer);
         assertThat(jdbc.queryForObject("SELECT outcome FROM agent_step WHERE conversation = ?", String.class, talk)).as("무엇을 찾아봤는지도 남는다").contains("강아지");
     }
 

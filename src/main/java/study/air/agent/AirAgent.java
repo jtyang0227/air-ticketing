@@ -60,6 +60,8 @@ public class AirAgent {
     private static final Pattern PRIVATE_NUMBER = Pattern.compile("01\\d[- ]?\\d{3,4}[- ]?\\d{4}|(\\d{4}[- ]?){3}\\d{4}|\\d{6}-?[1-4]\\d{6}");
     /** 돈이 돌아오거나 나가는 일을 해 달라는 말과, 그 말을 듣고도 되묻는 답. */
     private static final Pattern ASKED = Pattern.compile("(무효|환불|취소|결제|돌려).*(주세요|주십시오|줘|할게요|할래요|부탁)");
+    /** 좌석을 잡아 달라는 말. 잡는 데는 돈이 들지 않고 시한이 지나면 저절로 풀리므로 되물을 까닭이 없다. */
+    private static final Pattern WANTS_SEATS = Pattern.compile("예약 ?(해 ?(주|줘)|할게|할래|부탁)|잡아 ?(주|줘)");
     private static final Pattern ASKS_BACK = Pattern.compile("하시겠|할까요|드릴까요|원하시면|말씀해 주|확인해 주시면");
     private static final DateTimeFormatter NOW = DateTimeFormatter.ofPattern("yyyy-MM-dd EEEE HH:mm", Locale.KOREAN);
 
@@ -83,6 +85,9 @@ public class AirAgent {
     private static final Pattern TOOL_NAME = Pattern.compile("\\b(propose|[a-z]+(_[a-z]+)+)\\b");
     /** 시킨 대로 "모르겠습니다"라고 하지 않고 돌려 말하는 모델도 있다. 예약번호를 넣어 달라는 말은 모른다는 뜻이 아니다. */
     private static final Pattern SOUNDS_UNKNOWN = Pattern.compile("(?s)(?!.*예약번호).*((정보|내용|규칙|규정)[이가은는]? 없|답(변)?[을를]? ?드릴 수 없|(알|확인할) 수 없습니다).*");
+    /** 무엇이 되고 안 되는지 잘라 말하는 문장. 예약번호를 넣어 달라는 말과 도와주겠다는 말은 규칙이 아니다. */
+    private static final Pattern STATES_RULE = Pattern.compile("(?s)(?!.*(예약번호|도와)).*(수 (있|없)습니다|야 합니다|(필요|가능)합니다|어렵습니다|됩니다|않습니다).*");
+    private static final String NO_NOTE = "규칙을 말하면서 근거 번호를 적지 않았다. 기억에 있는 규칙이면 번호를 적고, 항공편이나 예약 이야기면 도구로 다시 확인해라. 둘 다 아니면 지어내지 말고 \"모르겠습니다.\"라고만 써라.";
     private static final String REJECTED = "[화면 알림] 방금 답은 손님에게 보내지 않았다. ";
     private static final String GIVE_UP = "금액이나 근거를 확인하지 못해 답을 멈췄습니다. 예약 화면에서 직접 확인해 주세요.";
     /** 답은 버려도 제안의 금액은 코드가 계산해 단추 위에 적으므로, 단추는 그대로 쓸 수 있다. */
@@ -211,24 +216,43 @@ public class AirAgent {
             }
             String text = content.path("parts").valueStream().filter(p -> !p.path("thought").asBoolean(false)).map(p -> p.path("text").asString("")).collect(Collectors.joining()).trim();
             String wrong = mistake(text, talk, proposal);
-            boolean asksBack = proposal == null && ASKED.matcher(question).find() && ASKS_BACK.matcher(text).find();
-            if ((wrong != null || asksBack) && corrections < MAX_CORRECTIONS && step < MAX_STEPS) {
+            boolean onlyRules = proposal == null && looked.stream().allMatch(l -> l.tool().equals("look_up_rules"));
+            boolean noNote = onlyRules && !NOTE_ID.matcher(text).find();
+            boolean invented = wrong == null && settings.recall() > 0 && noNote && !unknown(text) && STATES_RULE.matcher(text).matches();
+            if (invented) {
+                wrong = NO_NOTE;
+            }
+            String missed = wrong != null || !ASKS_BACK.matcher(text).find() ? null : missed(question, talk, proposal, looked);
+            if ((wrong != null || missed != null) && corrections < MAX_CORRECTIONS && step < MAX_STEPS) {
                 corrections++;
-                contents.add(says("user", REJECTED + (wrong != null ? wrong + " 확인해서 고쳐 쓰거나, 그 부분을 빼고 다시 써라."
-                        : "손님은 이미 해 달라고 했다. 어느 예약인지 분명하면 되묻지 말고 propose를 불러라. 정말 할지는 화면의 단추가 묻는다.")));
+                contents.add(says("user", REJECTED + (wrong != null ? wrong + " 확인해서 고쳐 쓰거나, 그 부분을 빼고 다시 써라." : missed)));
                 continue;
             }
             if (wrong != null) {
-                text = proposal == null ? GIVE_UP : SEE_BUTTON;
+                text = invented ? UNKNOWN + "." : proposal == null ? GIVE_UP : SEE_BUTTON;
                 contents.set(contents.size() - 1, says("model", text));
             }
             text = NOT_A_NOTE.matcher(text).replaceAll("");
             text = PLAIN_WON.matcher(text).replaceAll(m -> "%,d원".formatted(number(m.group(1))));
             List<Source> sources = sources(text);
-            boolean onlyRules = proposal == null && looked.stream().allMatch(l -> l.tool().equals("look_up_rules"));
-            boolean unknown = text.contains(UNKNOWN) || onlyRules && sources.isEmpty() && SOUNDS_UNKNOWN.matcher(text).matches();
+            boolean unknown = text.contains(UNKNOWN) || noNote && unknown(text);
             return new Reply(unknown ? askStaff(question, text) : text, sources, proposal, looked, List.copyOf(talk.bookings().keySet()));
         }
+    }
+
+    /** 손님이 이미 해 달라고 한 일을 하지 않고 되물었으면 무엇을 해야 하는지, 아니면 null을 돌려준다. */
+    private static String missed(String question, Conversation talk, Proposal proposal, List<Look> looked) {
+        if (proposal == null && ASKED.matcher(question).find()) {
+            return "손님은 이미 해 달라고 했다. 어느 예약인지 분명하면 되묻지 말고 propose를 불러라. 정말 할지는 화면의 단추가 묻는다.";
+        }
+        if (talk.travellers() != null && WANTS_SEATS.matcher(question).find() && looked.stream().noneMatch(l -> l.tool().equals("hold_seats"))) {
+            return "손님은 이미 예약해 달라고 했고 탈 사람도 적혀 있다. 편과 등급이 분명하고 좌석이 남아 있으면 되묻지 말고 hold_seats로 좌석을 잡아라. 그렇지 않으면 같은 답을 다시 써라.";
+        }
+        return null;
+    }
+
+    private static boolean unknown(String text) {
+        return text.contains(UNKNOWN) || SOUNDS_UNKNOWN.matcher(text).matches();
     }
 
     /** 적어 두겠다는 말은 모델이 하지 않고, 정말로 적은 뒤에 여기서 한다. */
@@ -274,6 +298,9 @@ public class AirAgent {
         }
         if (TOOL_NAME.matcher(NOT_A_NOTE.matcher(text).replaceAll("")).find()) {
             return "손님이 모르는 도구 이름을 답에 적었다.";
+        }
+        if (text.contains("잠시만")) {
+            return "손님에게 기다리라고 했지만 다음 답은 저절로 나가지 않는다. 지금 도구를 부르고, 열린 예약이 없으면 화면 왼쪽 칸에 예약번호와 성을 적어 달라고 해라.";
         }
         if (proposal == null && text.contains("단추")) {
             return "이번 질문에서 propose를 부르지 않았으므로 화면에 확인 단추가 없다. 손님이 하겠다고 했으면 propose부터 불러라.";
