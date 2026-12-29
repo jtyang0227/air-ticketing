@@ -172,13 +172,14 @@ async function summary() {
         make('td', { class: 'right' }, make('button', { type: 'button', class: 'link', onclick: () => { chosen.splice(chosen.indexOf(c), 2); refresh(); summary(); } }, '빼기')))),
       Object.entries(items(quote)).map(([code, sum]) => make('tr', {}, make('td', {}, ITEM[code] ?? '운임'), make('td'), make('td', { class: 'right' }, won(sum))))),
       make('tfoot', {}, make('tr', {}, make('td', {}, '모두'), make('td'), make('td', { class: 'right' }, won(quote.total))))),
-    make('p', { class: 'soft small', style: 'margin-top: 12px' }, waiting
-      ? '지금은 좌석이 모자란 편입니다. 좌석이 나면 먼저 신청한 순서로 확정하고, 확정된 뒤 2시간 안에 결제하면 됩니다.'
-      : `좌석을 잡은 뒤 ${left(quote.ticketingMinutes * 60)} 안에 결제하지 않으면 예약이 저절로 취소됩니다.`),
-    !waiting && chosen.length === 1 && make('div', { class: 'actions' }, make('button', { type: 'button', class: 'button quiet', onclick: goBack }, '오는 편도 고르기')),
-    make('h2', { style: 'margin-top: 48px' }, '탈 사람'),
-    make('p', { class: 'soft small', style: 'margin: 8px 0' }, '지어낸 이름을 로마자로 적어 주세요. 진짜 이름이나 전화번호는 적지 않아도 됩니다.'),
-    form);
+    waiting && chosen.length > 1 ? make('p', { style: 'margin-top: 12px' }, '좌석이 모자란 편은 한 편씩만 대기할 수 있습니다. 오는 편을 빼거나, 좌석이 남은 편으로 다시 골라 주세요.') : [
+      make('p', { class: 'soft small', style: 'margin-top: 12px' }, waiting
+        ? '지금은 좌석이 모자란 편입니다. 좌석이 나면 먼저 신청한 순서로 확정하고, 확정된 뒤 2시간 안에 결제하면 됩니다.'
+        : `좌석을 잡은 뒤 ${left(quote.ticketingMinutes * 60)} 안에 결제하지 않으면 예약이 저절로 취소됩니다.`),
+      !waiting && chosen.length === 1 && make('div', { class: 'actions' }, make('button', { type: 'button', class: 'button quiet', onclick: goBack }, '오는 편도 고르기')),
+      make('h2', { style: 'margin-top: 48px' }, '탈 사람'),
+      make('p', { class: 'soft small', style: 'margin: 8px 0' }, '지어낸 이름을 로마자로 적어 주세요. 진짜 이름이나 전화번호는 적지 않아도 됩니다.'),
+      form]);
 }
 
 function items(quote) {

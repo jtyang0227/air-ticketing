@@ -19,8 +19,8 @@ import study.air.pnr.Pnr;
 @RestController
 @RequestMapping("/api")
 class BoardingController {
-    /** helpsAtExit는 비상구 옆에 앉는 손님이 비상시에 승무원을 돕겠다고 한 것이다. */
-    record Request(@NotNull String lastName, @NotEmpty @Size(max = 9) List<CheckIn.@NotNull @Valid Wish> seats, boolean helpsAtExit) {
+    /** helpsAtExit는 비상구 옆에 앉는 손님이 비상시에 승무원을 돕겠다고 한 것이다. 적지 않으면 돕겠다고 하지 않은 것으로 본다. */
+    record Request(@NotNull String lastName, @NotEmpty @Size(max = 9) List<CheckIn.@NotNull @Valid Wish> seats, Boolean helpsAtExit) {
     }
 
     record Owner(@NotNull String lastName) {
@@ -44,7 +44,7 @@ class BoardingController {
 
     @PostMapping("/pnrs/{locator}/segments/{no}/check-in")
     Pnr checkIn(@PathVariable String locator, @PathVariable int no, @Valid @RequestBody Request request) {
-        return checkIn.checkIn(locator, request.lastName(), no, request.seats(), request.helpsAtExit());
+        return checkIn.checkIn(locator, request.lastName(), no, request.seats(), Boolean.TRUE.equals(request.helpsAtExit()));
     }
 
     @PostMapping("/pnrs/{locator}/segments/{no}/check-in/undo")
