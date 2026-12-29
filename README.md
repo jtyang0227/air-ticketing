@@ -48,7 +48,7 @@ DB를 처음부터 다시 만들려면 `docker compose down -v` 뒤에 다시 �
 2. 답이 오지 않으면 성공도 실패도 아닌 "모름"으로 두고, 30초가 지나면 같은 주문번호로 결제 회사에 물어 끝낸다. 다시 결제하지 않는다.
 3. 손님이 버튼을 스무 번 눌러도 같은 키(`Idempotency-Key`)면 한 번만 결제한다. 예약도 같다. 답을 놓치고 다시 누른 손님은 처음 잡은 예약을 받는다.
 4. 결제 줄을 끝내는 일은 `UPDATE ... WHERE status IN (끝나지 않은 상태)` 한 문장이고, 바뀐 줄이 1인 쪽만 발권한다. 여러 서버가 함께 확인해도 항공권은 한 벌이다.
-5. 돈은 받았는데 항공권을 만들지 못했으면 바로 승인을 취소한다.
+5. 돈은 받았는데 항공권을 만들지 못했으면 바로 승인을 취소한다. 데이터베이스가 잠깐 막혀서 그런 것이면 취소하지 않고, 30초 뒤에 이어서 발권한다.
 6. 환불은 항공권을 못 쓰게 만드는 트랜잭션 안에서 돌려줄 돈을 먼저 적고, 그다음에 보낸다. 보내다 실패해도 적어 둔 줄을 보고 이어서 보내고, 그래도 나가지 않으면 직원이 볼 일에 올린다.
 
 그래도 어긋난 것은 하루 정산에서 찾는다. 우리 결제 기록, 결제 회사 기록, 항공권 판매 기록을 나란히 놓고 다른 거래를 까닭별로 나눈다.
@@ -84,19 +84,18 @@ DB를 처음부터 다시 만들려면 `docker compose down -v` 뒤에 다시 �
 
 2026-12-30에 앱, Oracle, Redis, 부하 도구를 모두 4코어 한 대에서 돌린 값이라 실제 서버의 성능을 말해 주지는 않는다. 같은 조건에서 방식을 비교하는 데만 쓴다. 전체 기록은 [2026-12-30-sale.txt](load/results/2026-12-30-sale.txt)에 있다.
 
-내 컴퓨터에서 다시 잴 때는 앱을 한 창에 켜 두고 다른 창에서 부하 도구를 돌린다. 처음 몇 번은 느리게 나오므로 1,000명과 3,000명으로 데운 뒤 세 번 잰다. `spring-boot:run`은 빨리 켜지는 대신 느리게 돌므로 여기서는 쓰지 않는다. 맥에서는 재 보지 않았다. 접속 오류가 많으면 인원을 줄인다. 재는 동안 Oracle이 저절로 하는 관리 작업이 돌고 있지 않은지도 본다([까닭](docs/장애가-나면.md#내지-않은-고장-아침-7시의-관리-작업)).
+내 컴퓨터에서 다시 잴 때는 맨 처음 코드를 옆 폴더에 꺼내 두고, 앱을 한 창에 켠 채로 다른 창에서 부하 도구를 돌린다. 처음 몇 번은 느리게 나오므로 1,000명과 3,000명으로 데운 뒤 세 번 재서 가운데 값을 본다. 위의 표는 더 오래 데우고 잰 것이다. 여기 적은 대로 세 번씩 재면 같은 컴퓨터에서도 일반 손님의 중간 응답이 1,805ms와 684ms로 둘 다 느리게 나왔다. `spring-boot:run`은 빨리 켜지는 대신 느리게 돌므로 여기서는 쓰지 않는다. 맥에서는 재 보지 않았다. 접속 오류가 많으면 인원을 줄인다. 재는 동안 Oracle이 저절로 하는 관리 작업이 돌고 있지 않은지도 본다([까닭](docs/장애가-나면.md#내지-않은-고장-아침-7시의-관리-작업)).
 
     ./mvnw package -DskipTests
+    git worktree add ../air-before 72abe2b && (cd ../air-before && ./mvnw package -DskipTests)
 
-    AIR_SALE_REQUIRE_LINE=false java -jar target/air-ticketing-study-0.1.0.jar   # 대기열 없이, 서버 안의 줄만
+    AIR_SALE_REQUIRE_LINE=false java -jar ../air-before/target/air-ticketing-study-0.1.0.jar   # 맨 처음
     java load/SaleDay.java 8000 direct
 
-    java -jar target/air-ticketing-study-0.1.0.jar                               # 대기열
+    java -jar target/air-ticketing-study-0.1.0.jar                                             # 지금
     java load/SaleDay.java 8000 line
 
-맨 처음 모습까지 재려면 서버 안의 줄을 만들기 전 코드를 옆 폴더에 꺼내고, 거기서 만든 jar를 대기열 없이 켠다.
-
-    git worktree add ../air-before 72abe2b && cd ../air-before && ./mvnw package -DskipTests
+지금 코드를 `AIR_SALE_REQUIRE_LINE=false`로 켜고 `direct`로 재면 서버 안의 줄만 있을 때가 된다.
 
 ## 구경하는 손님이 훨씬 많은 날
 
