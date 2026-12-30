@@ -288,6 +288,7 @@ tr.old td { color: var(--soft); }
 .seats .latest { outline: 2px solid var(--ink); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) { .seats button:hover:not(.mine, :disabled) { border-color: var(--blue); background: var(--tint); } }
 .pay { max-width: 640px; }
+.about { margin-top: 16px; }
 .seating { margin-top: 24px; }
 .seating .cards { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .seating > * + * { margin-top: 20px; }
@@ -388,7 +389,7 @@ p#practice { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .held { max-width: 600px; margin-top: 16px; }
 .flying { table-layout: fixed; }
 .flying th:first-child { width: 26%; }
-.flying th:nth-child(2) { width: 14%; }
+.flying th:nth-child(2) { width: 17%; }
 .flying th:last-child { width: 120px; }
 .flying :is(td, th):nth-child(3) { padding-left: 24px; }
 .flying .acts button + button { margin-left: 16px; }
@@ -568,7 +569,8 @@ p#practice { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
   .scroll td:first-child { white-space: nowrap; }
   .scroll .sub { font-size: 12px; white-space: normal; }
   .flying th:first-child { width: 30%; }
-  .flying th:nth-child(2) { width: 52px; white-space: normal; }
+  .flying th:nth-child(2) { width: 68px; }
+  .flying td:nth-child(2) { white-space: normal; }
   .flying th:last-child { width: 44px; }
   .flying :is(td, th):nth-child(3) { padding-left: 12px; }
   .books { table-layout: auto; font-size: 13px; }

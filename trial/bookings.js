@@ -287,7 +287,7 @@ export function addWork(kind, locator, note) {
 export function view(p) {
   const segments = p.segments.map((x, i) => {
     const { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled } = flightOf(x);
-    return { segmentNo: i + 1, flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled, bookingClass: x.bookingClass, seats: p.seats, waived: x.waived,
+    return { segmentNo: i + 1, flightId, flightNo, aircraft: cabinOf(flightOf(x)).aircraft, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled, bookingClass: x.bookingClass, seats: p.seats, waived: x.waived,
       checkInFrom: plus(departureAt, -CHECK_IN_OPENS), checkInUntil: plus(departureAt, delayMinutes - CHECK_IN_CLOSES) };
   });
   const tickets = [...p.tickets].sort((a, b) => a.passengerNo - b.passengerNo || (a.ticketNo < b.ticketNo ? -1 : 1)).map(({ ticketNo, passengerNo, status, originalNo, issuedAt, coupons }) => ({ ticketNo, passengerNo, status, originalNo, issuedAt,

@@ -3,7 +3,8 @@ import { AIRPORT, clock, fill, koreaNow, later, left } from './common.js';
 
 const WIDE = 638, TALL = 560;
 const SPOT = { GMP: [201.6, 105.8], PUS: [374.9, 342.8], CJU: [177.2, 509.1] };
-const NAME = { GMP: [15, -7], PUS: [14, 6], CJU: [44, 30] };     // 공항 이름을 점에서 얼마나 떨어뜨리는지
+/** 공항 이름을 점에서 얼마나 떨어뜨리는지. 편명은 비행기의 옆에 붙으므로 뭍의 공항은 이름을 점 위에 올린다. */
+const NAME = { GMP: [0, -20, 'middle'], PUS: [0, -20, 'middle'], CJU: [44, 30] };
 const ROUTES = [['GMP', 'CJU'], ['CJU', 'GMP'], ['PUS', 'CJU'], ['CJU', 'PUS']];
 const PLANE = 'M12 2.6c1 0 1.5 1.2 1.5 2.7V9l7.2 4.2v2l-7.2-2.1v3.6l2.1 1.6v1.5L12 18.8l-3.6 1v-1.5l2.1-1.6v-3.6l-7.2 2.1v-2L10.5 9V5.3c0-1.5.5-2.7 1.5-2.7z';
 
@@ -46,7 +47,7 @@ export function map(target, flights, now = koreaNow()) {
     draw('image', { href: 'korea.svg', width: WIDE, height: TALL }),
     ...ROUTES.map(route => draw('path', { class: busy(route) ? 'route busy' : 'route', d: arc(...route).path })),
     ...planes.filter(([, t]) => t > 0).map(([f, t]) => draw('path', { class: 'flown', d: arc(f.origin, f.destination).path, pathLength: 1, 'stroke-dasharray': `${t.toFixed(4)} 1` })),
-    ...Object.entries(SPOT).flatMap(([code, [x, y]]) => [draw('circle', { cx: x, cy: y, r: 5 }), draw('text', { x: x + NAME[code][0], y: y + NAME[code][1] }, AIRPORT[code])]),
+    ...Object.entries(SPOT).flatMap(([code, [x, y]]) => [draw('circle', { cx: x, cy: y, r: 5 }), draw('text', { x: x + NAME[code][0], y: y + NAME[code][1], 'text-anchor': NAME[code][2] }, AIRPORT[code])]),
     ...planes.map(([f, t]) => {
       const { at, heading } = arc(f.origin, f.destination), [x, y] = at(t);
       return draw('g', { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` },
