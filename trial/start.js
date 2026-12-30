@@ -32,8 +32,9 @@ function again() {
 }
 
 function notice() {
-  document.querySelector('.notice p').append(' 이 브라우저 안에서만 도는 체험판이라 적은 내용은 밖으로 나가지 않습니다. ',
-    make('a', { href: CODE }, '서버 코드 보기'), ' ', make('button', { type: 'button', className: 'link', onclick: again }, '처음부터 다시'));
+  const line = document.querySelector('.notice p');
+  line.firstChild.after('브라우저 안에서만 도는 체험판이라 적은 내용은 밖으로 나가지 않습니다. ');
+  line.append(' ', make('a', { href: CODE }, '서버 코드 보기'), ' ', make('button', { type: 'button', className: 'link', onclick: again }, '처음부터 다시'));
 }
 
 /** 체험판의 AIR는 AI를 부르지 않으므로, 무엇을 물을 수 있는지 먼저 보여 준다. */
@@ -45,7 +46,13 @@ function questions() {
     make('details', { className: 'evidence' }, make('summary', {}, '물어볼 수 있는 규칙 모두 보기'), make('ul', { style: 'margin-top: 12px; columns: 2 280px' }, ...ANSWERS.map(({ asks: [question] }) => ask(question))))));
 }
 
+/** 브라우저 안에는 잴 서버가 없다. */
+function recorded() {
+  document.querySelector('#said').before(make('p', { className: 'state' }, '체험판에는 잴 서버가 없어서, 2026년 12월 30일에 진짜 서버를 켜고 5분 동안 연습용 손님을 보내며 남긴 기록을 보여 줍니다. 도중에 600석짜리 특가가 열려 4,000명이 줄을 섰습니다.'));
+}
+
 addEventListener('DOMContentLoaded', () => {
   notice();
   if (document.querySelector('#ask')) questions();
+  if (document.querySelector('#said')) recorded();
 });

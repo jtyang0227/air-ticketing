@@ -1,15 +1,13 @@
-import { AIRPORT, ITEM, TYPE, api, dayAfter, dayName, fill, find, flightLine, header, icon, journey, keys, later, left, make, press, remember, sub, won } from './common.js';
+import { AIRPORT, ITEM, TYPE, api, dayAfter, dayName, fill, find, flightLine, header, journey, keys, koreaNow, later, left, make, moment, press, redraw, remember, sub, won } from './common.js';
+import { DAYS, LEG, address, after, between, cells, first, setDay, ways, wish } from './search.js';
 
 header();
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });   // 뒤로 눌러 돌아오면 좌석과 값이 낡았다
 
-const DAYS = 30;                       // 시간표는 30일 치만 연다
-const [first, last] = [dayAfter(0), dayAfter(DAYS - 1)];
-const LEG = { out: { day: '가는 날', flight: '가는 편' }, back: { day: '오는 날', flight: '오는 편' } };
-const wanted = { origin: 'GMP', destination: 'CJU', round: true, out: dayAfter(7), back: dayAfter(9), ADULT: 1, CHILD: 0, HELD_INFANT: 0 };
+const wanted = wish();
 const chosen = {};                     // 고른 편. 가는 편은 out, 오는 편은 back에 둔다
 let view, conditions;                  // 방금 읽은 값과 항공편, 운임 조건
-let young = false;                     // 어린이와 유아 칸을 열었는지
+let young = wanted.CHILD + wanted.HELD_INFANT > 0;   // 어린이와 유아 칸을 열었는지
 let asked = 0, counted = 0;            // 늦게 온 옛 답을 버리기 위한 번호
 
 const legs = () => wanted.round ? ['out', 'back'] : ['out'];
@@ -18,58 +16,19 @@ const route = leg => ends(leg).map(airport => AIRPORT[airport]).join('에서 ');
 const seats = () => wanted.ADULT + wanted.CHILD;
 /** 탈 사람마다 유형과, 그 유형에서 몇 번째인지. */
 const people = () => ['ADULT', 'CHILD', 'HELD_INFANT'].flatMap(type => Array.from({ length: wanted[type] }, (_, i) => [type, i]));
-const addDays = (date, days) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
-const between = (from, to) => (new Date(to) - new Date(from)) / 86400000;
-const after = (date, nights) => [addDays(date, nights), last].sort()[0];   // 시간표의 끝을 넘지 않는다
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const goTo = node => node?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
 
-/** 다시 그려도 자판이 가리키던 곳을 잃지 않는다. data-key가 같은 새 요소로 옮겨 준다. */
-function redraw(target, ...children) {
-  const key = target.contains(document.activeElement) && document.activeElement.dataset.key;
-  fill(target, ...children);
-  if (key) find(`[data-key="${key}"]`, target)?.focus({ preventScroll: true });
-}
-
 // ---------- 어디로 언제 ----------
 
-/** 칸 하나. 이름표 아래의 고르는 상자가 칸을 가득 채워서 어디를 눌러도 열린다. */
-function cell(label, options, value, change, ...more) {
-  const box = make('select', { 'aria-label': label, 'data-key': label, onchange: () => change(box.value) },
-    options.map(([key, name]) => make('option', { value: key, selected: String(key) === String(value) }, name)));
-  return make('div', { class: 'cell' }, make('span', { 'aria-hidden': 'true' }, label), box, more);
-}
-
 function search() {
-  const airport = (name, label, ...more) => cell(label, Object.entries(AIRPORT), wanted[name], value => {
-    const other = name === 'origin' ? 'destination' : 'origin';
-    if (wanted[other] === value) wanted[other] = wanted[name];
-    wanted[name] = value;
-    // 제주를 오가는 노선만 있다.
-    if (wanted.origin !== 'CJU' && wanted.destination !== 'CJU') wanted[other] = 'CJU';
-    refresh();
-  }, ...more);
-  const date = leg => cell(LEG[leg].day, Array.from({ length: DAYS }, (_, i) => dayAfter(i)).filter(d => leg === 'out' || d >= wanted.out).map(d => [d, dayName(d)]),
-    wanted[leg], value => pickDay(leg, value));
-  const count = (type, from, to) => cell(TYPE[type], Array.from({ length: to - from + 1 }, (_, i) => [from + i, `${from + i}명`]),
-    wanted[type], value => { wanted[type] = Number(value); refresh(); });
-  const way = (name, round) => make('button', { type: 'button', class: 'chip', 'data-key': name, 'aria-pressed': String(wanted.round === round), onclick: () => { wanted.round = round; refresh(); } }, name);
-  const swap = make('button', { type: 'button', class: 'swap', 'data-key': 'swap', 'aria-label': '출발과 도착 바꾸기', title: '출발과 도착 바꾸기', onclick: () => {
-    [wanted.origin, wanted.destination] = [wanted.destination, wanted.origin];
-    refresh();
-  } }, icon('M4 9h15l-4-4M20 15H5l4 4'));
-  redraw(find('#search'),
-    make('div', { class: 'chips ways', role: 'group', 'aria-label': '왕복이나 편도' }, way('왕복', true), way('편도', false)),
-    make('div', { class: 'cells' }, airport('origin', '출발', swap), airport('destination', '도착'), date('out'), wanted.round && date('back'),
-      count('ADULT', 1, 9), young && [count('CHILD', 0, 8), count('HELD_INFANT', 0, 9)]));
+  redraw(find('#search'), ways(wanted, refresh), cells(wanted, refresh, young));
   find('#young').hidden = young;
+  history.replaceState(null, '', address(wanted));   // 새로 고치거나 뒤로 돌아와도, 주소를 남에게 보내도 같은 여정이다
 }
 
-/** 가는 날을 오는 날보다 뒤로 옮기면 오는 날도 같은 기간만큼 뒤로 옮긴다. */
 function pickDay(leg, date) {
-  const nights = between(wanted.out, wanted.back);
-  wanted[leg] = date;
-  if (wanted.back < wanted.out) wanted.back = after(date, nights);
+  setDay(wanted, leg, date);
   refresh();
 }
 
@@ -186,6 +145,7 @@ function day() {
 function fare(leg, flight, kind, open) {
   const name = make('span', { class: 'kind' }, kind.name);
   if (!open) return make('div', { class: 'fare gone' }, name, make('b', {}, '없음'));
+  if (open.sale) return make('a', { class: 'fare deal', href: `sale.html?id=${open.sale.saleId}` }, name, make('b', {}, won(open.total)), make('span', {}, koreaNow() < open.sale.opensAt ? `${moment(open.sale.opensAt)}에 열림` : '줄 서서 사기'));
   const picked = chosen[leg]?.flight.flightId === flight.flightId && chosen[leg].kind.bookingClass === kind.bookingClass;
   const missed = leg === 'back' && chosen.out && early(flight, chosen.out.flight);
   return make('button', { type: 'button', class: kind.name === '특가' ? 'fare deal' : 'fare', 'data-key': `${leg}${flight.flightId}${kind.bookingClass}`, 'aria-pressed': String(picked), disabled: missed, title: missed ? '가는 편이 내리기 전에 떠나는 편입니다' : null, onclick: () => choose(leg, flight, kind, open) },

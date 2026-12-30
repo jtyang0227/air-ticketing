@@ -25,7 +25,7 @@ const fold = () => { find('#finder').open = false; };
 async function open(locator, lastName) {
   const found = await api('GET', `/pnrs/${encodeURIComponent(locator)}?lastName=${encodeURIComponent(lastName)}`);
   owner = lastName;
-  remember(locator, lastName);
+  remember(locator, lastName, found.segments[0]);
   await show(found);
 }
 
@@ -40,6 +40,7 @@ const STATE = {
 async function show(pnr) {
   // 결과를 기다리던 결제가 새 항공권도 더 산 것도 없이 끝났으면 결제되지 않은 것이다.
   const notPaid = trip?.status === 'TICKETING' && pnr.status !== 'TICKETING' && trip.locator === pnr.locator && trip.tickets.length === pnr.tickets.length && trip.total === pnr.total;
+  const changed = trip && trip.status !== pnr.status;
   trip = pnr;
   clearTimeout(timer);
   if (!brands) {
@@ -56,6 +57,7 @@ async function show(pnr) {
     trip.troubles.length > 0 && trouble(trip.troubles[0]),
     boarding(trip, owner, show),
     make('div', { class: 'split' }, make('div', {}, schedule(), extras(), people()), await money()));
+  if (changed) find('.title', box).scrollIntoView({ block: 'nearest' });   // 아래에서 결제했어도 어떻게 됐는지 바로 보이게 한다
   if (trip.status === 'HELD') countDown(rest);
   if (trip.status === 'TICKETING') lookAgain(2000);
 }

@@ -7,12 +7,15 @@ import * as disruptions from './disruptions.js';
 import { conditions, quote } from './fares.js';
 import { status } from './flights.js';
 import { guide } from './guide.js';
+import * as news from './news.js';
 import * as practice from './practice.js';
 import { Refusal } from './refusal.js';
 import * as sales from './sales.js';
+import { seed } from './samples.js';
 import * as settlement from './settlement.js';
 import { catchUp, load, rollback, s, save } from './state.js';
 import * as tickets from './tickets.js';
+import { WATCH } from './watch.js';
 
 const { find, view } = bookings;
 const routes = [];
@@ -105,6 +108,13 @@ route('GET', '/desk/sales', desk.sales);
 route('POST', '/desk/sales', ({ body }) => desk.openSale(body), 201);
 route('POST', '/desk/sales/:id/close', ({ id }) => desk.closeSale(id));
 
+route('GET', '/news', news.shown);
+route('GET', '/desk/watch', () => WATCH);   // 브라우저 안에는 잴 서버가 없으므로 진짜 서버에서 남긴 기록을 준다
+route('GET', '/desk/news', news.all);
+route('POST', '/desk/news', ({ body }) => news.add(body), 201);
+route('PUT', '/desk/news/:id', ({ id, body }) => news.change(Number(id), body));
+route('POST', '/desk/news/:id/close', ({ id }) => news.close(Number(id)));
+
 route('POST', '/work/:id/close', ({ id }) => { s.work = s.work.filter(w => w.id !== Number(id)); });
 
 route('POST', '/agent/conversations', air.start);
@@ -126,6 +136,7 @@ export function answer(method, url, { headers = {}, body } = {}) {
   time = Date.now();
   load(time);
   catchUp(time);
+  seed();
   save();
   try {
     const names = Object.fromEntries(Object.entries(found.form.exec(pathname).groups ?? {}).map(([k, v]) => [k, decodeURIComponent(v)]));

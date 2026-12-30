@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>항공편 예약 - ZX항공</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:title" content="ZX항공 예약 체험판">
+<meta property="og:description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:image" content="https://jtyang0227.github.io/air-ticketing/trial/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.svg">
+</head>
+<body>
+<main class="wrap">
+  <h1>항공편 예약</h1>
+  <div id="search"></div>
+  <button type="button" class="link" id="young">어린이나 유아도 함께 가요</button>
+
+  <section class="panel" aria-labelledby="month-title">
+    <div class="apart"><h2 id="month-title"></h2><p class="small soft" id="month-note"></p></div>
+    <p class="small soft" id="out-name"></p>
+    <div class="strip num" id="month"></div>
+    <p class="small soft" id="back-name"></p>
+  </section>
+
+  <p id="changed" class="error" role="alert"></p>
+  <div id="day"></div>
+  <p class="soft small terms" id="terms"></p>
+
+  <section id="chosen" hidden></section>
+</main>
+<script type="module" src="trial/start.js"></script>
+<script type="module" src="book.js"></script>
+</body>
+</html>

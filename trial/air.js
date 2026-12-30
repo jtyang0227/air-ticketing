@@ -151,7 +151,7 @@ function trip(text, talk) {
   };
 }
 
-const priced = ({ classes }, seats) => classes.filter(c => c.bookableSeats >= seats).sort((a, b) => a.total - b.total);
+const priced = ({ classes }, seats) => classes.filter(c => c.bookableSeats >= seats && !c.sale).sort((a, b) => a.total - b.total);
 
 function open({ date, from, to, hours, bookingClass, flightNo }, seats) {
   return search({ origin: from, destination: to, date, seats }).filter(f => Number(f.departureAt.slice(11, 13)) >= hours[0] && Number(f.departureAt.slice(11, 13)) < hours[1] && (!flightNo || f.flightNo === flightNo))

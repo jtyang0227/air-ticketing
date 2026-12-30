@@ -7,6 +7,8 @@ export const TICKET = { ISSUED: '쓸 수 있음', EXCHANGED: '새 항공권으�
 const COUPON = { OPEN: '타기 전', CKIN: '탑승 수속함', LFTD: '탑승함', FLWN: '탑승함', VOID: '무효', RFND: '환불함', EXCH: '바꿈' };
 export const ITEM = { BP: '공항시설사용료', YQ: '유류할증료', OB: '예매수수료', CP: '변경 수수료', XB: '추가 수하물', ST: '사전 좌석' };
 
+export const NEWS = { FLIGHT: '운항', FARE: '운임', SALE: '특가', GUIDE: '안내' };
+
 export const find = (selector, root = document) => root.querySelector(selector);
 
 /** 요소를 만든다. 이름이 on으로 시작하는 값은 이벤트, 나머지는 속성이다. */
@@ -23,6 +25,13 @@ export function make(tag, values = {}, ...children) {
 
 export function fill(target, ...children) {
   target.replaceChildren(...children.flat(Infinity).filter(child => child != null && child !== false));
+}
+
+/** 다시 그려도 자판이 가리키던 곳을 잃지 않는다. data-key가 같은 새 요소로 옮겨 준다. */
+export function redraw(target, ...children) {
+  const key = target.contains(document.activeElement) && document.activeElement.dataset.key;
+  fill(target, ...children);
+  if (key) find(`[data-key="${key}"]`, target)?.focus({ preventScroll: true });
 }
 
 /** 표 칸 안에서 아래에 작게 덧붙이는 설명. */
@@ -101,6 +110,9 @@ export function dayAfter(days) {
   return moved.toISOString().slice(0, 10);
 }
 
+/** 지금의 한국 시각. 서버가 주는 시각과 같은 꼴이라 그대로 견준다. */
+export const koreaNow = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(' ', 'T');
+
 /** 지연까지 셈한 시각. */
 export function later(iso, minutes) {
   const moved = new Date(iso + 'Z');
@@ -111,8 +123,7 @@ export function later(iso, minutes) {
 /** 쿠폰 한 장의 상태. 편이 떠났는데 쿠폰이 그대로면 타지 않은 것이다. */
 export function ride(coupon, segments) {
   const { departureAt, delayMinutes } = segments.find(s => s.segmentNo === coupon.segmentNo);
-  const now = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(' ', 'T');
-  return coupon.status === 'OPEN' && later(departureAt, delayMinutes) <= now ? '타지 않음' : COUPON[coupon.status];
+  return coupon.status === 'OPEN' && later(departureAt, delayMinutes) <= koreaNow() ? '타지 않음' : COUPON[coupon.status];
 }
 
 /** 남은 초를 3시간 5분, 4분 20초처럼 적는다. */
@@ -149,12 +160,12 @@ export async function press(button, message, work) {
 
 // 주소는 모두 상대 주소로 적는다. 서버가 아니라 정적 파일로 올린 체험판(trial/)에서도 같은 화면을 쓴다.
 // 손님 메뉴의 세 번째 값은 휴대전화 아래쪽 메뉴에 붙는 그림이다.
-const GUEST = [['index.html', '예약', 'M4 8.5h16M8 3.5v4m8-4v4M5.5 5.5h13A1.5 1.5 0 0 1 20 7v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5z'],
+const GUEST = [['book.html', '예약', 'M4 8.5h16M8 3.5v4m8-4v4M5.5 5.5h13A1.5 1.5 0 0 1 20 7v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5z'],
   ['sale.html', '특가', 'M4 4.5h7.5l8.5 8.5-7 7L4.5 11.5zM8.3 8.3v.1'],
   ['trip.html', '내 예약', 'M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14.5 7v1.5m0 2.5v2m0 2.5V17'],
   ['status.html', '운항 조회', 'M12 3c1 0 1.5 1 1.5 2.5V9l7 4v2l-7-2v3.5l2 1.5v1.5L12 18.5 8.5 19.5V18l2-1.5V13l-7 2v-2l7-4V5.5C10.5 4 11 3 12 3z'],
   ['air.html', 'AIR에게 묻기', 'M5.5 5h13A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 3.5V16h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z']];
-const STAFF = [['desk.html', '운항'], ['desk-find.html', '예약 찾기'], ['desk-sale.html', '특가'], ['desk-money.html', '정산'], ['desk-air.html', 'AIR 메모리']];
+const STAFF = [['desk.html', '운항'], ['desk-find.html', '예약 찾기'], ['desk-sale.html', '특가'], ['desk-news.html', '공지'], ['desk-money.html', '정산'], ['desk-watch.html', '성능'], ['desk-air.html', 'AIR 메모리']];
 /** 메뉴에 없는 화면은 여기 적은 화면에서 들어온다. */
 const FROM = { 'receipt.html': 'trip.html', 'extra.html': 'trip.html', 'desk-flight.html': 'desk.html', 'gate.html': 'desk.html' };
 const file = location.pathname.split('/').pop() || 'index.html';
@@ -181,12 +192,13 @@ export function header() {
       make('a', { class: 'name', href: staff ? 'desk.html' : 'index.html' }, staff ? 'ZX항공 직원' : 'ZX항공'),
       make('nav', { 'aria-label': '화면' }, (staff ? STAFF : GUEST).map(link)),
       make('div', { class: 'side' }, [guide, other].map(link)))),
-    make('div', { class: 'wrap notice' }, make('p', {}, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다.')));
+    make('div', { class: 'wrap notice' }, make('p', {}, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다. ', file !== 'tour.html' && make('a', { href: 'tour.html' }, '2분 둘러보기'))));
+  if (sessionStorage.getItem('tour') && file !== 'tour.html') import('./steps.js').then(({ steps }) => find('.notice').after(steps(file)));
   document.body.append(make('footer', {}, make('div', { class: 'wrap' },
     make('p', {}, 'ZX항공은 예약 시스템을 공부하려고 지어낸 항공사입니다. 실제 항공사나 여행사와 관계가 없고, 카드 결제와 문자도 실제로 나가지 않습니다.'),
-    make('nav', { 'aria-label': '더 보기' }, [guide, other, [CODE, '코드 보기']].map(([path, name]) => make('a', { href: path }, name))))));
+    make('nav', { 'aria-label': '더 보기' }, [guide, ['news.html', '공지사항'], ['tour.html', '2분 둘러보기'], other, [CODE, '코드 보기']].map(([path, name]) => make('a', { href: path }, name))))));
 }
 
-/** 방금 만든 예약을 다음 화면에서 바로 열 수 있게 이 탭에만 적어 둔다. */
-export const remember = (locator, lastName) => sessionStorage.setItem('booking', JSON.stringify({ locator, lastName }));
+/** 방금 만든 예약을 다음 화면에서 바로 열 수 있게 이 탭에만 적어 둔다. first는 가장 먼저 탈 편이다. */
+export const remember = (locator, lastName, first) => sessionStorage.setItem('booking', JSON.stringify({ locator, lastName, flightNo: first?.flightNo, day: first?.departureAt.slice(0, 10) }));
 export const remembered = () => JSON.parse(sessionStorage.getItem('booking') ?? 'null');

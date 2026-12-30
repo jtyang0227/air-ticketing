@@ -91,7 +91,8 @@ function guests(open) {
   return make('p', { class: 'small', style: 'margin-top: 12px' }, button, ` 가짜 손님이 이날 뜨는 편마다 50석까지 항공권을 삽니다. `, problem);
 }
 
-fill(flying, Array.from({ length: 30 }, (_, i) => dayAfter(i)).map(d => make('option', { value: d, selected: d === dayAfter(1) }, dayName(d))));
+const days = Array.from({ length: 30 }, (_, i) => dayAfter(i)), asked = new URLSearchParams(location.search).get('date');
+fill(flying, days.map(d => make('option', { value: d, selected: d === (days.includes(asked) ? asked : days[1]) }, dayName(d))));
 flying.addEventListener('change', () => { find('#flights tr.under')?.remove(); operate(); });
 operate();
 

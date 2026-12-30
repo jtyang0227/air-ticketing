@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>성능 - ZX항공 직원</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:title" content="ZX항공 예약 체험판">
+<meta property="og:description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:image" content="https://jtyang0227.github.io/air-ticketing/trial/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.svg">
+</head>
+<body>
+<main class="wrap">
+  <h1>성능</h1>
+  <p id="said" class="lead num"></p>
+  <div id="charts" class="charts"></div>
+  <details id="numbers" class="evidence">
+    <summary>그림의 값을 표로 보기</summary>
+    <p class="soft small">10초마다 한 줄입니다. 요청과 실패는 더한 수이고, 나머지는 그 10초에서 가장 컸던 1초의 값입니다.</p>
+    <div class="scroll"></div>
+  </details>
+  <section>
+    <h2>무엇을 하러 온 요청인지</h2>
+    <div id="kinds" class="scroll"></div>
+  </section>
+  <section id="companies">
+    <h2>바깥 회사가 답하기까지</h2>
+    <div class="scroll"></div>
+    <p class="soft small terms">위의 시간에서는 뺐습니다. 결제가 느리다는 연락을 받으면 우리 서버와 결제 회사 가운데 어느 쪽인지부터 가려야 하기 때문입니다.</p>
+  </section>
+  <section>
+    <h2>데이터베이스가 가장 오래 일한 SQL</h2>
+    <div id="sql" class="scroll"></div>
+    <p class="soft small terms">이름을 누르면 그 SQL이 적힌 MyBatis 매퍼가 열립니다. 느린 SQL을 찾아 고친 과정은 <a id="slow">느린 쿼리 문서</a>에 있습니다.</p>
+  </section>
+  <section>
+    <h2>8,000명이 한꺼번에 왔을 때</h2>
+    <p id="about" class="soft" style="max-width: 46em"></p>
+    <div id="crowd"></div>
+  </section>
+</main>
+<script type="module" src="trial/start.js"></script>
+<script type="module" src="desk-watch.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2분 둘러보기 - ZX항공</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:title" content="ZX항공 예약 체험판">
+<meta property="og:description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:image" content="https://jtyang0227.github.io/air-ticketing/trial/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.svg">
+</head>
+<body>
+<main class="wrap">
+  <h1>2분 둘러보기</h1>
+  <p class="lead" style="max-width: 40em">특가가 열려 손님이 한꺼번에 몰려도 좌석을 두 번 팔지 않고, 결제 회사의 답이 사라져도 돈과 항공권이 어긋나지 않는 예약 시스템을 만들었습니다. 네 곳만 눌러 보면 무엇을 만들었는지 보입니다.</p>
+  <div id="start" class="actions"></div>
+  <ol id="steps" class="steps"></ol>
+
+  <section>
+    <h2>8,000명이 한꺼번에 왔을 때</h2>
+    <p id="about" class="soft" style="max-width: 46em"></p>
+    <div id="crowd"></div>
+  </section>
+
+  <section>
+    <h2>어려웠던 문제와 잰 값</h2>
+    <div class="scroll"><table class="three">
+      <thead><tr><th>문제</th><th>한 일</th><th>고치기 전과 뒤</th></tr></thead>
+      <tbody id="solved"></tbody>
+    </table></div>
+    <p class="soft small terms">모두 4코어 한 대에서 잰 값이라 고치기 전과 뒤를 견주는 데만 씁니다. 문제를 누르면 무엇이 어려웠고 어떻게 쟀는지 적은 글이 열립니다.</p>
+  </section>
+
+  <section id="made">
+    <h2>어떻게 만들었나</h2>
+    <div class="built">
+      <div><p><b>브라우저</b>손님 화면과 직원 화면. 만드는 도구 없이 HTML, CSS, ES6 모듈로 썼습니다.</p></div>
+      <div><p><b>서버 두 대</b>Java 21, Spring Boot 4.1, MyBatis. 앞의 HAProxy가 손님을 나눠 보내고, 특가 줄을 서는 요청은 조금씩만 들여보냅니다. 파는 도중에 한 대씩 바꿔도 끊기는 요청이 없습니다.</p></div>
+      <div>
+        <p><b>Redis 7.2</b>특가 줄의 순서. 기다리는 손님은 여기까지만 옵니다.</p>
+        <p><b>Oracle 26ai Free</b>좌석, 예약, 결제, 항공권, 매출. 코드가 틀려도 같은 자리가 두 번 팔리지 않게 제약으로 막습니다.</p>
+        <p><b>결제 회사와 문자 회사</b>답을 늦추거나 잃어버리게 할 수 있는 흉내입니다. 진짜 돈과 문자는 나가지 않습니다.</p>
+        <p><b>제미나이</b>AIR의 답. 금액과 근거는 코드가 확인하고, 없으면 AIR만 쉽니다.</p>
+      </div>
+    </div>
+    <p style="max-width: 46em; margin-top: 28px">무엇을 만들지와 화면에 무엇이 있어야 하는지는 제가 정했고, 코드와 시험, 문서는 AI 도구인 Claude Code가 썼습니다. 시험은 흉내 낸 데이터베이스가 아니라 진짜 Oracle과 Redis에서 돕니다.</p>
+    <p id="more" class="actions"></p>
+  </section>
+</main>
+<script type="module" src="trial/start.js"></script>
+<script type="module" src="tour.js"></script>
+</body>
+</html>

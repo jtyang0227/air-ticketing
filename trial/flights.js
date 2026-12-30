@@ -138,6 +138,9 @@ export function available(id, c) {
   return Math.max(0, all - sold - (s.taken[id + c] ?? 0));
 }
 
+/** 끝나지 않은 특가에 걸린 좌석이면 그 특가. 줄을 서야 살 수 있어서 검색에서 따로 알린다. */
+export const saleOf = (id, c) => c === 'K' ? Object.values(s.sales).find(sale => now() < sale.closesAt && sale.flights.includes(id)) : undefined;
+
 export const onSale = f => !f.cancelled && f.departureAt >= plus(now(), SALES_CLOSE);
 /** 운항 조회. 상태는 적어 두지 않고 시각으로 정한다. 지난 날은 보여 주지 않는다. */
 export function status(day) {
