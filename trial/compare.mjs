@@ -1,0 +1,372 @@
+// 체험판이 진짜 서버와 같은 답을 하는지 견준다. 같은 요청을 둘에 함께 보내고 상태 코드, 금액, 문구, 항목 이름까지 비교한다.
+// 서버를 연습 기능과 함께 켠 다음 이렇게 돌린다:  BASE=http://127.0.0.1:8080 node trial/compare.mjs
+// 두 쪽의 좌석은 서로 다르게 팔려 있으므로, 남은 좌석 수와 저절로 정해지는 번호는 종류만 본다.
+import { notes } from './air.js';
+import { readNotes } from './notes.mjs';
+import { answer } from './server.js';
+
+notes.push(...readNotes());
+
+const BASE = process.env.BASE ?? 'http://127.0.0.1:8080';
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+const real = { name: '진짜 서버', v: {}, async call(method, path, headers, body) {
+  const r = await fetch(`${BASE}/api${path}`, { method, headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text();
+  return { status: r.status, body: text ? JSON.parse(text) : undefined };
+} };
+const trial = { name: '체험판', v: {}, async call(method, path, headers, body) {
+  const r = answer(method, path, { headers, body: body && JSON.parse(JSON.stringify(body)) });
+  return { status: r.status, body: r.body === undefined ? undefined : JSON.parse(JSON.stringify(r.body)) };
+} };
+const sides = [real, trial];
+
+// ---------- 견주기 ----------
+
+const COUNTS = new Set(['bookableSeats', 'waitlist', 'available', 'booked', 'checkedIn', 'ticketed', 'flightId', 'id', 'orderNo', 'sequenceNo', 'taken', 'asked', 'stayMs', 'toldAt']);
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
+const millis = time => Date.parse(time.slice(0, 23) + 'Z');
+const LOCATOR = /(?<![A-Z0-9])(?=[A-Z2-9]*[A-Z])[A-HJ-NP-Z2-9]{6}(?![A-Z0-9])/g;
+/** 저절로 정해지는 번호를 가린다. 탑승권 코드에는 E 뒤에 예약번호가, 끝에 탑승 순번이 있다. */
+const masked = text => text.replace(/E[A-Z0-9]{6} (.*)\d{4} 100$/, 'E예약번호 $1순번').replace(LOCATOR, '예약번호').replace(/\d{13}/g, '항공권번호').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '표');
+
+function* gaps(a, b, path = '', loose = false) {
+  const key = path.split('.').at(-1).replace(/\[\d+\]$/, '');
+  if (COUNTS.has(key)) return;
+  if (a === null || b === null || typeof a !== typeof b || Array.isArray(a) !== Array.isArray(b)) {
+    if (a !== b && !(loose && (a === null || b === null))) yield `${path}: ${JSON.stringify(a)} / ${JSON.stringify(b)}`;
+  } else if (Array.isArray(a)) {
+    if (!loose && a.length !== b.length) yield `${path}: ${a.length}개 / ${b.length}개`;
+    for (let i = 0; i < Math.min(a.length, b.length, loose ? 1 : Infinity); i++) yield* gaps(a[i], b[i], `${path}[${i}]`, loose);
+  } else if (typeof a === 'object') {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (!(k in a) || !(k in b)) yield `${path}.${k}: ${k in a ? '체험판에 없음' : '진짜 서버에 없음'}`;
+      else yield* gaps(a[k], b[k], `${path}.${k}`, loose);
+    }
+  } else if (!loose) {
+    const same = typeof a !== 'string' ? a === b : TIME.test(a) && TIME.test(b) ? Math.abs(millis(a) - millis(b)) < 4000 : masked(a) === masked(b);
+    if (!same) yield `${path}: ${JSON.stringify(a)} / ${JSON.stringify(b)}`;
+  }
+}
+
+let asked = 0, wrong = 0;
+/** 같은 일을 두 쪽에 시킨다. path와 body는 그쪽에서 받은 번호(v)로 만든다. keep은 답에서 다음에 쓸 것을 챙기고, see는 답에서 견줄 것만 고른다. */
+async function step(name, method, path, { headers = () => ({}), body = () => undefined, keep, see = x => x, loose, skip = [] } = {}) {
+  const answers = await Promise.all(sides.map(({ v, call }) => call(method, typeof path === 'function' ? path(v) : path, headers(v), body(v))));
+  sides.forEach(({ v }, i) => keep?.(v, answers[i].body));
+  asked++;
+  const [a, b] = answers, found = [];
+  if (a.status !== b.status) found.push(`상태 ${a.status} / ${b.status}: ${JSON.stringify(a.body)?.slice(0, 200)} / ${JSON.stringify(b.body)?.slice(0, 200)}`);
+  else if (a.status >= 400) found.push(...gaps({ code: a.body.code, detail: a.body.detail }, { code: b.body.code, detail: b.body.detail }));
+  else if (a.body !== undefined || b.body !== undefined) found.push(...gaps(see(a.body), see(b.body), '', loose));
+  const left = found.filter(gap => !skip.some(word => gap.includes(word)));
+  if (left.length) wrong++;
+  console.log(`${left.length ? '다름' : '같음'}  ${name} (${a.status}${a.status >= 400 ? ` ${a.body.code}` : ''})`);
+  left.slice(0, 8).forEach(gap => console.log(`      ${gap}`));
+  return answers.map(x => x.body);
+}
+
+// ---------- 편 고르기 ----------
+
+const day = n => new Date(Date.now() + 9 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+const kst = minutes => new Date(Date.now() + 9 * 3600000 + minutes * 60000).toISOString().slice(0, 19);
+const search = async (side, from, to, date) => (await side.call('GET', `/flights?origin=${from}&destination=${to}&date=${date}&seats=1`, {})).body;
+
+/** 두 쪽 모두에 좌석이 넉넉한 편을 찾아 name으로 적어 둔다. whole이면 앞서 결항시킨 편이 없는 날에서만 고른다. */
+async function choose(name, from, to, days, bookingClass, seats, fits = () => true, whole = false) {
+  for (const n of days) {
+    const [a, b] = await Promise.all(sides.map(side => search(side, from, to, day(n))));
+    const both = a.filter(f => fits(f) && [f, b.find(x => x.flightNo === f.flightNo)].every(x => x && !x.delayMinutes && x.classes.find(c => c.bookingClass === bookingClass)?.bookableSeats >= seats));
+    if (!both.length || whole && a.length !== b.length) continue;
+    real.v[name] = both[0].flightId;
+    trial.v[name] = b.find(x => x.flightNo === both[0].flightNo).flightId;
+    return { day: day(n), ...both[0] };
+  }
+  throw new Error(`${name}: 두 쪽 모두에 좌석이 있는 편이 없습니다.`);
+}
+
+// ---------- 요청 ----------
+
+const adult = (lastName, firstName, more) => ({ type: 'ADULT', lastName, firstName, birthDate: null, associatedAdult: null, ...more });
+const FAMILY = [adult('KIM', 'ONE'), adult('KIM', 'TWO'), { type: 'CHILD', lastName: 'KIM', firstName: 'THREE', birthDate: `${Number(day(0).slice(0, 4)) - 7}-01-15`, associatedAdult: null },
+  { type: 'HELD_INFANT', lastName: 'KIM', firstName: 'FOUR', birthDate: `${Number(day(0).slice(0, 4)) - 1}-12-01`, associatedAdult: 1 }];
+const ME = [adult('KIM', 'ONE')], WE = [adult('KIM', 'ONE'), adult('KIM', 'TWO')];
+const seg = (flightId, bookingClass) => ({ flightId, bookingClass });
+const order = (segments, passengers = ME, more = {}) => ({ segments, passengers, contactPhone: '010-0000-0000', ...more });
+const key = () => ({ 'Idempotency-Key': `compare-${crypto.randomUUID()}` });
+const book = (name, id, segments, passengers, more) => step(name, 'POST', '/pnrs', { headers: () => key(), body: v => order(segments(v), passengers, more), keep: (v, r) => { v[id] = r?.locator; v[`${id}Total`] = r?.total; } });
+const refuse = (name, segments, passengers, more) => step(name, 'POST', '/pnrs', { headers: () => key(), body: v => order(segments(v), passengers, more) });
+const read = (name, id, more) => step(name, 'GET', v => `/pnrs/${v[id]}?lastName=KIM`, more);
+const act = (name, id, path, body = () => ({}), more = {}) => step(name, 'POST', v => `/pnrs/${v[id]}${path}`, { body: v => ({ lastName: 'KIM', ...body(v) }), ...more });
+const ask = (name, id, path, more) => step(name, 'GET', v => `/pnrs/${v[id]}${typeof path === 'function' ? path(v) : `${path}?lastName=KIM`}`, more);
+const pay = (name, id, card = '0001', more = {}) => act(name, id, '/payment', v => ({ total: v[`${id}Total`], cardToken: `practice-card-${card}` }), { headers: () => key(), ...more });
+
+async function finding() {
+  await step('운임 규정', 'GET', '/fare-rules');
+  await step('하루 편 찾기', 'GET', v => `/flights?origin=GMP&destination=CJU&date=${v.far}&seats=1`);
+  for (const seats of [0, 10]) await step(`${seats}석 찾기`, 'GET', v => `/flights?origin=GMP&destination=CJU&date=${v.far}&seats=${seats}`);
+  await step('없는 노선', 'GET', v => `/flights?origin=GMP&destination=PUS&date=${v.far}&seats=1`);
+  await step('날짜별 가장 싼 값', 'GET', `/fares/calendar?origin=GMP&destination=CJU&from=${day(1)}&days=20`, { loose: true });
+  await step('가족의 왕복 값', 'POST', '/quotes', { body: v => ({ segments: [seg(v.out, 'Y'), seg(v.back, 'M')], passengers: FAMILY.map(p => p.type) }) });
+  await step('없는 등급의 값', 'POST', '/quotes', { body: v => ({ segments: [seg(v.out, 'Z')], passengers: ['ADULT'] }) });
+  await step('없는 편의 값', 'POST', '/quotes', { body: () => ({ segments: [seg(999999999, 'Y')], passengers: ['ADULT'] }) });
+}
+
+async function booking() {
+  const out = v => [seg(v.out, 'Y')], [, , child, infant] = FAMILY;
+  await refuse('10석 예약', out, Array(10).fill(ME[0]));
+  await refuse('어린이만 예약', out, [child]);
+  await refuse('안을 어른을 적지 않은 유아', out, [ME[0], { ...infant, associatedAdult: null }]);
+  await refuse('한 어른에게 유아 둘', out, [ME[0], infant, infant]);
+  await refuse('어른에게 안는 어른', out, [{ ...ME[0], associatedAdult: 1 }]);
+  await refuse('도착하기 전에 떠나는 다음 구간', v => [seg(v.back, 'Y'), seg(v.out, 'Y')], ME);
+  await refuse('생일이 없는 어린이', out, [ME[0], { ...child, birthDate: null }]);
+  await refuse('나이가 맞지 않는 어린이', out, [ME[0], { ...child, birthDate: '1990-01-01' }]);
+  await refuse('본 값과 다른 값', out, ME, { expectedTotal: 1000 });
+  await refuse('두 구간을 대기', v => [seg(v.out, 'Y'), seg(v.back, 'Y')], ME, { waitlist: true });
+  await refuse('좌석이 있는데 대기', out, ME, { waitlist: true });
+  await refuse('없는 편', () => [seg(999999999, 'Y')], ME);
+
+  const same = { headers: v => ({ 'Idempotency-Key': v.key }), body: v => order([seg(v.out, 'Y'), seg(v.back, 'M')], FAMILY) };
+  sides.forEach(({ v }) => { v.key = key()['Idempotency-Key']; });
+  await step('가족 왕복 예약', 'POST', '/pnrs', { ...same, keep: (v, r) => { v.a = r.locator; v.aTotal = r.total; } });
+  const [first, second] = await step('같은 키로 다시 예약', 'POST', '/pnrs', same);
+  if (first.locator !== real.v.a || second.locator !== trial.v.a) { wrong++; console.log('      같은 키로 예약이 둘 생겼습니다.'); }
+  await step('같은 키로 다른 예약', 'POST', '/pnrs', { ...same, body: v => ({ ...same.body(v), contactPhone: '010-0000-0001' }) });
+  await read('예약 열기', 'a');
+  await step('성이 다른 예약 열기', 'GET', v => `/pnrs/${v.a}?lastName=LEE`);
+  await step('없는 예약 열기', 'GET', '/pnrs/AAAAAA?lastName=KIM');
+
+  await act('같은 편으로 바꾸기', 'a', '/segments/1', v => seg(v.out, 'Y'));
+  await act('다른 노선으로 바꾸기', 'a', '/segments/1', v => seg(v.back, 'Y'));
+  await act('특가로 바꾸기', 'a', '/segments/1', v => seg(v.out, 'K'));
+  await act('없는 구간 바꾸기', 'a', '/segments/5', v => seg(v.out, 'M'));
+  await act('오는 편보다 늦은 편으로 바꾸기', 'a', '/segments/1', v => seg(v.late, 'Y'));
+  await act('결제 전에 한 구간 바꾸기', 'a', '/segments/1', v => seg(v.out, 'M'), { keep: (v, r) => { v.aTotal = r.total; } });
+}
+
+async function ticketing() {
+  await act('금액이 다른 결제', 'a', '/payment', () => ({ total: 1, cardToken: 'practice-card-0001' }), { headers: () => key() });
+  await pay('카드사가 거절한 결제', 'a', '0002');
+  await read('거절된 뒤의 예약', 'a');
+  sides.forEach(({ v }) => { v.payKey = key()['Idempotency-Key']; });
+  const same = { headers: v => ({ 'Idempotency-Key': v.payKey }) };
+  await pay('결제', 'a', '0001', same);
+  await pay('같은 키로 다시 결제', 'a', '0001', same);
+  await act('같은 키로 다른 금액', 'a', '/payment', () => ({ total: 1, cardToken: 'practice-card-0001' }), same);
+  await pay('이미 발권한 예약 결제', 'a');
+  await act('발권한 예약 취소', 'a', '/cancel');
+  await act('발권한 예약의 결제 전 변경', 'a', '/segments/1', v => seg(v.out, 'Y'));
+  await ask('무효로 돌려받을 돈', 'a', '/void');
+  await ask('환불로 돌려받을 돈', 'a', '/refund');
+
+  const quote = (name, no, to, keep) => ask(name, 'a', v => `/segments/${no}/reissue?lastName=KIM&flightId=${to(v)[0]}&bookingClass=${to(v)[1]}`, { keep });
+  await quote('더 비싼 등급으로 바꿀 때 낼 돈', 1, v => [v.out2, 'Y'], (v, r) => { v.up = r.charge; });
+  await quote('특가로 바꿀 때 낼 돈', 1, v => [v.out2, 'K']);
+  await quote('같은 편으로 바꿀 때 낼 돈', 1, v => [v.out, 'M']);
+  await quote('노선이 다른 편으로 바꿀 때 낼 돈', 1, v => [v.back, 'M']);
+  const change = (name, no, to, body, more) => act(name, 'a', `/segments/${no}/reissue`, v => ({ ...seg(...to(v)), ...body(v) }), { headers: () => key(), ...more });
+  const up = v => [v.out2, 'Y'];
+  await change('금액이 다른 재발행', 1, up, () => ({ expectedCharge: 1, cardToken: 'practice-card-0001' }));
+  await change('카드 없는 재발행', 1, up, v => ({ expectedCharge: v.up }));
+  await change('재발행 결제를 거절', 1, up, v => ({ expectedCharge: v.up, cardToken: 'practice-card-0002' }));
+  await read('재발행이 거절된 뒤의 예약', 'a');
+  await change('돈을 더 내는 재발행', 1, up, v => ({ expectedCharge: v.up, cardToken: 'practice-card-0001' }));
+  await ask('재발행한 항공권을 무효로', 'a', '/void');
+  await quote('더 싼 등급으로 바꿀 때 돌려받을 돈', 1, v => [v.out, 'M'], (v, r) => { v.down = r.charge; });
+  await change('돈을 돌려받는 재발행', 1, v => [v.out, 'M'], v => ({ expectedCharge: v.down }));
+  await ask('재발행한 뒤 환불로 돌려받을 돈', 'a', '/refund', { keep: (v, r) => { v.refund = r.total; } });
+  await act('금액이 다른 환불', 'a', '/refund', () => ({ expectedRefund: 1 }));
+  await act('환불', 'a', '/refund', v => ({ expectedRefund: v.refund }));
+  await act('환불을 다시 누르기', 'a', '/refund', v => ({ expectedRefund: v.refund }));
+  await ask('환불한 예약의 환불 금액', 'a', '/refund');
+  await act('환불한 예약 취소', 'a', '/cancel');
+
+  await book('한 명 예약', 'b', v => [seg(v.out, 'Y')], ME);
+  await ask('결제 전에 무효 금액 묻기', 'b', '/void');
+  await pay('한 명 결제', 'b');
+  await act('무효', 'b', '/void');
+  await act('무효를 다시 누르기', 'b', '/void');
+  await book('특가 예약', 'c', v => [seg(v.cheap, 'K')], ME);
+  await pay('특가 결제', 'c');
+  await ask('특가의 환불 금액', 'c', '/refund');
+  await ask('특가를 바꿀 때 낼 돈', 'c', v => `/segments/1/reissue?lastName=KIM&flightId=${v.out2}&bookingClass=Y`);
+  await act('특가 무효', 'c', '/void');
+  await book('취소할 예약', 'd', v => [seg(v.out, 'M')], ME);
+  await act('취소', 'd', '/cancel');
+  await act('취소를 다시 누르기', 'd', '/cancel');
+  await pay('취소한 예약 결제', 'd');
+  await book('단체 예약', 'e', v => [seg(v.out, 'Y')], Array(8).fill(ME[0]));
+  await act('단체 예약 취소', 'e', '/cancel');
+}
+
+/** 답이 오지 않은 결제. 30초가 지나면 결제 회사에 다시 물어 끝낸다. */
+async function unanswered() {
+  for (const [id, card] of [['paid3', '0003'], ['paid4', '0004']]) {
+    await book(`답이 없을 결제(${card})의 예약`, id, v => [seg(v.out, 'Y')], ME);
+    await pay(`답이 없는 결제(${card})`, id, card);
+    await act(`답을 기다리는 예약 취소(${card})`, id, '/cancel');
+    await ask(`답을 기다리는 예약 무효(${card})`, id, '/void');
+  }
+  for (const id of ['paid3', 'paid4']) {
+    for (let tries = 0; tries < 90; tries++) {
+      const now = await Promise.all(sides.map(({ v, call }) => call('GET', `/pnrs/${v[id]}?lastName=KIM`, {})));
+      if (now.every(r => r.body.status !== 'TICKETING')) break;
+      await sleep(1000);
+    }
+    await read(`답이 없던 결제가 끝난 뒤(${id === 'paid3' ? '승인' : '승인 안 됨'})`, id, { skip: ['issuedAt'] });
+  }
+}
+
+async function waiting() {
+  await book('남은 특가 4석을 모두 예약', 'f', v => [seg(v.cheap2, 'K')], Array(4).fill(ME[0]));
+  await refuse('매진된 등급 예약', v => [seg(v.cheap2, 'K')], ME);
+  await step('매진된 등급의 표시', 'GET', v => `/flights?origin=GMP&destination=CJU&date=${v.cheap2Day}&seats=1`);
+  await book('대기 예약', 'g', v => [seg(v.cheap2, 'K')], WE, { waitlist: true });
+  await act('확정되지 않은 예약 결제', 'g', '/payment', () => ({ total: 1, cardToken: 'practice-card-0001' }), { headers: () => key() });
+  await act('좌석을 돌려주는 취소', 'f', '/cancel');
+  await sleep(1500);
+  await read('대기에서 확정된 예약', 'g');
+  await step('직원이 볼 일', 'GET', '/work', { loose: true });
+  await act('확정된 예약 취소', 'g', '/cancel');
+}
+
+async function boarding() {
+  await book('곧 떠나는 편 예약', 'h', v => [seg(v.soon, 'Y')], [...WE, { ...FAMILY[3], associatedAdult: 2 }]);
+  const seats = (...wishes) => () => ({ seats: wishes.map(([passengerNo, seatNo]) => ({ passengerNo, seatNo })) });
+  const sit = (name, id, body, more) => act(name, id, '/segments/1/check-in', body, more);
+  await sit('결제 전에 수속', 'h', seats([1, null]));
+  await pay('곧 떠나는 편 결제', 'h');
+  await ask('좌석표', 'h', '/segments/1/seats', { keep: (v, r) => { v.map = r; } });
+  await ask('없는 구간의 좌석표', 'h', '/segments/7/seats');
+  const all = Array.from({ length: Math.floor(real.v.map.capacity / 6) }, (_, i) => i + 1).filter(row => row !== real.v.map.exitRow).flatMap(row => ['A', 'B', 'C', 'D', 'E', 'F'].map(c => row + c));
+  const free = all.filter(no => sides.every(({ v }) => !v.map.taken.includes(no)));
+  const exit = ['A', 'B', 'C', 'D', 'E', 'F'].map(c => real.v.map.exitRow + c).filter(no => sides.every(({ v }) => !v.map.taken.includes(no)));
+  await sit('없는 자리', 'h', seats([1, '99A']));
+  await sit('없는 승객', 'h', seats([9, null]));
+  await sit('유아에게 자리', 'h', seats([3, null]));
+  await sit('한 승객에게 두 자리', 'h', seats([1, free[0]], [1, free[1]]));
+  if (exit.length) {
+    await sit('돕겠다고 하지 않고 비상구 옆자리', 'h', seats([1, exit[0]]));
+    await sit('유아를 안고 비상구 옆자리', 'h', () => ({ ...seats([2, exit[0]])(), helpsAtExit: true }));
+  }
+  await sit('자리를 골라 수속', 'h', seats([1, free[0]], [2, free[1]]));
+  await ask('탑승권', 'h', '/segments/1/passes', { keep: (v, r) => { v.old = r[0].code; } });
+  await ask('수속한 뒤 환불', 'h', '/refund');
+  await sit('자리 바꾸기', 'h', seats([1, free[2]]));
+  await ask('자리를 바꾼 탑승권', 'h', '/segments/1/passes', { keep: (v, r) => { v.pass = r[0].code; } });
+  await book('같은 편의 다른 손님', 'i', v => [seg(v.soon, 'Y')], ME);
+  await pay('다른 손님 결제', 'i');
+  await sit('남이 앉은 자리', 'i', seats([1, free[2]]));
+  await step('탑승구 화면', 'GET', v => `/gates/${v.soon}`, { loose: true });
+  await step('없는 편의 탑승구', 'GET', '/gates/999999999');
+  const scan = (name, code, flight = v => v.soon) => step(name, 'POST', v => `/gates/${flight(v)}/scan`, { body: v => ({ code: code(v) }) });
+  await scan('탑승권이 아닌 코드', () => 'HELLO');
+  await scan('바꾸기 전 자리의 탑승권', v => v.old);
+  await scan('다른 비행기의 탑승구', v => v.pass, v => v.out);
+  await scan('탑승', v => v.pass);
+  await scan('같은 탑승권을 다시', v => v.pass);
+  await sit('탄 뒤에 자리 바꾸기', 'h', seats([1, free[3]]));
+  await act('탄 뒤에 수속 취소', 'h', '/segments/1/check-in/undo');
+  await sit('앞자리부터 맡기기', 'i', seats([1, null]), { skip: ['seatNo'] });
+  await act('수속 취소', 'i', '/segments/1/check-in/undo');
+  await act('수속을 취소한 뒤 무효', 'i', '/void');
+  await book('먼 날의 예약', 'j', v => [seg(v.out, 'Y')], ME);
+  await pay('먼 날의 결제', 'j');
+  await sit('아직 열리지 않은 수속', 'j', seats([1, null]));
+}
+
+async function disruption() {
+  const tell = (name, what, body, flight = v => v.lost) => step(name, 'POST', v => `/operations/flights/${flight(v)}/${what}`, { body: () => ({ reason: 'WEATHER', ...body }) });
+  const settled = async () => { for (let i = 0; i < 60; i++) { await sleep(500); if ((await Promise.all(sides.map(({ v, call }) => call('GET', `/operations/${v.lostDay}`, {})))).every(r => r.body.flights.every(f => !f.remaining))) return; } };
+  await book('결항할 편에 이어지는 왕복', 'k', v => [seg(v.lost, 'Y'), seg(v.lostBack, 'Y')], WE);
+  await pay('왕복 결제', 'k');
+  await book('결항할 편의 결제 전 예약', 'l', v => [seg(v.lost, 'M')], ME);
+  await tell('20분 지연', 'delay', { minutes: 20 });
+  await tell('같은 지연을 다시', 'delay', { minutes: 20 });
+  await read('20분 늦어진 예약', 'k');
+  await tell('90분 지연', 'delay', { minutes: 90 });
+  await settled();
+  await read('90분 늦어진 예약', 'k');
+  await read('90분 늦어진 결제 전 예약', 'l');
+  await tell('결항', 'cancel', { reason: 'MAINTENANCE' });
+  await tell('결항을 다시', 'cancel');
+  await tell('결항한 편을 지연', 'delay', { minutes: 30 });
+  await refuse('결항한 편 예약', v => [seg(v.lost, 'Y')], ME);
+  await settled();
+  await read('다른 편으로 옮겨진 예약', 'k');
+  await read('결항으로 닫힌 예약', 'l');
+  await pay('결항으로 닫힌 예약 결제', 'l');
+  await step('그날의 운항', 'GET', v => `/operations/${v.lostDay}`, { loose: true });
+  await ask('결항을 겪은 예약의 환불 금액', 'k', '/refund', { keep: (v, r) => { v.kRefund = r.total; } });
+  await ask('결항을 겪은 예약을 바꿀 때 낼 돈', 'k', v => `/segments/2/reissue?lastName=KIM&flightId=${v.lostBack2}&bookingClass=Y`);
+  await act('결항을 겪은 예약 환불', 'k', '/refund', v => ({ expectedRefund: v.kRefund }));
+}
+
+async function sale() {
+  const skip = ['departureAt', 'arrivalAt', 'checkIn'];   // 먼저 연 연습 특가가 있으면 그 뒤의 시각에 뜬다
+  await step('특가 열기', 'POST', '/practice/sales', { skip, body: () => ({ flights: 2, seats: 2, opensInSeconds: 3, minutes: 5, admitLimit: 1 }), keep: (v, r) => { v.sale = r.sale.id; v.special = r.items[0].flightId; } });
+  await step('특가 목록', 'GET', '/sales', { loose: true });
+  await step('특가 화면', 'GET', v => `/sales/${v.sale}`, { skip });
+  await step('없는 특가', 'GET', '/sales/999999');
+  await step('열리기 전에 줄서기', 'POST', v => `/sales/${v.sale}/line`, { skip: ['열립니다'] });
+  await step('열리기 전에 예약', 'POST', '/pnrs', { headers: () => key(), body: v => order([seg(v.special, 'K')], ME), skip: ['열립니다'] });
+  await sleep(4000);
+  await refuse('줄을 서지 않고 예약', v => [seg(v.special, 'K')], ME);
+  await step('첫 손님이 줄서기', 'POST', v => `/sales/${v.sale}/line`, { keep: (v, r) => { v.first = r.token; } });
+  await step('둘째 손님이 줄서기', 'POST', v => `/sales/${v.sale}/line`, { keep: (v, r) => { v.second = r.token; } });
+  await step('첫 손님의 차례', 'GET', v => `/sales/${v.sale}/line/${v.first}`);
+  const buy = (name, id, token, party) => step(name, 'POST', '/pnrs', { headers: v => ({ ...key(), 'X-Line-Token': v[token] }), body: v => order([seg(v.special, 'K')], party), keep: (v, r) => { v[id] = r.locator; }, skip });
+  await buy('기다리는 손님이 예약', 'x', 'second', ME);
+  await buy('첫 손님이 예약', 'm', 'first', WE);
+  await step('예약을 마친 표', 'GET', v => `/sales/${v.sale}/line/${v.first}`);
+  await step('둘째 손님의 차례', 'GET', v => `/sales/${v.sale}/line/${v.second}`);
+  await step('모르는 표', 'GET', v => `/sales/${v.sale}/line/${crypto.randomUUID()}`);
+  await act('특가 예약 취소', 'm', '/cancel', undefined, { skip });
+}
+
+async function office() {
+  await step('어제 정산', 'GET', `/settlements/${day(-1)}`, { loose: true });
+  await step('오늘 정산', 'GET', `/settlements/${day(0)}`, { loose: true });
+  await step('끝나지 않은 날 닫기', 'POST', `/settlements/${day(0)}/close`);
+}
+
+/** AIR의 말은 견주지 않는다. 진짜는 제미나이가 쓰기 때문이다. 예약을 보여 주고 제안을 누르는 규칙과 메모리만 견준다. */
+async function agent() {
+  const talk = path => v => `/agent/conversations/${v.talk}${path}`, card = { cardToken: 'practice-card-0001' };
+  await step('AIR와 대화 시작', 'POST', '/agent/conversations', { keep: (v, r) => { v.talk = r.id; } });
+  await book('AIR에게 보여 줄 예약', 'n', v => [seg(v.out, 'Y')], ME);
+  await step('성이 다른 예약을 보여 주기', 'POST', talk('/bookings'), { body: v => ({ locator: v.n, lastName: 'LEE' }) });
+  await step('예약을 보여 주기', 'POST', talk('/bookings'), { body: v => ({ locator: v.n, lastName: 'KIM' }) });
+  await step('탈 사람 정하기', 'PUT', talk('/travellers'), { body: () => ({ passengers: ME, contactPhone: '010-0000-0000' }) });
+  await step('카드 없이 없는 제안을 누르기', 'POST', talk('/confirm'), { body: () => ({ token: crypto.randomUUID() }) });
+  await step('없는 제안을 누르기', 'POST', talk('/confirm'), { body: () => ({ token: crypto.randomUUID(), ...card }) });
+  await step('없는 대화', 'POST', `/agent/conversations/${crypto.randomUUID()}/bookings`, { body: v => ({ locator: v.n, lastName: 'KIM' }) });
+  await step('규칙 메모리', 'GET', '/agent/memory', { see: r => r.notes.filter(note => note.kind === 'SPEC') });
+  await step('없는 질문에 답하기', 'POST', '/agent/memory/gaps/999999999/answer', { body: () => ({ title: '제목', body: '내용' }) });
+  await step('없는 질문 지우기', 'POST', '/agent/memory/gaps/999999999/reject');
+}
+
+const FAR = [22, 23, 24, 25, 26, 27, 21, 20], hour = f => Number(f.departureAt.slice(11, 13));
+const out = await choose('out', 'GMP', 'CJU', FAR, 'Y', 9, f => hour(f) < 9, true);
+const n = (Date.parse(out.day) - Date.parse(day(0))) / 86400000;
+real.v.far = trial.v.far = out.day;
+await choose('out2', 'GMP', 'CJU', [n], 'Y', 9, f => hour(f) === 12);
+await choose('back', 'CJU', 'GMP', [n + 1], 'M', 4, f => hour(f) === 14);
+await choose('late', 'GMP', 'CJU', [n + 1, n + 2], 'Y', 4, f => f.departureAt > `${day(n + 1)}T15`);
+const cheap = await choose('cheap2', 'GMP', 'CJU', [...FAR, 19, 18, 17, 16, 28], 'K', 4, undefined, true);
+await choose('cheap', 'GMP', 'CJU', FAR, 'K', 1, f => f.flightId !== real.v.cheap2);
+real.v.cheap2Day = trial.v.cheap2Day = cheap.day;
+await choose('soon', 'GMP', 'CJU', [0, 1], 'Y', 4, f => f.departureAt > kst(70) && f.departureAt < kst(23 * 60));
+const lost = await choose('lost', 'GMP', 'CJU', FAR.map(d => d + 1).filter(d => d !== n && day(d) !== cheap.day), 'Y', 9, f => hour(f) === 12);
+real.v.lostDay = trial.v.lostDay = lost.day;
+const l = (Date.parse(lost.day) - Date.parse(day(0))) / 86400000;
+await choose('next', 'GMP', 'CJU', [l], 'Y', 9, f => hour(f) === 18);
+await choose('lostBack', 'CJU', 'GMP', [l + 1], 'Y', 4, f => hour(f) === 14);
+await choose('lostBack2', 'CJU', 'GMP', [l + 1], 'Y', 4, f => hour(f) === 20);
+
+const start = Date.now();
+await finding();
+await Promise.all([booking().then(ticketing), unanswered(), waiting(), boarding(), disruption(), sale(), office(), agent()]);   // 서로 다른 예약을 쓰므로 함께 돌린다
+console.log(`\n요청 ${asked}개를 ${Math.round((Date.now() - start) / 1000)}초 동안 두 쪽에 보냈고, 답이 다른 것은 ${wrong}개입니다.`);
+process.exit(wrong ? 1 : 0);

@@ -112,16 +112,18 @@ export async function press(button, message, work) {
   }
 }
 
-const PAGES = [['/', '예약'], ['/sale.html', '특가'], ['/trip.html', '내 예약'], ['/air.html', 'AIR에게 묻기'], ['/desk.html', '직원']];
+// 주소는 모두 상대 주소로 적는다. 서버가 아니라 정적 파일로 올린 체험판(trial/)에서도 같은 화면을 쓴다.
+const PAGES = [['index.html', '예약'], ['sale.html', '특가'], ['trip.html', '내 예약'], ['air.html', 'AIR에게 묻기'], ['desk.html', '직원']];
+const here = location.pathname.split('/').pop() || 'index.html';
 
 /** 모든 화면의 위쪽. */
 export function header() {
   document.body.prepend(
     make('p', { class: 'notice' }, make('span', { class: 'wrap', style: 'display:block' }, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다.')),
     make('header', { class: 'wrap top' },
-      make('a', { class: 'name', href: '/' }, 'ZX항공'),
+      make('a', { class: 'name', href: 'index.html' }, 'ZX항공'),
       make('nav', { 'aria-label': '화면' }, PAGES.map(([path, name]) =>
-        make('a', { href: path, 'aria-current': location.pathname === path || (path === '/' && location.pathname === '/index.html') ? 'page' : null }, name)))));
+        make('a', { href: path, 'aria-current': path === here ? 'page' : null }, name)))));
 }
 
 /** 방금 만든 예약을 다음 화면에서 바로 열 수 있게 이 탭에만 적어 둔다. */

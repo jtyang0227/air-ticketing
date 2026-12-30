@@ -340,7 +340,7 @@ async function book(form, segments, total, waiting) {
     goTo(find('#changed'));
     return;
   }
-  location.href = '/trip.html';
+  location.href = 'trip.html';
 }
 
 /** 고르는 사이에 좌석이나 값이 달라졌다는 답. */

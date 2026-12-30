@@ -114,7 +114,7 @@ function lineButton() {
 
 function soldOut() {
   const waited = place?.ahead ? `내 앞에 ${place.ahead.toLocaleString('ko-KR')}명이 남아 있었습니다. ` : '';
-  say('모두 팔렸습니다', `${waited}기다려도 살 수 없는 줄에 세워 두지 않고 바로 알려 드립니다.`, make('div', { class: 'actions' }, make('a', { class: 'button quiet', href: '/' }, '일반 운임으로 찾아보기')));
+  say('모두 팔렸습니다', `${waited}기다려도 살 수 없는 줄에 세워 두지 않고 바로 알려 드립니다.`, make('div', { class: 'actions' }, make('a', { class: 'button quiet', href: 'index.html' }, '일반 운임으로 찾아보기')));
   form.hidden = true;
   find('#practice').hidden = false;
   drawSeats();
@@ -139,7 +139,7 @@ async function choose(item) {
       const pnr = await api('POST', '/pnrs', wish, { 'X-Line-Token': place.token, ...key(wish) });
       remember(pnr.locator, lastName);
       sessionStorage.removeItem('line-' + view.sale.id);
-      location.href = '/trip.html';
+      location.href = 'trip.html';
     });
   } }, make('div', { class: 'fields', style: 'max-width: 640px' }, field('성', { name: 'last', pattern: '[A-Za-z]{1,40}', placeholder: 'HONG' }), field('이름', { name: 'first', pattern: '[A-Za-z ]{1,40}', placeholder: 'GILDONG' }),
     field('연락처', { name: 'phone', pattern: '[0-9+\\-]{8,20}', placeholder: '010-0000-0000' })), make('div', { class: 'actions' }, button, problem)));
@@ -152,7 +152,7 @@ find('#open').addEventListener('submit', event => {
   press(find('#open button'), find('#problem'), async () => {
     const board = await api('POST', '/practice/sales', { flights: 2, seats: Number(data.get('seats')), opensInSeconds: 10, minutes: 10, admitLimit: 10 });
     await api('POST', `/practice/sales/${board.sale.id}/crowd`, { people: Number(data.get('people')), overSeconds: 10 });
-    location.href = '/sale.html?id=' + board.sale.id;
+    location.href = 'sale.html?id=' + board.sale.id;
   });
 });
 

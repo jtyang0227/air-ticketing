@@ -91,7 +91,7 @@ function proposal(p) {
     const pnr = await tell('POST', '/confirm', { token: p.token, cardToken: card ? cardToken(card) : null });
     const owner = pnr.passengers[0].lastName;
     remember(pnr.locator, owner);
-    fill(box, make('p', {}, pnr.status === 'TICKETING' ? '결제 결과를 확인하고 있습니다. 예약 화면에서 이어서 볼 수 있습니다. ' : done + ' ', make('a', { href: '/trip.html' }, `예약 ${pnr.locator} 보기`)));
+    fill(box, make('p', {}, pnr.status === 'TICKETING' ? '결제 결과를 확인하고 있습니다. 예약 화면에서 이어서 볼 수 있습니다. ' : done + ' ', make('a', { href: 'trip.html' }, `예약 ${pnr.locator} 보기`)));
   }) }, name);
   const box = make('div', { class: 'proposal' }, make('p', {}, make('b', {}, `예약 ${p.locator}`), `. ${amount}${clock(p.expiresAt)}까지 누를 수 있습니다.`), card, make('div', { class: 'actions' }, button, wrong));
   return box;

@@ -198,7 +198,7 @@ tr.old td { color: var(--soft); }
 #plane { margin-top: 28px; }
 .legend { display: flex; gap: 20px; margin-top: 12px; }
 .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
-#practice { margin-top: 12px; display: flex; gap: 20px; }
+p#practice { margin-top: 12px; display: flex; gap: 20px; }
 .waiting { columns: 4 200px; }
 .waiting li { padding: 4px 0; }
 
