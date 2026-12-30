@@ -9,7 +9,8 @@ import { next, now, nowMs, s, schedule, scheduleAt, when } from './state.js';
 import { exchange } from './tickets.js';
 import { addDays, dayOf, plus, words } from './time.js';
 
-const WAIVED_DELAY = 60;   // 이만큼 늦어지면 수수료 없이 바꾸거나 모두 돌려받을 수 있다
+export const TOLD_DELAY = 30;     // 이만큼 늦어지면 문자로 알린다
+export const WAIVED_DELAY = 60;   // 이만큼 늦어지면 수수료 없이 바꾸거나 모두 돌려받을 수 있다
 const WITHIN = 24 * 60;    // 원래 시각에서 이 안에 뜨는 편으로만 옮긴다
 const EACH = 120;          // 진짜 서버보다 천천히, 예약 하나에 0.12초씩 처리해 줄어드는 것이 보이게 한다
 
@@ -53,7 +54,7 @@ const on = (p, flightId) => p.segments.findIndex(x => x.flightId === flightId) +
 function untouched(d) {
   const told = p => s.disruptions.some(o => o.flightId === d.flightId && o.done[p.locator]);
   const wanted = ['HELD', 'TICKETED', 'TICKETING', ...(d.kind === 'CANCEL' ? ['WAITLISTED'] : [])];
-  return byTime().filter(p => wanted.includes(p.status) && on(p, d.flightId) && !d.done[p.locator] && (d.kind === 'CANCEL' || d.delayMinutes >= 30 || told(p)));
+  return byTime().filter(p => wanted.includes(p.status) && on(p, d.flightId) && !d.done[p.locator] && (d.kind === 'CANCEL' || d.delayMinutes >= TOLD_DELAY || told(p)));
 }
 
 when('rebook', ({ flightId }) => {

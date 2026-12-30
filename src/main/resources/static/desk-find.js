@@ -1,4 +1,4 @@
-import { AIRPORT, COUPON, STATUS, TICKET, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, press, remember, sub, ticketNumber, won } from './common.js';
+import { AIRPORT, STATUS, TICKET, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, press, remember, ride, sub, ticketNumber, won } from './common.js';
 
 header();
 
@@ -37,7 +37,7 @@ async function show(locator) {
   const { pnr, history } = await api('GET', `/desk/pnrs/${locator}`);
   if (opened !== locator) return;
   const person = p => make('tr', {}, make('td', {}, `${p.lastName} ${p.firstName}`, sub(TYPE[p.type])), make('td', { class: 'num' }, pnr.tickets.filter(t => t.passengerNo === p.passengerNo).map(t =>
-    make('span', { class: t.status === 'ISSUED' ? 'line' : 'line soft' }, ticketNumber(t.ticketNo), sub(t.status === 'ISSUED' ? t.coupons.map(c => `${c.flightNo} ${COUPON[c.status] ?? c.status}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', ') : TICKET[t.status])))));
+    make('span', { class: t.status === 'ISSUED' ? 'line' : 'line soft' }, ticketNumber(t.ticketNo), sub(t.status === 'ISSUED' ? t.coupons.map(c => `${c.flightNo} ${ride(c, pnr.segments)}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', ') : TICKET[t.status])))));
   fill(box,
     make('h2', { style: 'margin-top: 56px' }, `예약 ${pnr.locator}, ${state(pnr)}`),
     make('p', { style: 'margin-top: 8px' }, `연락처 ${pnr.contactPhone}. `, pnr.status === 'HELD' && `${moment(pnr.ticketingLimit)}까지 결제해야 합니다. `,

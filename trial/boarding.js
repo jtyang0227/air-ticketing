@@ -1,12 +1,13 @@
 // 탑승 수속과 탑승구. 진짜 서버의 boarding 패키지다.
 import { age, flightOf, requireFlying, segmentOf } from './bookings.js';
-import { capacity, existing, guests, leaves } from './flights.js';
+import { CHECK_IN_CLOSES, CHECK_IN_OPENS, capacity, existing, guests, leaves } from './flights.js';
 import { conflict, invalid } from './refusal.js';
 import { now, s, scheduleAt, when } from './state.js';
 import { live } from './tickets.js';
 import { dayOf, plus } from './time.js';
 
 const LETTERS = 'ABCDEF';
+export const EXIT_ROW_AGE = 15;
 const rowOf = seatNo => parseInt(seatNo, 10);
 const exitRow = seats => Math.floor((Math.floor(seats / LETTERS.length) + 1) / 2);
 export const seatsOf = seats => Array.from({ length: seats }, (_, i) => `${Math.floor(i / LETTERS.length) + 1}${LETTERS[i % LETTERS.length]}`);
@@ -31,8 +32,8 @@ function open(p, segmentNo) {
   if (p.status !== 'TICKETED') throw conflict('NOT_TICKETED', '항공권이 나온 예약만 탑승 수속을 할 수 있습니다.');
   const f = flightOf(segmentOf(p, segmentNo));
   requireFlying(f);
-  if (now() < plus(f.departureAt, -24 * 60)) throw conflict('CHECK_IN_NOT_OPEN', '탑승 수속은 출발 24시간 전에 열립니다.');
-  if (now() > plus(leaves(f), -30)) throw conflict('CHECK_IN_CLOSED', '탑승 수속은 출발 30분 전에 끝났습니다.');
+  if (now() < plus(f.departureAt, -CHECK_IN_OPENS)) throw conflict('CHECK_IN_NOT_OPEN', '탑승 수속은 출발 24시간 전에 열립니다.');
+  if (now() > plus(leaves(f), -CHECK_IN_CLOSES)) throw conflict('CHECK_IN_CLOSED', '탑승 수속은 출발 30분 전에 끝났습니다.');
   return f;
 }
 
@@ -43,7 +44,7 @@ export function checkIn(p, segmentNo, wishes, helpsAtExit) {
   const seats = choose(people, wishes, f, helpsAtExit);
   let last = Math.max(0, ...sitting(f.flightId).map(({ who }) => who.coupon.seat.sequenceNo));
   for (const [who, seatNo] of seats) {
-    who.coupon.seat = { seatNo, sequenceNo: who.coupon.seat?.sequenceNo ?? ++last, boardedAt: null };
+    who.coupon.seat = { seatNo, sequenceNo: who.coupon.seat?.sequenceNo ?? ++last, checkedInAt: now(), boardedAt: null };
     who.coupon.status = 'CKIN';
   }
   people.filter(i => adultNo(i) && [...seats.keys()].some(a => a.passengerNo === adultNo(i))).forEach(i => { i.coupon.status = 'CKIN'; });
@@ -89,7 +90,7 @@ function choose(people, wishes, f, helps) {
 
 function requireHelper(who, people, f, helps) {
   const holds = people.some(x => adultNo(x) === who.passengerNo);
-  if (who.type !== 'ADULT' || holds || (who.birthDate && age(who.birthDate, dayOf(f.departureAt)) < 15)) throw conflict('EXIT_ROW', '비상구 옆자리에는 유아를 안지 않은 15세 이상만 앉을 수 있습니다.');
+  if (who.type !== 'ADULT' || holds || (who.birthDate && age(who.birthDate, dayOf(f.departureAt)) < EXIT_ROW_AGE)) throw conflict('EXIT_ROW', '비상구 옆자리에는 유아를 안지 않은 15세 이상만 앉을 수 있습니다.');
   if (!helps) throw invalid('EXIT_ROW_CONSENT', '비상구 옆자리에 앉으려면 비상시에 승무원을 돕겠다고 확인해 주셔야 합니다.');
 }
 

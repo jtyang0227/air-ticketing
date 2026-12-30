@@ -1,5 +1,5 @@
 import { boarding, coupons, opened } from './checkin.js';
-import { AIRPORT, COUPON, ITEM, TICKET, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, shortDay, sub, ticketNumber, won } from './common.js';
+import { AIRPORT, ITEM, TICKET, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, ride, shortDay, sub, ticketNumber, won } from './common.js';
 import { cards, cardToken } from './pay.js';
 
 header();
@@ -168,7 +168,7 @@ function people() {
       const tickets = trip.tickets.filter(t => t.passengerNo === p.passengerNo);
       return tickets.length ? tickets.map((t, i) => make('tr', { class: t.status === 'ISSUED' ? null : 'old' }, i ? make('td') : name,
         make('td', { class: 'num' }, ticketNumber(t.ticketNo), t.originalNo && sub('처음 번호 ', ticketNumber(t.originalNo))),
-        make('td', {}, TICKET[t.status] ?? t.status, t.status === 'ISSUED' && sub(t.coupons.map(c => `${c.flightNo} ${COUPON[c.status] ?? c.status}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', '))))) : make('tr', {}, name);
+        make('td', {}, t.coupons.every(c => c.status === 'FLWN') ? '다 씀' : TICKET[t.status], t.status === 'ISSUED' && sub(t.coupons.map(c => `${c.flightNo} ${ride(c, trip.segments)}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', '))))) : make('tr', {}, name);
     }))), trip.tickets.some(t => t.status === 'ISSUED') && make('p', { style: 'margin-top: 16px' }, make('a', { href: 'receipt.html' }, 'e-티켓 확인증 보기')));
 }
 

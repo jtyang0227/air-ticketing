@@ -7,7 +7,8 @@ import { conflict, invalid } from './refusal.js';
 import { next, now, nowMs, s, save, schedule, scheduleAt, today, when } from './state.js';
 import { dayOf } from './time.js';
 
-const FREE_DAYS = 7;       // 결항이나 지연을 겪은 손님이 수수료 없이 바꿀 수 있는 날의 폭
+export const FREE_DAYS = 7;       // 결항이나 지연을 겪은 손님이 수수료 없이 바꿀 수 있는 날의 폭
+const OLD_CARD = '0001';   // 체험판을 열기 전에 산 손님의 카드
 const ASK_AGAIN = 30000;   // 답이 없는 결제는 30초 뒤에 결제 회사에 다시 묻는다
 
 // ---------- 결제 ----------
@@ -31,7 +32,7 @@ function asked(p, amount, key) {
 
 /** 결제 회사 흉내. 카드 끝 네 자리로 상황을 고른다. company는 결제 회사의 장부에 적힌 때다. */
 function approve(p, purpose, amount, card, key, change) {
-  const payment = { id: next(), locator: p.locator, type: 'APPROVE', purpose, amount, key, status: 'REQUESTED', company: null, finishedAt: null, reason: null, change };
+  const payment = { id: next(), locator: p.locator, type: 'APPROVE', purpose, amount, key, cardLast4: card.slice(-4), requestedAt: now(), status: 'REQUESTED', company: null, finishedAt: null, reason: null, change };
   s.payments.push(payment);
   p.status = 'TICKETING';
   if (card.endsWith('0002')) return refused(payment, '카드사가 승인을 거절했습니다.');
@@ -88,10 +89,17 @@ function refund(p, purpose, amount) {
     if (part <= 0) continue;
     paid.returned = (paid.returned ?? 0) + part;
     amount -= part;
-    s.payments.push({ id: next(), locator: p.locator, type: 'CANCEL', purpose, amount: part, status: 'DONE', company: now(), finishedAt: now() });
+    s.payments.push({ id: next(), locator: p.locator, type: 'CANCEL', purpose, amount: part, cardLast4: paid.cardLast4, status: 'DONE', company: now(), finishedAt: now() });
   }
   // 체험판을 열기 전에 산 손님은 결제 기록이 따로 없어서 한 줄로 적는다.
-  if (amount > 0) s.payments.push({ id: next(), locator: p.locator, type: 'CANCEL', purpose, amount, status: 'DONE', company: now(), finishedAt: now() });
+  if (amount > 0) s.payments.push({ id: next(), locator: p.locator, type: 'CANCEL', purpose, amount, cardLast4: OLD_CARD, status: 'DONE', company: now(), finishedAt: now() });
+}
+
+/** 돈이 오간 기록을 먼저 부탁한 것부터. 되지 않은 결제는 직원에게만 보여 준다. */
+export function payments(p, all = false) {
+  const before = p.paidBefore ? [{ id: p.no, type: 'APPROVE', purpose: 'ISSUE', amount: p.paidBefore, status: 'DONE', cardLast4: OLD_CARD, finishedAt: p.bookedAt }] : [];
+  return [...before, ...s.payments.filter(x => x.locator === p.locator && (all || x.status !== 'FAILED'))].map(({ id, type, purpose, amount, status, cardLast4, reason, requestedAt, finishedAt }) =>
+    ({ orderNo: id, type, purpose, amount, status, cardLast4, ...(all ? { reason } : {}), doneAt: finishedAt ?? requestedAt }));
 }
 
 export const sell = (p, kind, amount, more) => s.entries.push({ day: today(), kind, amount, locator: p.locator, ...more });
@@ -106,7 +114,7 @@ function openTickets(p, segmentNos, originals = {}, issuedAt = now()) {
       const { flightId, bookingClass } = p.segments[segmentNo - 1];
       return { couponNo: i + 1, segmentNo, flightId, bookingClass, status: 'OPEN', seat: null };
     });
-    p.tickets.push({ ticketNo: ticketNo(), passengerNo, status: 'ISSUED', originalNo: originals[passengerNo] ?? null, issuedAt, coupons });
+    p.tickets.push({ ticketNo: ticketNo(), passengerNo, status: 'ISSUED', originalNo: originals[passengerNo] ?? null, issuedAt, fareNo: p.priced.length, coupons });
   }
   for (const no of segmentNos) {
     const { flightId } = p.segments[no - 1];

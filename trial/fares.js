@@ -35,8 +35,8 @@ export function rule(basis, category, departure, at = now()) {
 /** 출발한 뒤에도 환불이나 변경이 되는 운임인지. 되지 않으면 타지 않은 손님의 운임은 매출이 된다. */
 export const keepsValue = basis => ['refund', 'change'].some(category => byBasis[basis][category].at(-1)[1] !== null);
 
-export function price(types, segmentNo, { flightId, bookingClass }) {
-  const open = flight(flightId)?.classes[bookingClass], brand = BRANDS[bookingClass];
+export function price(types, segmentNo, { flightId, bookingClass }, open = flight(flightId)?.classes[bookingClass]) {
+  const brand = BRANDS[bookingClass];
   if (!open) throw notFound('CLASS_NOT_FOUND', `그 편에는 ${bookingClass} 등급이 없습니다.`);
   return types.flatMap((type, i) => {
     const amount = { ADULT: open.amount, CHILD: Math.floor(open.amount * brand.childPercent / 10000) * 100, HELD_INFANT: 0 }[type];

@@ -20,8 +20,8 @@ function existing(id) {
 }
 
 const items = sale => sale.flights.map(flightId => {
-  const { flightNo, origin, destination, departureAt, arrivalAt } = flight(flightId);
-  return { flightId, flightNo, origin, destination, departureAt, arrivalAt, bookingClass: 'K', available: available(flightId, 'K') };
+  const { flightNo, origin, destination, departureAt, arrivalAt, classes } = flight(flightId);
+  return { flightId, flightNo, origin, destination, departureAt, arrivalAt, bookingClass: 'K', available: available(flightId, 'K'), amount: classes.K.amount };
 });
 const soldOut = sale => sale.flights.every(flightId => !available(flightId, 'K'));
 
@@ -87,6 +87,7 @@ const admitSoon = sale => schedule(nowMs() + Math.random() * 1000, 'admit', { id
 
 when('admit', ({ id }) => {
   const sale = s.sales[id];
+  if (!sale) return;   // 열기 전에 직원이 취소했다
   letGo(sale);
   if (soldOut(sale)) sale.waiting = sale.waiting.filter(Boolean);
   for (let i = 0; i < sale.waiting.length && i < sale.admitLimit - inside(sale);) {
@@ -125,6 +126,12 @@ function leave(sale, token) {
   admitSoon(sale);
 }
 
+export function newSale(values) {
+  const id = next();
+  s.sales[id] = { id, ...values, waiting: [], guests: 0, inside: {}, seen: {} };
+  return id;
+}
+
 // ---------- 연습 특가 ----------
 
 /** 특가 전용 임시편을 만들고, 몇 초 뒤에 열리는 특가를 하나 연다. */
@@ -137,8 +144,7 @@ export function openSale({ flights, seats, opensInSeconds, minutes, admitLimit }
     s.extra[flightId] = { flightId, flightNo: `ZX9${String(i + 1).padStart(2, '0')}`, origin: 'GMP', destination: 'CJU', departureAt, arrivalAt: plus(departureAt, 70), classes: { K: { capacity: seats, amount: 19900 } } };
     return flightId;
   });
-  const id = next();
-  s.sales[id] = { id, name: '연습 특가', opensAt, closesAt: plus(opensAt, minutes), admitLimit, flights: ids, waiting: [], guests: 0, inside: {}, seen: {} };
+  const id = newSale({ name: '연습 특가', opensAt, closesAt: plus(opensAt, minutes), admitLimit, flights: ids });
   const { sale, items } = board(id);
   return { sale, items };
 }
@@ -151,7 +157,7 @@ export function crowd(id, people, overSeconds) {
 
 when('arrive', ({ id, people, times }) => {
   const sale = s.sales[id], here = Math.round(people / times);
-  if (now() >= sale.closesAt) return;
+  if (!sale || now() >= sale.closesAt) return;
   if (!soldOut(sale)) sale.waiting.push(...Array(here).fill(0));
   if (times > 1) schedule(nowMs() + 100, 'arrive', { id, people: people - here, times: times - 1 });
   schedule(nowMs(), 'admit', { id });

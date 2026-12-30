@@ -2,8 +2,11 @@
 import * as air from './air.js';
 import * as boarding from './boarding.js';
 import * as bookings from './bookings.js';
+import * as desk from './desk.js';
 import * as disruptions from './disruptions.js';
 import { conditions, quote } from './fares.js';
+import { status } from './flights.js';
+import { guide } from './guide.js';
 import * as practice from './practice.js';
 import { Refusal } from './refusal.js';
 import * as sales from './sales.js';
@@ -29,7 +32,9 @@ const flightAt = (p, segmentNo) => bookings.segmentOf(p, Number(segmentNo)).flig
 
 route('GET', '/flights', ({ query }) => bookings.search(query));
 route('GET', '/fares/calendar', ({ query }) => bookings.calendar(query));
+route('GET', '/flights/status', ({ query }) => status(query.date));
 route('GET', '/fare-rules', conditions);
+route('GET', '/guide', guide);
 route('POST', '/quotes', ({ body }) => quote(body.passengers, body.segments));
 
 route('POST', '/pnrs', ({ body, headers }) => {
@@ -45,6 +50,7 @@ booking('GET', '', () => {});
 booking('POST', '/cancel', ({ p }) => bookings.cancel(p));
 booking('POST', '/segments/:segmentNo', ({ p, segmentNo, body }) => bookings.changeSegment(p, segmentNo, { flightId: body.flightId, bookingClass: body.bookingClass }));
 booking('POST', '/payment', ({ p, body, headers }) => { tickets.pay(p, body, headers['Idempotency-Key']); }, paid);
+booking('GET', '/payments', ({ p }) => tickets.payments(p));
 booking('GET', '/void', ({ p }) => ({ total: tickets.voidQuote(p) }));
 booking('POST', '/void', ({ p }) => tickets.voidTickets(p));
 booking('GET', '/refund', ({ p }) => tickets.refundQuote(p));
@@ -82,6 +88,21 @@ route('POST', '/operations/flights/:id/delay', ({ id, body }) => { open(Number(i
 route('GET', '/settlements/:date', ({ date }) => settlement.settlement(date));
 route('POST', '/settlements/:date/close', ({ date }) => settlement.closeDay(date));
 route('GET', '/work', () => s.work);
+
+route('GET', '/desk/pnrs', ({ query }) => desk.search(query));
+route('GET', '/desk/pnrs/:locator', ({ locator }) => {
+  const id = locator.toUpperCase();
+  open(...desk.boughtBefore(id));
+  return desk.open(id);
+});
+route('GET', '/desk/flights', ({ query }) => desk.candidates(query));
+route('GET', '/desk/flights/:id', ({ id }) => { open(Number(id)); return desk.sheet(Number(id)); });
+route('GET', '/desk/flights/:id/passengers', ({ id }) => { open(Number(id)); return desk.boarders(Number(id)); });
+route('POST', '/desk/flights/:id/classes', ({ id, body }) => desk.change(Number(id), body));
+route('GET', '/desk/sales', desk.sales);
+route('POST', '/desk/sales', ({ body }) => desk.openSale(body), 201);
+route('POST', '/desk/sales/:id/close', ({ id }) => desk.closeSale(id));
+
 route('POST', '/work/:id/close', ({ id }) => { s.work = s.work.filter(w => w.id !== Number(id)); });
 
 route('POST', '/agent/conversations', air.start);

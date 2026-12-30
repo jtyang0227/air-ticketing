@@ -4,7 +4,7 @@ export const AIRPORT = { GMP: '김포', PUS: '부산', CJU: '제주' };
 export const TYPE = { ADULT: '어른', CHILD: '어린이', HELD_INFANT: '유아' };
 export const STATUS = { HELD: '결제 전', TICKETING: '결제 확인 중', TICKETED: '항공권 나옴', WAITLISTED: '대기', CANCELLED: '취소됨' };
 export const TICKET = { ISSUED: '쓸 수 있음', EXCHANGED: '새 항공권으로 바꿈', VOID: '무효', REFUNDED: '환불함' };
-export const COUPON = { OPEN: '타기 전', CKIN: '탑승 수속함', LFTD: '탑승함', FLWN: '탑승함', VOID: '무효', RFND: '환불함', EXCH: '바꿈' };
+const COUPON = { OPEN: '타기 전', CKIN: '탑승 수속함', LFTD: '탑승함', FLWN: '탑승함', VOID: '무효', RFND: '환불함', EXCH: '바꿈' };
 export const ITEM = { BP: '공항시설사용료', YQ: '유류할증료', OB: '예매수수료', CP: '변경 수수료' };
 
 export const find = (selector, root = document) => root.querySelector(selector);
@@ -103,6 +103,13 @@ export function later(iso, minutes) {
   const moved = new Date(iso + 'Z');
   moved.setUTCMinutes(moved.getUTCMinutes() + minutes);
   return moved.toISOString().slice(0, 19);
+}
+
+/** 쿠폰 한 장의 상태. 편이 떠났는데 쿠폰이 그대로면 타지 않은 것이다. */
+export function ride(coupon, segments) {
+  const { departureAt, delayMinutes } = segments.find(s => s.segmentNo === coupon.segmentNo);
+  const now = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(' ', 'T');
+  return coupon.status === 'OPEN' && later(departureAt, delayMinutes) <= now ? '타지 않음' : COUPON[coupon.status];
 }
 
 /** 남은 초를 3시간 5분, 4분 20초처럼 적는다. */

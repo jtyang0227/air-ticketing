@@ -1,13 +1,13 @@
 // 찾기, 예약, 대기, 발권 시한. 진짜 서버의 flight와 pnr 패키지다.
 import { BRANDS, adultTotal, inOrder, quote, seated, sum } from './fares.js';
-import { DAYS, MAX_SEATS, SALES_CLOSE, available, existing, flight, flightsOn, lands, leaves, locatorFrom, onSale } from './flights.js';
+import { CHECK_IN_CLOSES, CHECK_IN_OPENS, DAYS, MAX_SEATS, SALES_CLOSE, available, existing, flight, flightsOn, lands, leaves, locatorFrom, onSale } from './flights.js';
 import { conflict, invalid, notFound } from './refusal.js';
 import { next, now, s, schedule, when } from './state.js';
 import { addDays, comma, dayOf, earlier, ms, plus, words } from './time.js';
 
-const GROUP = 7;               // 이 인원부터는 단체로 보고 시한이 지나도 직원에게 먼저 알린다
-const WAIT_CLOSE = 3 * 60;     // 출발이 이만큼 남을 때까지 확정되지 않으면 대기를 거둔다
-const WAIT_HOLD = 2 * 60;      // 대기에서 확정된 손님에게 주는 시간
+export const GROUP = 7;               // 이 인원부터는 단체로 보고 시한이 지나도 직원에게 먼저 알린다
+export const WAIT_CLOSE = 3 * 60;     // 출발이 이만큼 남을 때까지 확정되지 않으면 대기를 거둔다
+export const WAIT_HOLD = 2 * 60;      // 대기에서 확정된 손님에게 주는 시간
 
 // ---------- 찾기 ----------
 
@@ -59,7 +59,7 @@ export function giveBack(seats, count) {
 }
 
 /** 먼저 온 순서로 본다. 인원이 남은 좌석보다 많으면 다음 손님에게 준다. */
-function offer(seat) {
+export function offer(seat) {
   for (const p of byTime().filter(p => p.status === 'WAITLISTED' && same(p.segments[0], seat))) {
     if (available(seat.flightId, seat.bookingClass) < p.seats) continue;
     move(seat, p.seats);
@@ -79,13 +79,17 @@ export const types = p => p.passengers.map(x => x.type);
 export const byTime = () => Object.values(s.pnrs).sort((a, b) => a.bookedAt < b.bookedAt ? -1 : a.bookedAt > b.bookedAt ? 1 : a.no - b.no);
 export const flightOf = segment => flight(segment.flightId);
 
-export const store = (p, items) => Object.assign(p, { items: inOrder(items), total: sum(items) });
+/** 값을 매길 때마다 한 줄씩 남긴다. 직원 화면의 이력에 쓴다. */
+export function store(p, items, at = now()) {
+  Object.assign(p, { items: inOrder(items), total: sum(items) });
+  p.priced.push([at, p.total]);
+}
 const price = p => store(p, quote(types(p), p.segments).items);
 
 export function newPnr(values) {
   let locator = values.locator;
   while (!locator || s.pnrs[locator]) locator = locatorFrom(Math.random);
-  const p = { no: next(), bookedAt: now(), cancelReason: null, ticketingOption: 'DELAY_TO_CANCEL', total: null, refunded: 0, items: [], tickets: [], troubles: [], ...values, locator };
+  const p = { no: next(), bookedAt: now(), cancelReason: null, ticketingOption: 'DELAY_TO_CANCEL', total: null, refunded: 0, items: [], priced: [], tickets: [], troubles: [], works: [], ...values, locator };
   return s.pnrs[locator] = p;
 }
 
@@ -112,7 +116,7 @@ export function book(request, key, guest = false) {
     ticketingOption: !waitlist && count >= GROUP && ticketingMinutes >= 60 ? 'DELAY_TO_QUEUE' : 'DELAY_TO_CANCEL',
     ticketingLimit: waitlist ? plus(departure, -WAIT_CLOSE) : earlier(plus(now(), ticketingMinutes), plus(departure, -SALES_CLOSE)),
     segments: segments.map(({ flightId, bookingClass }) => ({ flightId, bookingClass, waived: false })),
-    passengers: passengers.map((x, i) => ({ passengerNo: i + 1, type: x.type, lastName: x.lastName, firstName: x.firstName, birthDate: x.birthDate ?? null, associatedAdultNo: x.associatedAdult ?? null })),
+    passengers: passengers.map((x, i) => ({ passengerNo: i + 1, type: x.type, lastName: x.lastName.toUpperCase(), firstName: x.firstName.toUpperCase(), birthDate: x.birthDate ?? null, associatedAdultNo: x.associatedAdult ?? null })),
     ...(guest ? { guest } : {}),
   });
   if (!waitlist) store(p, items);
@@ -154,7 +158,7 @@ export function cancel(p) {
 /** 예약을 닫고, 아직 타지 않은 구간의 좌석을 돌려준다. */
 export function close(p, reason, unused) {
   const waiting = p.status === 'WAITLISTED';
-  Object.assign(p, { status: 'CANCELLED', cancelReason: reason });
+  Object.assign(p, { status: 'CANCELLED', cancelReason: reason, cancelledAt: now() });
   if (!waiting) giveBack(unused, p.seats);
 }
 
@@ -189,7 +193,7 @@ function checkPassengers(passengers) {
   return count;
 }
 
-const AGES = { ADULT: [12, 200], CHILD: [0, 12], HELD_INFANT: [0, 2] };
+export const AGES = { ADULT: [12, 200], CHILD: [0, 12], HELD_INFANT: [0, 2] };
 
 /** 나이는 예약하는 날이 아니라 출발하는 날로 따진다. */
 export function age(birthDate, day) {
@@ -271,7 +275,9 @@ export function replaceable(p, segmentNo, to) {
 // ---------- 직원이 볼 일 ----------
 
 export function addWork(kind, locator, note) {
-  if (!s.work.some(w => w.note === note)) s.work.unshift({ id: next(), kind, locator, note, createdAt: now() });
+  if (s.work.some(w => w.note === note)) return;
+  s.work.unshift({ id: next(), kind, locator, note, createdAt: now() });
+  s.pnrs[locator]?.works.push([now(), note]);
 }
 
 // ---------- 화면에 주는 모습 ----------
@@ -280,7 +286,7 @@ export function view(p) {
   const segments = p.segments.map((x, i) => {
     const { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled } = flightOf(x);
     return { segmentNo: i + 1, flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled, bookingClass: x.bookingClass, seats: p.seats, waived: x.waived,
-      checkInFrom: plus(departureAt, -24 * 60), checkInUntil: plus(departureAt, delayMinutes - 30) };
+      checkInFrom: plus(departureAt, -CHECK_IN_OPENS), checkInUntil: plus(departureAt, delayMinutes - CHECK_IN_CLOSES) };
   });
   const tickets = [...p.tickets].sort((a, b) => a.passengerNo - b.passengerNo || (a.ticketNo < b.ticketNo ? -1 : 1)).map(({ ticketNo, passengerNo, status, originalNo, issuedAt, coupons }) => ({ ticketNo, passengerNo, status, originalNo, issuedAt,
     coupons: coupons.map(({ couponNo, segmentNo, flightId, bookingClass, status, seat }) => {

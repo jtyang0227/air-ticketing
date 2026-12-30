@@ -1,7 +1,7 @@
 // 하루 정산. 진짜 서버의 settlement 패키지다.
 // 우리 결제 기록, 결제 회사 기록, 항공권 판매 기록을 나란히 놓고, 태운 만큼만 매출로 넘긴다.
 import { BRANDS, SURCHARGES, adultTotal, keepsValue, rule, sum } from './fares.js';
-import { DAYS, firstDay, flightsOn, guests, leaves } from './flights.js';
+import { DAYS, firstDay, firstFares, flightsOn, guests, leaves } from './flights.js';
 import { conflict } from './refusal.js';
 import { now, s, today } from './state.js';
 import { addDays, dayOf, daysBetween } from './time.js';
@@ -13,7 +13,7 @@ const add = (list, of) => list.reduce((total, x) => total + of(x), 0);
 function before() {
   const days = Array.from({ length: daysBetween(firstDay(), today()) + DAYS }, (_, i) => addDays(firstDay(), i));
   return days.flatMap(flightsOn).flatMap(f => guests(f).flatMap(g => {
-    const { amount } = f.classes[g.bookingClass], paid = adultTotal(amount) * g.seats;
+    const { amount } = firstFares(f.flightId)[g.bookingClass], paid = adultTotal(amount) * g.seats;
     const sold = { day: dayOf(g.boughtAt), kind: 'ISSUE', amount: paid };
     if (!g.refundedAt) return [sold];
     const { allowed, fee } = rule(BRANDS[g.bookingClass].basis, 'refund', f.departureAt, g.refundedAt);
@@ -26,7 +26,7 @@ function before() {
 function earnings(day, sales) {
   const gone = [addDays(day, -1), day].flatMap(flightsOn).filter(f => !f.cancelled && dayOf(leaves(f)) === day);
   const known = gone.filter(f => !s.adopted[f.flightId]).flatMap(f => guests(f).filter(g => !g.refundedAt).map(g => {
-    const { amount } = f.classes[g.bookingClass];
+    const { amount } = firstFares(f.flightId)[g.bookingClass];
     if (g.sitsAt) return { kind: 'FLOWN', count: g.seats, amount: (amount + extra.YQ + extra.OB) * g.seats, airport: extra.BP * g.seats };
     return !keepsValue(BRANDS[g.bookingClass].basis) && { kind: 'NO_SHOW', count: g.seats, amount: (amount + extra.OB) * g.seats, airport: 0 };
   }));

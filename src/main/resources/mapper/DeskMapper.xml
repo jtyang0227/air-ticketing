@@ -45,8 +45,8 @@
              CASE status WHEN 'FAILED' THEN reason ELSE TO_CHAR(card_last4) END
         FROM payment WHERE pnr_id = #{pnrId}
        UNION ALL
-      SELECT issued_at, 4, 0, 'TICKETS', NVL2(original_no, 'AGAIN', 'NEW'), NULL, COUNT(*), NULL
-        FROM ticket WHERE pnr_id = #{pnrId} GROUP BY issued_at, NVL2(original_no, 'AGAIN', 'NEW')
+      SELECT MIN(issued_at), 4, stored_fare_id, 'TICKETS', NVL2(MIN(original_no), 'AGAIN', 'NEW'), NULL, COUNT(*), NULL
+        FROM ticket WHERE pnr_id = #{pnrId} GROUP BY stored_fare_id
        UNION ALL
       SELECT CAST(created_at AS TIMESTAMP(0)), 5, id, 'NOTICE', NULL, CASE WHEN sent_at IS NOT NULL THEN 'SENT' WHEN try_at IS NOT NULL THEN 'WAITING' ELSE 'DROPPED' END, NULL, TO_CHAR(body)
         FROM notice WHERE pnr_id = #{pnrId}

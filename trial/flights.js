@@ -14,6 +14,7 @@ export const DAYS = 30;            // 시간표는 30일 치만 연다
 const HISTORY = 14;                // 체험판을 열기 전에 떠난 편은 두 주 치
 export const SALES_CLOSE = 60;     // 출발 한 시간 전에 판매를 닫는다
 export const MAX_SEATS = 9;
+export const CHECK_IN_OPENS = 24 * 60, CHECK_IN_CLOSES = 30;   // 탑승 수속은 출발 24시간 전부터 30분 전까지
 
 export const firstDay = () => addDays(dayOf(s.born), -HISTORY);
 const down = (amount, unit) => Math.floor(amount / unit) * unit;
@@ -35,6 +36,9 @@ function onTimetable(id) {
   const classes = Object.fromEntries(Object.entries(SEATS).map(([c, capacity]) => [c, { capacity, amount: price[c] }]));
   return { flightId: id, flightNo, origin, destination, departureAt, arrivalAt: plus(departureAt, minutes), classes };
 }
+
+/** 처음 정해 둔 등급별 운임. 체험판을 열기 전에 산 손님은 직원이 운임을 고쳐도 이 값에 산 그대로다. */
+export const firstFares = id => (s.extra[id] ?? onTimetable(id)).classes;
 
 export function flight(id) {
   const found = s.extra[id] ?? onTimetable(id);
@@ -87,6 +91,17 @@ export function guests(f) {
   return known.get(f.flightId);
 }
 
+/** 예약번호로 그 손님을 찾는다. 결항이나 탑승 수속처럼 예약이 있어야 하는 일이 생기기 전까지는 편마다 다시 만들어 본다. */
+export function guestAt(locator) {
+  for (let day = firstDay(); day < addDays(today(), DAYS); day = addDays(day, 1)) {
+    for (const f of flightsOn(day)) {
+      const g = guests(f).find(x => x.locator === locator && !x.refundedAt);
+      if (g) return { f, g };
+    }
+  }
+  return null;
+}
+
 function arrive(f) {
   const roll = dice(f.flightId * 7919), departure = ms(f.departureAt), left = { ...SEATS };
   const last = iso(departure - 90 * 60000), wanted = Math.min(94, Math.round(94 * (0.72 + roll() * 0.3)));
@@ -124,4 +139,19 @@ export function available(id, c) {
 }
 
 export const onSale = f => !f.cancelled && f.departureAt >= plus(now(), SALES_CLOSE);
+/** 운항 조회. 상태는 적어 두지 않고 시각으로 정한다. 지난 날은 보여 주지 않는다. */
+export function status(day) {
+  return day < today() ? [] : flightsOn(day).map(f => {
+    const { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes } = f;
+    return { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, state: stateOf(f) };
+  });
+}
+function stateOf(f) {
+  if (f.cancelled) return 'CANCELLED';
+  if (now() >= lands(f)) return 'ARRIVED';
+  if (now() >= leaves(f)) return 'FLYING';
+  if (now() > plus(leaves(f), -CHECK_IN_CLOSES)) return 'BOARDING';
+  return now() < plus(f.departureAt, -CHECK_IN_OPENS) ? 'SCHEDULED' : 'CHECK_IN';
+}
+
 export const near = (from, to) => Math.abs(daysBetween(dayOf(from), dayOf(to)));

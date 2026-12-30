@@ -1,4 +1,4 @@
-import { AIRPORT, COUPON, ITEM, TYPE, api, clock, fees, fill, find, header, later, make, moment, remembered, shortDay, sub, ticketNumber, won } from './common.js';
+import { AIRPORT, ITEM, TYPE, api, clock, fees, fill, find, header, later, make, moment, remembered, ride, shortDay, sub, ticketNumber, won } from './common.js';
 
 header();
 
@@ -26,7 +26,7 @@ function sheet(pnr, person, ticket, payments, brands) {
         const coupon = flown(s.segmentNo), fare = bought(s);
         const at = (iso, airport) => make('td', { class: 'num' }, AIRPORT[airport], sub(`${shortDay(iso)} `, make('b', {}, clock(later(iso, s.delayMinutes)))));
         return make('tr', {}, make('td', { class: 'num' }, s.flightNo), at(s.departureAt, s.origin), at(s.arrivalAt, s.destination),
-          make('td', {}, brands[fare.code[0]].name, sub(fare.code)), make('td', {}, COUPON[coupon.status] ?? coupon.status, coupon.seatNo && sub(`${coupon.seatNo} 자리`)));
+          make('td', {}, brands[fare.code[0]].name, sub(fare.code)), make('td', {}, ride(coupon, segments), coupon.seatNo && sub(`${coupon.seatNo} 자리`)));
       })))),
     make('div', { class: 'split' },
       make('div', {}, make('h2', {}, '이 항공권의 값'),

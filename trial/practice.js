@@ -1,14 +1,14 @@
 // 연습용 손님. 진짜 서버의 practice 패키지와, 체험판에만 있는 "이미 타고 있던 손님"을 맡는다.
 import { book, flightOf, newPnr, store } from './bookings.js';
 import { checkIn, passes, scan, seatMap, seatsOf } from './boarding.js';
-import { quote } from './fares.js';
-import { SALES_CLOSE, flight, guests, leaves } from './flights.js';
+import { price, sum } from './fares.js';
+import { SALES_CLOSE, firstFares, flight, guests, leaves } from './flights.js';
 import { conflict } from './refusal.js';
 import { nowMs, s, schedule, scheduleAt, when } from './state.js';
 import { alreadyIssued, pay } from './tickets.js';
 import { ms, plus } from './time.js';
 
-const PHONE = '010-0000-0000';
+export const PHONE = '010-0000-0000';
 const GUEST = { type: 'ADULT', lastName: 'GUEST', firstName: 'PRACTICE' };
 
 /**
@@ -20,13 +20,13 @@ export function adopt(flightId) {
   if (!f || s.adopted[flightId]) return;
   s.adopted[flightId] = true;
   for (const g of guests(f).filter(g => !g.refundedAt)) {
-    const seat = { flightId, bookingClass: g.bookingClass }, { items } = quote(Array(g.seats).fill('ADULT'), [seat]);
+    const seat = { flightId, bookingClass: g.bookingClass }, items = price(Array(g.seats).fill('ADULT'), 1, seat, firstFares(flightId)[g.bookingClass]);
     const p = newPnr({
-      locator: g.locator, bookedAt: g.boughtAt, status: 'TICKETED', contactPhone: PHONE, seats: g.seats, guest: true,
+      locator: g.locator, bookedAt: g.boughtAt, status: 'TICKETED', contactPhone: PHONE, seats: g.seats, guest: true, paidBefore: sum(items),
       ticketingLimit: plus(f.departureAt, -SALES_CLOSE), segments: [{ ...seat, waived: false }],
       passengers: Array.from({ length: g.seats }, (_, i) => ({ passengerNo: i + 1, type: 'ADULT', lastName: g.lastName, firstName: 'GUEST', birthDate: null, associatedAdultNo: null })),
     });
-    store(p, items);
+    store(p, items, g.boughtAt);
     alreadyIssued(p, g.boughtAt);
     if (g.sitsAt) {
       scheduleAt(g.sitsAt, 'sit', { locator: p.locator, flightId });
