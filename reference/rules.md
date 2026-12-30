@@ -112,15 +112,15 @@ IATA의 BCBP Implementation Guide 7판(2021-03-02), https://www.iata.org/content
 
 2025년 5월과 12월을 견준 값이다. 조회의 99%쯤을 예약 시스템 밖의 조회 전용 시스템이 답하게 바꿨다고 한다.
 
-> Jeju Air saw dramatic improvements, with the look-to-booked ratio dropping from 1,362:1 to just 10:1.
+> the look-to-booked ratio dropping from 1,362:1 to just 10:1
 
 ### 앞서 쓰던 캐시
 
 항공사가 따로 만들어 국내선에 쓰던 것이다.
 
-> the cache’s low Time to Live (TTL) of just 60 seconds meant frequent refreshes from Navitaire
+> the cache’s low Time to Live (TTL) of just 60 seconds
 
-> This system was not used for international routes due to functional and accuracy issues, such as incorrect tax calculations.
+국제선에는 세금 계산이 맞지 않는 것 같은 문제 때문에 쓰지 못했다고 적혀 있다.
 
 ## 항공매출안내
 
@@ -130,13 +130,13 @@ IATA의 회계 작업반(IAWG)이 항공사를 위해 쓴 IFRS 15(수익을 언�
 
 운송에서 번 돈을 적는 때다(24쪽).
 
-> revenue is recognized over time as the service is consumed by the passenger as provided
+> as the service is consumed by the passenger
 
 ### 대신 받은 돈
 
 손님에게 받아 다른 곳에 내는 세금과 요금은 우리 매출에 넣지 않는다(8쪽).
 
-> collected on behalf of third parties from passengers and remitted by the airline
+> collected on behalf of third parties from passengers
 
 > should be recorded on a net basis under IFRS 15.
 
