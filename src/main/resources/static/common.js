@@ -278,7 +278,11 @@ async function enter() {
     location.replace(pages[0][0]);   // 손님 화면의 ‘직원 화면’은 누구에게나 desk.html이라, 맡은 일의 첫 화면으로 보낸다
     return never;
   }
-  fill(find('.top nav'), pages.map(([path, name]) => link([path, name])));
+  const menu = find('.top nav');
+  fill(menu, pages.map(([path, name]) => link([path, name])));
+  // 휴대전화에서는 메뉴가 옆으로 밀리는 한 줄이라, 지금 화면의 이름이 가운데에 오게 밀어 둔다.
+  const now = menu.querySelector('[aria-current]');
+  menu.scrollLeft += now.getBoundingClientRect().left + (now.offsetWidth - menu.clientWidth) / 2;
   find('.top .side').append(make('span', {}, staff.name), make('button', { type: 'button', class: 'link', onclick: () => leave() }, '나가기'));
   untouched();
   return { ...staff, on: duty => staff.duties.includes(duty) };

@@ -37,8 +37,8 @@ async function operate() {
 function row(f, open) {
   const act = (name, cancel) => make('button', { type: 'button', class: 'link', 'data-key': `${name}${f.flightId}`, 'aria-label': `${f.flightNo}편 ${name}`, onclick: event => ask(event.target.closest('tr'), f, open, cancel) }, name);
   return make('tr', {},
-    make('td', { class: 'num' }, make('b', {}, clock(f.departureAt)), ' ', make('a', { href: `desk-flight.html?flight=${f.flightId}`, 'data-key': `flight${f.flightId}`, title: '이 편 열기' }, f.flightNo), sub(`${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}`)),
-    make('td', { class: 'right' }, `${f.booked}석`, f.checkedIn > 0 && sub(`${f.checkedIn}명 수속`)), make('td', {}, state(f)),
+    make('td', { class: 'num' }, make('b', {}, clock(f.departureAt)), ' ', make('a', { href: `desk-flight.html?flight=${f.flightId}`, 'data-key': `flight${f.flightId}`, title: '이 편 열기' }, f.flightNo), sub(`${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}, `, make('span', { class: 'whole' }, f.aircraft))),
+    make('td', { class: 'right' }, make('span', { class: 'soft whole' }, `${f.seats}석 중`), ` ${f.booked}석`, f.checkedIn > 0 && sub(`${f.checkedIn}명 수속`)), make('td', {}, state(f)),
     make('td', { class: 'right acts' }, flies && open.includes(f) && [act('지연', false), act('결항', true)]));
 }
 

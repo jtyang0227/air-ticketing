@@ -1,11 +1,12 @@
 import { boarding, coupons, opened } from './checkin.js';
-import { AIRPORT, ITEM, TICKET, TYPE, api, bought, clock, dayAfter, dayName, fill, find, flightLine, header, left, make, moment, newKey, press, redraw, remember, remembered, ride, shortDay, speak, sub, ticketNumber, won } from './common.js';
+import { AIRPORT, ITEM, TICKET, TYPE, api, bought, clock, dayAfter, dayName, fill, find, flightLine, header, koreaNow, later, left, make, moment, newKey, press, redraw, remember, remembered, ride, shortDay, speak, sub, ticketNumber, won } from './common.js';
 import { cards, cardToken } from './pay.js';
 import { place } from './seatmap.js';
 
 header();
 
 const FREE_DAYS = 7;   // 결항이나 지연을 겪은 손님이 수수료 없이 바꿀 수 있는 날의 폭
+const TOLD_DELAY = 30;   // 이만큼 늦어지면 문자로 알린다
 const box = find('#trip');
 const message = find('#message');
 let trip, owner, brands, bags, onSale, fixed, timer, rest, told = '';
@@ -60,7 +61,7 @@ async function show(pnr) {
   fill(box,
     make('h2', { class: 'title', 'aria-describedby': 'state' }, heading(trip.segments)),
     make('p', { id: 'state', class: ['TICKETED', 'CANCELLED'].includes(trip.status) ? 'state' : 'state open' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${notPaid ? '조금 전 결제는 되지 않았고 돈도 나가지 않았습니다. ' : ''}${STATE[trip.status]()} `, rest),
-    trip.troubles.length > 0 && trouble(trip.troubles[0]),
+    trouble(),
     gates,
     make('div', { class: 'split' }, make('div', {}, schedule(), extras(), people()), side));
   if (changed) title().scrollIntoView({ block: 'nearest' });   // 아래에서 결제했어도 어떻게 됐는지 바로 보이게 한다
@@ -69,8 +70,8 @@ async function show(pnr) {
 
 /** 기다릴 일이 남은 예약은 시간을 세거나 다시 물어본다. */
 function again() {
-  if (trip.status === 'HELD') countDown();
-  if (trip.status === 'TICKETING') lookAgain(2000);
+  if (trip.status === 'TICKETING' || unsettled()) lookAgain(2000);
+  else if (trip.status === 'HELD') countDown();
 }
 
 function heading([out, back]) {
@@ -86,8 +87,9 @@ function lookAgain(wait) {
     try {
       const found = await read(trip.locator, owner);
       if (JSON.stringify(found) === JSON.stringify(trip)) return again();   // 바뀐 것이 없으면 그대로 둔다. 읽던 곳과 고르던 것이 사라지지 않는다
+      const before = trip.troubles.length;
       await show(found);
-      speak(find('#state').textContent);
+      speak(found.troubles.length > before ? found.troubles[0].message : find('#state').textContent);
     } catch {
       lookAgain(5000);
     }
@@ -102,9 +104,18 @@ function countDown() {
   else lookAgain(5000);
 }
 
+/** 항공사가 결항이나 지연을 알렸는데 이 예약은 아직 처리하지 않은 구간. 먼저 예약한 손님부터 하나씩 처리하므로 막 알린 편은 몇 초가 걸린다. */
+function unsettled() {
+  const wanted = s => s.cancelled || (s.delayMinutes >= TOLD_DELAY && trip.status !== 'WAITLISTED' && koreaNow() < later(s.departureAt, s.delayMinutes));
+  const done = s => trip.troubles.some(t => t.flightNo === s.flightNo && t.departureAt === s.departureAt && (s.cancelled ? t.kind === 'CANCEL' : t.delayMinutes === s.delayMinutes));
+  return trip.status !== 'CANCELLED' && trip.segments.find(s => wanted(s) && !done(s));
+}
+
 /** 결항이나 지연을 알린 문자. 실제 문자는 나가지 않으므로 보냈다고 치는 글을 여기에 보여 준다. */
-function trouble(t) {
-  return make('p', { class: 'state trouble' }, t.message, sub(t.toldAt ? `${moment(t.toldAt)}에 문자로 보낸 글입니다.` : '문자로도 곧 갑니다.'));
+function trouble() {
+  const wait = unsettled(), [t] = trip.troubles;
+  if (wait) return make('p', { class: 'state trouble' }, `${wait.flightNo}편이 ${wait.cancelled ? '결항했습니다' : '늦어졌습니다'}. 먼저 예약하신 분부터 차례로 처리하고 있습니다. 차례가 되면 어떻게 됐는지 여기에 바로 나옵니다.`);
+  return t && make('p', { class: 'state trouble' }, t.message, sub(t.toldAt ? `${moment(t.toldAt)}에 문자로 보낸 글입니다.` : '문자로도 곧 갑니다.'));
 }
 
 // ---------- 일정 ----------
@@ -287,4 +298,6 @@ if (last) {
   find('[name=locator]').value = last.locator;
   find('[name=lastName]').value = last.lastName;
   open(last.locator, last.lastName).then(() => { fold(); if (location.hash) find(location.hash)?.scrollIntoView(); }, error => { message.textContent = error.message; });
+} else {
+  fill(find('#trip'), make('p', { class: 'lead', style: 'margin-top: 32px' }, '이 브라우저에서 한 예약이 아직 없습니다. 예약하면 여기에 바로 나옵니다. ', make('a', { href: 'book.html' }, '항공편 찾기')));
 }

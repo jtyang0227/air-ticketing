@@ -147,7 +147,7 @@ class DisruptionTest extends AirTest {
         assertThat(flightOf(family)).isEqualTo("ZX101");
         Operations board = disruptions.on(day);
         assertThat(board.choosing()).extracting(Operations.Choosing::locator).containsExactly(family.locator());
-        assertThat(board.flights().getFirst()).satisfies(f -> assertThat(List.of(f.booked(), f.remaining(), f.moved(), f.choice())).containsExactly(3, 0, 2, 1));
+        assertThat(board.flights().getFirst()).satisfies(f -> assertThat(List.of(f.seats(), f.booked(), f.remaining(), f.moved(), f.choice())).containsExactly(9, 3, 0, 2, 1));
 
         tickets.reissue(family.locator(), "HONG", 1, new SeatClass(later, "Y"), 0, null);
         assertThat(disruptions.on(day).choosing()).isEmpty();

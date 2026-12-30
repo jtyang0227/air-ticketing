@@ -32,10 +32,11 @@
   <select id="lockIfFree" resultType="study.air.pnr.Pnr$Row"><include refid="row"/> WHERE id = #{id} FOR UPDATE SKIP LOCKED</select>
 
   <select id="segments" resultType="study.air.pnr.Pnr$Segment">
-    SELECT s.segment_no, s.flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, f.delay_minutes,
+    SELECT s.segment_no, s.flight_id, f.flight_no, c.aircraft, f.origin, f.destination, f.departure_at, f.arrival_at, f.delay_minutes,
            NVL2(f.cancelled_at, 1, 0) AS cancelled, s.booking_class, s.seats, s.waived
       FROM pnr_segment s
       JOIN flight f ON f.id = s.flight_id
+      JOIN cabin c ON c.code = f.cabin
      WHERE s.pnr_id = #{pnrId}
      ORDER BY s.segment_no
   </select>

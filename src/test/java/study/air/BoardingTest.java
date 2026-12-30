@@ -21,6 +21,7 @@ import study.air.boarding.CheckIn.Wish;
 import study.air.boarding.Gate;
 import study.air.disruption.Disruption.Reason;
 import study.air.disruption.Disruptions;
+import study.air.disruption.Operations;
 import study.air.disruption.Rebooking;
 import study.air.fare.PassengerType;
 import study.air.flight.SeatClass;
@@ -151,7 +152,12 @@ class BoardingTest extends AirTest {
         Map.of("738-189", List.of("1C", "1D"), "738-174", List.of("6A", "4A"), "32Q-194", List.of("10B", "10A"), "AT7-70", List.of("9C", "9B")).forEach((cabin, seat) -> {
             long plane = flight("ZX105", "GMP", "CJU", departure.plusMinutes(cabin.hashCode() % 60), cabin, "Y", 9);
             Pnr guest = ticketed(plane, adult());
-            assertThat(checkIn.seats(guest.locator(), "HONG", 1).cabin().code()).isEqualTo(cabin);
+            Pnr.Segment leg = guest.segments().getFirst();
+            assertThat(checkIn.seats(guest.locator(), "HONG", 1).cabin()).satisfies(c -> {
+                assertThat(c.code()).isEqualTo(cabin);
+                assertThat(leg.aircraft()).isEqualTo(c.aircraft());
+                assertThat(disruptions.on(leg.departureAt().toLocalDate()).flights()).filteredOn(f -> f.flightId() == plane).extracting(Operations.Row::aircraft).containsExactly(c.aircraft());
+            });
             assertCode("NO_SUCH_SEAT", () -> sit(guest, seat.get(1)));
             assertThat(seat(sit(guest, seat.getFirst()), 1)).isEqualTo(seat.getFirst());
             assertThat(gate.view(plane).cabin().code()).isEqualTo(cabin);

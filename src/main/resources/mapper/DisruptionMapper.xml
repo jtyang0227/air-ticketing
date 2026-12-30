@@ -66,11 +66,13 @@
 
   <!-- 처리하는 동안 직원 화면이 1초마다 읽는다. 편마다 그 편의 줄만 읽게 써서, 결항 기록이 해마다 쌓여도 하루치를 보는 값은 그대로다. -->
   <select id="day" resultType="study.air.disruption.Operations$Row">
-    SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled, d.reason,
-           CASE WHEN f.cancelled_at IS NULL THEN (SELECT NVL(SUM(i.capacity - i.available), 0) FROM inventory i WHERE i.flight_id = f.id) ELSE w.booked END AS booked,
+    SELECT f.id AS flight_id, f.flight_no, c.aircraft, f.origin, f.destination, f.departure_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled, d.reason,
+           i.seats, CASE WHEN f.cancelled_at IS NULL THEN i.sold ELSE w.booked END AS booked,
            (SELECT COUNT(*) FROM boarding b WHERE b.flight_id = f.id) AS checked_in,
            w.remaining, o.moved, o.choice, o.closed, o.told
       FROM flight f
+      JOIN cabin c ON c.code = f.cabin
+     OUTER APPLY (SELECT NVL(SUM(capacity), 0) AS seats, NVL(SUM(capacity - available), 0) AS sold FROM inventory WHERE flight_id = f.id) i
      OUTER APPLY (SELECT * FROM disruption WHERE id = (SELECT MAX(id) FROM disruption WHERE flight_id = f.id)) d
      OUTER APPLY (SELECT NVL(SUM(CASE WHEN p.status IN ('HELD', 'TICKETING', 'TICKETED') THEN s.seats END), 0) AS booked,
                          COUNT(CASE WHEN (<include refid="ready"/> OR p.status = 'TICKETING') AND <include refid="untouched"/> THEN 1 END) AS remaining

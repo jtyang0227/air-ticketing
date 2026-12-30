@@ -26,7 +26,7 @@ public record Pnr(String locator, Status status, Closing cancelReason, String co
     }
 
     /** waived면 결항이나 지연 때문에 수수료 없이 한 번 바꾸거나 낸 돈을 모두 돌려받을 수 있다. */
-    public record Segment(int segmentNo, long flightId, String flightNo, String origin, String destination,
+    public record Segment(int segmentNo, long flightId, String flightNo, String aircraft, String origin, String destination,
                           LocalDateTime departureAt, LocalDateTime arrivalAt, int delayMinutes, boolean cancelled,
                           String bookingClass, int seats, boolean waived) {
         public SeatClass seat() {

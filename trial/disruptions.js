@@ -3,7 +3,7 @@
 import { byTime, close, flightOf } from './bookings.js';
 import { checkedIn, forget } from './boarding.js';
 import { BRANDS } from './fares.js';
-import { SALES_CLOSE, available, capacity, existing, flight, flightsOn, lands, leaves } from './flights.js';
+import { SALES_CLOSE, available, cabinOf, capacity, existing, flight, flightsOn, lands, leaves } from './flights.js';
 import { conflict } from './refusal.js';
 import { next, now, nowMs, s, schedule, scheduleAt, when } from './state.js';
 import { maskPhone } from './staff.js';
@@ -13,7 +13,7 @@ import { addDays, comma, dayOf, plus, words } from './time.js';
 export const TOLD_DELAY = 30;     // 이만큼 늦어지면 문자로 알린다
 export const WAIVED_DELAY = 60;   // 이만큼 늦어지면 수수료 없이 바꾸거나 모두 돌려받을 수 있다
 const WITHIN = 24 * 60;    // 원래 시각에서 이 안에 뜨는 편으로만 옮긴다
-const EACH = 120;          // 진짜 서버보다 천천히, 예약 하나에 0.12초씩 처리해 줄어드는 것이 보이게 한다
+const EACH = 60;           // 진짜 서버보다 천천히, 예약 하나에 0.06초씩 처리해 줄어드는 것이 보이게 한다
 
 // ---------- 직원이 알리는 일 ----------
 
@@ -146,8 +146,8 @@ export function operations(day) {
       }
     }
     const { flightId, flightNo, origin, destination, departureAt, delayMinutes, cancelled } = f;
-    return { flightId, flightNo, origin, destination, departureAt, delayMinutes, cancelled, reason: d?.reason ?? null,
-      booked: cancelled ? booked.reduce((sum, p) => sum + p.seats, 0) : capacity(f) - Object.keys(f.classes).reduce((sum, c) => sum + available(flightId, c), 0),
+    return { flightId, flightNo, aircraft: cabinOf(f).aircraft, origin, destination, departureAt, delayMinutes, cancelled, reason: d?.reason ?? null,
+      seats: capacity(f), booked: cancelled ? booked.reduce((sum, p) => sum + p.seats, 0) : capacity(f) - Object.keys(f.classes).reduce((sum, c) => sum + available(flightId, c), 0),
       checkedIn: checkedIn(f), remaining: d ? untouched(d).length : 0, moved: count('MOVED'), choice: count('CHOICE'), closed: count('CLOSED'), told: count('TOLD') };
   });
   return { flights: rows, choosing };
