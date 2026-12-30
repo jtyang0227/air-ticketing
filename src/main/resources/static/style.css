@@ -376,6 +376,10 @@ p#practice { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .flying .under form { max-width: 640px; padding: 8px 0 20px; }
 .flying .under .fields { margin-top: 12px; }
 .seek { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; margin-top: 24px; max-width: 860px; }
+.roster { max-width: 640px; margin-top: 12px; }
+.roster td { vertical-align: middle; }
+.roster .sub { white-space: normal; }
+.roster .button { min-height: 40px; white-space: nowrap; }
 .history { margin-top: 8px; }
 .history li { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 16px; padding: 8px 0; align-items: baseline; }
 .plan { max-width: 860px; }

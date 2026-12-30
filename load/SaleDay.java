@@ -67,7 +67,7 @@ public class SaleDay {
         }
 
         AtomicBoolean done = new AtomicBoolean(false);
-        AtomicInteger waitingForDb = new AtomicInteger();
+        AtomicInteger waitingForDb = new AtomicInteger(-1);   // 균형기를 거치면 이 숫자를 주지 않는다(ops/haproxy.cfg)
         List<Future<Guest>> guests = new ArrayList<>();
         List<Future<Answer>> others = new ArrayList<>();
         List<double[]> seen = new ArrayList<>();
@@ -150,7 +150,7 @@ public class SaleDay {
         System.out.printf("[%s] 특가 %d석에 %d명, 결과 %s, 끝까지 %.1f초%n", line ? "대기열" : "바로", seats, people, results, total);
         System.out.printf("  특가 손님   첫 응답 %s | 최종 결과 %s%n", spread(first), spread(last));
         System.out.printf("  일반 손님   열린 첫 1초에 %d건 %s, %s (도구가 늦게 보낸 것은 많아야 %dms)%n", other.size(), otherStatus, spread(other), latest.get() / 1_000_000);
-        System.out.printf("  서버        예약 요청 %d건, DB 연결을 기다린 요청 최대 %d건%n", bookingCalls.get(), waitingForDb.get());
+        System.out.printf("  서버        예약 요청 %d건, DB 연결을 기다린 요청 %s%n", bookingCalls.get(), waitingForDb.get() < 0 ? "수는 재지 못함" : "최대 " + waitingForDb + "건");
         if (a.length > 4) {
             Files.writeString(Path.of(a[4]), record(line, seats, last, others, seen, waitingForDb.get()));
         }

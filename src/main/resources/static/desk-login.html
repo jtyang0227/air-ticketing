@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그인 - ZX항공 직원</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.svg">
+</head>
+<body>
+<main class="wrap">
+  <h1>직원 로그인</h1>
+  <form id="enter" class="fields seek">
+    <label class="field"><span>아이디</span><input name="loginId" required maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label class="field"><span>비밀번호</span><input name="password" type="password" required maxlength="72" autocomplete="current-password"></label>
+    <div><button class="button">들어가기</button></div>
+  </form>
+  <p id="message" class="error" role="alert"></p>
+  <section id="practice" hidden>
+    <h2>연습용 직원</h2>
+    <p class="soft">맡은 일이 저마다 달라서 보이는 화면도 다릅니다. 처음이라면 당직 책임자로 들어가 보세요.</p>
+    <table class="roster"><tbody></tbody></table>
+    <p id="hint" class="soft small terms"></p>
+  </section>
+</main>
+<script type="module" src="desk-login.js"></script>
+</body>
+</html>

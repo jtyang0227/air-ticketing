@@ -10,13 +10,20 @@ notes.push(...readNotes());
 const BASE = process.env.BASE ?? 'http://127.0.0.1:8080';
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
+const cookies = new Map();   // 직원의 로그인. 화면(common.js)처럼 표를 쿠키에서 머리글로 옮겨 적는다
 const real = { name: '진짜 서버', v: {}, async call(method, path, headers, body) {
-  const r = await fetch(`${BASE}/api${path}`, { method, headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const form = body === undefined || body instanceof URLSearchParams;
+  const r = await fetch(`${BASE}/api${path}`, { method, body: form ? body : JSON.stringify(body), headers: { ...headers, ...!form && { 'Content-Type': 'application/json' },
+    Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '), 'X-XSRF-TOKEN': cookies.get('XSRF-TOKEN') ?? '' } });
+  for (const line of r.headers.getSetCookie()) {
+    const [, name, value] = /^([^=]+)=([^;]*)/.exec(line);
+    if (value) cookies.set(name, value); else cookies.delete(name);
+  }
   const text = await r.text();
   return { status: r.status, body: text ? JSON.parse(text) : undefined };
 } };
 const trial = { name: '체험판', v: {}, async call(method, path, headers, body) {
-  const r = answer(method, path, { headers, body: body && JSON.parse(JSON.stringify(body)) });
+  const r = answer(method, path, { headers, body: body instanceof URLSearchParams ? Object.fromEntries(body) : body && JSON.parse(JSON.stringify(body)) });
   return { status: r.status, body: r.body === undefined ? undefined : JSON.parse(JSON.stringify(r.body)) };
 } };
 const sides = [real, trial];
@@ -119,6 +126,36 @@ async function finding() {
   await step('가족의 왕복 값', 'POST', '/quotes', { body: v => ({ segments: [seg(v.out, 'Y'), seg(v.back, 'M')], passengers: FAMILY.map(p => p.type) }) });
   await step('없는 등급의 값', 'POST', '/quotes', { body: v => ({ segments: [seg(v.out, 'Z')], passengers: ['ADULT'] }) });
   await step('없는 편의 값', 'POST', '/quotes', { body: () => ({ segments: [seg(999999999, 'Y')], passengers: ['ADULT'] }) });
+}
+
+/** 직원의 로그인과 맡은 일. 직원마다 열리는 주소가 같은지 하나씩 두드려 본다. */
+async function enter(loginId) {
+  await step('들어온 직원 묻기', 'GET', '/staff/me');   // 로그인에 쓸 표가 쿠키로 온다
+  await step(`${loginId}로 들어가기`, 'POST', '/staff/login', { body: () => new URLSearchParams({ loginId, password: real.v.password }) });
+  await step(`${loginId}가 맡은 일`, 'GET', '/staff/me');
+}
+const DOORS = [['GET', v => `/desk/pnrs?q=zz&date=${v.far}`], ['GET', '/desk/pnrs/AAAAAA'], ['GET', '/work'], ['GET', v => `/operations/${v.far}`], ['POST', '/operations/flights/999999999/cancel', { reason: 'WEATHER' }],
+  ['GET', '/desk/flights/999999999'], ['GET', '/desk/flights/999999999/passengers'], ['GET', '/gates/999999999'], ['GET', '/desk/sales'], ['GET', '/desk/news'], ['GET', `/settlements/${day(-1)}`],
+  ['GET', '/desk/watch'], ['GET', '/agent/memory'], ['POST', '/agent/memory/gaps/999999999/reject'], ['GET', `/staff/privacy?date=${day(-1)}`]];
+const doors = async name => { for (const [method, path, body] of DOORS) await step(`${name}: ${method} ${typeof path === 'function' ? path(real.v) : path}`, method, path, { body: () => body, loose: true }); };
+
+async function staffOnly() {
+  await step('연습용 직원', 'GET', '/practice/staff', { see: r => r.staff, keep: (v, r) => { v.password = r.password; } });
+  await doors('들어오지 않음');
+  await step('없는 직원으로 들어가기', 'POST', '/staff/login', { body: () => new URLSearchParams({ loginId: 'nobody', password: 'nothing' }) });
+  for (const loginId of ['flight', 'counsel', 'sales', 'money', 'system', 'privacy', 'night']) {
+    await enter(loginId);
+    await doors(loginId);
+    if (loginId !== 'night') await step('나가기', 'POST', '/staff/logout');
+  }
+}
+
+/** 두 쪽의 시각과 손님 수가 다르므로, 이 비교에서 만든 예약을 연 줄만 견준다. */
+async function watched() {
+  await step('나가기', 'POST', '/staff/logout');
+  await enter('privacy');
+  await step('접속기록', 'GET', `/staff/privacy?date=${day(0)}`, { loose: true, skip: ['ip'] });
+  await step('예약을 연 기록', 'GET', `/staff/privacy?date=${day(0)}`, { see: r => r.rows.filter(x => x.work === 'OPEN' && sides.some(({ v }) => v.a === x.target)).map(({ staff, work, people }) => ({ staff, work, people })) });
 }
 
 /** 켜자마자 채워 두는 특가와 공지, 그리고 직원이 쓰는 공지. */
@@ -534,9 +571,11 @@ real.v.phone = trial.v.phone = String(Date.now()).slice(-8, -4);
 await choose('lostBack2', 'CJU', 'GMP', [l + 1], 'Y', 4, f => hour(f) === 20);
 
 const start = Date.now();
+await staffOnly();
 await finding();
 await home();
 await Promise.all([booking().then(ticketing), unanswered(), waiting(), boarding(), disruption(), sale(), office(), desk(), agent(), extras()]);   // 서로 다른 예약을 쓰므로 함께 돌린다
 await closing();
+await watched();
 console.log(`\n요청 ${asked}개를 ${Math.round((Date.now() - start) / 1000)}초 동안 두 쪽에 보냈고, 답이 다른 것은 ${wrong}개입니다.`);
 process.exit(wrong ? 1 : 0);

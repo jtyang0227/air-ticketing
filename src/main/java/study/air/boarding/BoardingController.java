@@ -15,6 +15,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import study.air.pnr.Pnr;
+import study.air.staff.PrivacyLog;
 
 @RestController
 @RequestMapping("/api")
@@ -31,10 +32,12 @@ class BoardingController {
 
     private final CheckIn checkIn;
     private final Gate gate;
+    private final PrivacyLog log;
 
-    BoardingController(CheckIn checkIn, Gate gate) {
+    BoardingController(CheckIn checkIn, Gate gate, PrivacyLog log) {
         this.checkIn = checkIn;
         this.gate = gate;
+        this.log = log;
     }
 
     @GetMapping("/pnrs/{locator}/segments/{no}/seats")
@@ -59,7 +62,9 @@ class BoardingController {
 
     @GetMapping("/gates/{flightId}")
     Gate.View gate(@PathVariable long flightId) {
-        return gate.view(flightId);
+        Gate.View view = gate.view(flightId);
+        log.saw(PrivacyLog.Work.GATE, view.flight().label(), view.seats().size());
+        return view;
     }
 
     @PostMapping("/gates/{flightId}/scan")

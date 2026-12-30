@@ -6,6 +6,7 @@ import { SALES_CLOSE, available, existing, flight, flightsOn, guestAt, guests, l
 import { PHONE } from './practice.js';
 import { conflict, invalid, notFound } from './refusal.js';
 import { newSale } from './sales.js';
+import { maskName, maskPhone } from './staff.js';
 import { now, s } from './state.js';
 import { payments } from './tickets.js';
 import { addDays, comma, dayOf, daysBetween, plus, words } from './time.js';
@@ -38,9 +39,9 @@ export function search({ q: said, date }) {
 
 const result = found => ({ found: found.slice(0, MOST), more: found.length > MOST });
 const leg = ({ flightNo, origin, destination, departureAt, delayMinutes, cancelled }) => ({ flightNo, origin, destination, departureAt, delayMinutes, cancelled });
-const row = p => ({ locator: p.locator, status: p.status, name: nameOf(p.passengers[0]), people: p.passengers.length, phone: p.contactPhone, legs: p.segments.map(x => leg(flight(x.flightId))) });
+const row = p => ({ locator: p.locator, status: p.status, name: maskName(nameOf(p.passengers[0])), people: p.passengers.length, phone: maskPhone(p.contactPhone), legs: p.segments.map(x => leg(flight(x.flightId))) });
 /** 체험판을 열기 전에 산 손님은 직원이 열어 볼 때에야 그 편의 손님을 모두 예약으로 옮겨 적는다. */
-const guestRow = found => found && { locator: found.g.locator, status: 'TICKETED', name: `${found.g.lastName} GUEST`, people: found.g.seats, phone: PHONE, legs: [leg(found.f)] };
+const guestRow = found => found && { locator: found.g.locator, status: 'TICKETED', name: maskName(`${found.g.lastName} GUEST`), people: found.g.seats, phone: maskPhone(PHONE), legs: [leg(found.f)] };
 
 export const boughtBefore = locator => [s.pnrs[locator] ? null : guestAt(locator)].filter(Boolean).map(({ f }) => f.flightId);
 
@@ -89,8 +90,8 @@ export function boarders(flightId) {
     const coupon = p.tickets.filter(t => t.passengerNo === who.passengerNo).flatMap(t => t.coupons).find(c => c.segmentNo === i + 1 && ['OPEN', 'CKIN', 'LFTD', 'FLWN'].includes(c.status));
     if (p.status === 'CANCELLED' && coupon?.status !== 'FLWN') return [];
     const extras = p.extras.filter(e => e.passengerNo === who.passengerNo && e.segmentNo === i + 1 && e.status === 'ISSUED');
-    return [{ who, row: { locator: p.locator, status: p.status, type: who.type, name: nameOf(who), bookingClass: x.bookingClass, boughtSeat: extras.find(e => e.seatNo)?.seatNo ?? null, seatNo: coupon?.seat?.seatNo ?? null,
-      boarded: ['LFTD', 'FLWN'].includes(coupon?.status), bagKg: who.type === 'HELD_INFANT' ? 0 : BRANDS[x.bookingClass].bagKg + add(extras, e => e.kg ?? 0), phone: p.contactPhone } }];
+    return [{ who, row: { locator: p.locator, status: p.status, type: who.type, name: maskName(nameOf(who)), bookingClass: x.bookingClass, boughtSeat: extras.find(e => e.seatNo)?.seatNo ?? null, seatNo: coupon?.seat?.seatNo ?? null,
+      boarded: ['LFTD', 'FLWN'].includes(coupon?.status), bagKg: who.type === 'HELD_INFANT' ? 0 : BRANDS[x.bookingClass].bagKg + add(extras, e => e.kg ?? 0), phone: maskPhone(p.contactPhone) } }];
   }))).sort((a, b) => compare(a.who.lastName, b.who.lastName) || compare(a.who.firstName, b.who.firstName)).map(x => x.row);
 }
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;

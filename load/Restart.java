@@ -54,6 +54,8 @@ public class Restart {
         keyed = a.length < 4 || a[3].equals("key");
         server = a.length > 4 ? a[4] : "http://127.0.0.1:8000";
 
+        String[] staff = enter();
+
         // 다른 서버도 새 특가를 알게 될 때까지 10초쯤 걸리므로 12초 뒤에 연다.
         String sale = send("POST", "/api/practice/sales", "{\"flights\":2,\"seats\":%d,\"opensInSeconds\":12,\"minutes\":30,\"admitLimit\":15}".formatted(seats / 2)).body();
         long id = number(sale, "id");
@@ -98,7 +100,7 @@ public class Restart {
         System.out.printf("  둘러보기 %d번 가운데 잘못된 답 %s%n", looks.get(), badLooks.isEmpty() ? "없음" : badLooks);
         System.out.printf("  좌석     판 것 %d석, 손님이 예약번호를 아는 것 %d석, 아무도 모르는 것 %d석%n", seats - left, known.get(), seats - left - known.get());
         System.out.printf("  결제     결과를 모르게 된 손님 %d명, 결제부터 항공권까지 가장 오래 걸린 손님 %.0f초%n", unsure.get(), slowestTicket.get() / 1e9);
-        System.out.printf("  정산     %s%n", settle());
+        System.out.printf("  정산     %s%n", settle(staff));
     }
 
     /** 손님 한 명이 줄을 서서 항공권을 받을 때까지. */
@@ -201,11 +203,36 @@ public class Restart {
         }
     }
 
-    /** 결과를 모르는 결제는 30초 뒤부터 20초마다 확인하므로, 1분 넘게 기다려 본다. */
-    static String settle() throws InterruptedException {
+    /** 직원 주소는 로그인해야 열린다. 연습용 당직 책임자로 들어가서, 직원의 요청에 붙일 쿠키와 표를 돌려준다. */
+    static String[] enter() throws Exception {
+        String password = text(ask("GET", "/api/practice/staff", null).body(), "password");
+        String cookie = "", token = "none";
+        for (String form : new String[] {null, "loginId=night&password=" + password, null}) {   // 표를 받고, 들어가고, 바뀐 표를 다시 받는다
+            var request = HttpRequest.newBuilder(URI.create(server + "/api/staff/" + (form == null ? "me" : "login"))).header("Cookie", cookie + "; XSRF-TOKEN=" + token);
+            if (form != null) {
+                request.header("X-XSRF-TOKEN", token).header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(form));
+            }
+            for (String line : HTTP.send(request.build(), HttpResponse.BodyHandlers.discarding()).headers().allValues("Set-Cookie")) {
+                String[] pair = line.split(";")[0].split("=", 2);
+                if (pair[0].equals("ZXSTAFF")) {
+                    cookie = "ZXSTAFF=" + pair[1];
+                } else if (!pair[1].isEmpty()) {
+                    token = pair[1];
+                }
+            }
+        }
+        return new String[] {"Cookie", cookie + "; XSRF-TOKEN=" + token, "X-XSRF-TOKEN", token};
+    }
+
+    /** 결과를 모르는 결제는 30초 뒤부터 20초마다 확인하므로, 1분 넘게 기다려 본다. 직원은 서버를 바꾸기 전에 들어왔으므로, 여기까지 오면 로그인도 이어진 것이다. */
+    static String settle(String[] staff) throws InterruptedException {
         String path = "/api/settlements/" + LocalDate.now(ZoneId.of("Asia/Seoul"));
         for (int i = 0; ; i++) {
-            int open = all(ask("GET", path, null).body(), "\"reason\":\"(\\w+)\"").size();
+            Answer answer = ask("GET", path, null, staff);
+            if (answer.status() != 200) {
+                return "직원의 로그인이 이어지지 않아 확인하지 못함 " + answer;
+            }
+            int open = all(answer.body(), "\"reason\":\"(\\w+)\"").size();
             if (open == 0) {
                 return i == 0 ? "세 기록이 같음" : i * 5 + "초 뒤에 세 기록이 같아짐";
             }

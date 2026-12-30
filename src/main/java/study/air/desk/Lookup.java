@@ -15,11 +15,12 @@ import study.air.fare.PassengerType;
 import study.air.pnr.Pnr;
 import study.air.pnr.PnrMapper;
 import study.air.pnr.PnrService;
+import study.air.staff.Mask;
 
 /** 직원이 예약을 찾는다. 손님은 예약번호를 모른 채 전화하는 일이 많아서 이름, 연락처, 항공권 번호로도 찾게 한다. */
 @Service
 class Lookup {
-    /** name은 첫 번째 승객이고, people에는 유아도 센다. */
+    /** name은 첫 번째 승객이고, people에는 유아도 센다. 이름과 연락처는 가려서 준다. */
     record Found(String locator, Pnr.Status status, String name, int people, String phone, List<Leg> legs) {
     }
 
@@ -36,6 +37,9 @@ class Lookup {
     /** 승객 명단의 한 사람. boughtSeat은 미리 산 자리, seatNo는 탑승 수속을 하고 받은 자리, bagKg는 산 것까지 더해 부칠 수 있는 짐의 무게다. */
     record Boarder(String locator, Pnr.Status status, PassengerType type, String name, String bookingClass, String boughtSeat, String seatNo, boolean boarded,
                    int bagKg, String phone) {
+        Boarder masked() {
+            return new Boarder(locator, status, type, Mask.name(name), bookingClass, boughtSeat, seatNo, boarded, bagKg, Mask.phone(phone));
+        }
     }
 
     private static final int MOST = 50;
@@ -86,13 +90,13 @@ class Lookup {
         }
         Map<String, Found> found = new LinkedHashMap<>();
         for (DeskMapper.Row r : desk.rows(ids.subList(0, Math.min(ids.size(), MOST)))) {
-            found.computeIfAbsent(r.locator(), locator -> new Found(locator, r.status(), r.name(), r.people(), r.phone(), new ArrayList<>()))
+            found.computeIfAbsent(r.locator(), locator -> new Found(locator, r.status(), Mask.name(r.name()), r.people(), Mask.phone(r.phone()), new ArrayList<>()))
                     .legs().add(new Leg(r.flightNo(), r.origin(), r.destination(), r.departureAt(), r.delayMinutes(), r.cancelled()));
         }
         return new Result(List.copyOf(found.values()), ids.size() > MOST);
     }
 
-    /** 직원은 이름을 확인하지 않고 연다. 그래서 이 주소는 손님에게 열어 두면 안 된다. */
+    /** 직원은 이름을 확인하지 않고 열고, 가리지 않은 이름과 연락처를 본다. 그래서 상담을 맡은 직원에게만 열고 열 때마다 기록한다. */
     @Transactional(readOnly = true)
     public Detail open(String locator) {
         Pnr.Row row = pnrs.find(locator.toUpperCase());
@@ -105,6 +109,6 @@ class Lookup {
     /** 이 편에 타거나 기다리는 사람을 이름 순서로. 취소한 예약은 뺀다. */
     @Transactional(readOnly = true)
     public List<Boarder> boarders(long flightId) {
-        return desk.boarders(flightId);
+        return desk.boarders(flightId).stream().map(Boarder::masked).toList();
     }
 }

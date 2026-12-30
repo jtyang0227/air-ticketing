@@ -1,6 +1,6 @@
 import { NEWS, api, fill, find, header, koreaNow, make, moment, press, sub } from './common.js';
 
-header();
+await header();
 
 const problem = make('p', { class: 'error', role: 'alert' });
 const state = n => n.startsAt > koreaNow() ? '예약함' : !n.endsAt || koreaNow() < n.endsAt ? '보이는 중' : '내림';

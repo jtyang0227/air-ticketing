@@ -1,8 +1,10 @@
 package study.air.disruption;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +17,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import study.air.staff.Duty;
+import study.air.staff.Staff;
 
 /** 직원 화면의 운항 칸. 손님 예약을 처리하는 데 시간이 걸리므로 알린 것만 받고(202) 바로 답한다. */
 @RestController
@@ -32,9 +36,11 @@ class OperationsController {
         this.disruptions = disruptions;
     }
 
+    /** 좌석과 운임을 고치러 편을 고르는 영업 직원에게는 결항한 편의 손님을 빼고 준다. */
     @GetMapping("/{date}")
-    Operations day(@PathVariable LocalDate date) {
-        return disruptions.on(date);
+    Operations day(@PathVariable LocalDate date, @AuthenticationPrincipal Staff staff) {
+        Operations day = disruptions.on(date);
+        return staff.on(Duty.FLIGHT) ? day : new Operations(day.flights(), List.of());
     }
 
     @PostMapping("/flights/{id}/cancel")

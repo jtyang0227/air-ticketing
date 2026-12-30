@@ -1,6 +1,6 @@
 import { AIRPORT, STATUS, TICKET, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, press, remember, ride, sub, ticketNumber, won } from './common.js';
 
-header();
+const staff = await header();
 
 const CLOSED = { REQUEST: '손님이 취소함', TIME_LIMIT: '시한까지 결제하지 않음', VOID: '무효로 함', REFUND: '환불함', DISRUPTION: '결항으로 닫음' };
 const form = find('#search'), message = find('#message'), list = find('#found'), box = find('#booking');
@@ -48,7 +48,7 @@ async function show(locator) {
       make('div', {},
         make('section', { style: 'margin-top: 32px' }, make('h3', {}, '일정'), make('table', {}, make('tbody', {}, pnr.segments.map(s => make('tr', {},
           make('td', { class: 'num' }, dayName(s.departureAt), ' ', times(s)), make('td', {}, `${AIRPORT[s.origin]}에서 ${AIRPORT[s.destination]}`),
-          make('td', { class: 'num right' }, make('a', { href: `desk-flight.html?flight=${s.flightId}` }, s.flightNo), sub(`${s.bookingClass} ${s.seats}석`))))))),
+          make('td', { class: 'num right' }, staff.on('FLIGHT') || staff.on('SALES') ? make('a', { href: `desk-flight.html?flight=${s.flightId}` }, s.flightNo) : s.flightNo, sub(`${s.bookingClass} ${s.seats}석`))))))),
         make('section', { style: 'margin-top: 32px' }, make('h3', {}, '탈 사람과 항공권'), make('table', {}, make('tbody', {}, pnr.passengers.map(person)))),
         pnr.total && make('p', { style: 'margin-top: 16px' }, `값은 모두 ${won(pnr.total)}입니다.`, pnr.refunded > 0 && ` ${won(pnr.refunded)}을 돌려주었습니다.`)),
       make('section', { style: 'margin-top: 32px' }, make('h3', {}, '있었던 일'), make('ol', { class: 'history' }, history.map((e, i) =>
@@ -67,3 +67,17 @@ if (asked) {
   form.elements.q.value = asked;
   search(asked, form.elements.date.value).catch(error => { message.textContent = error.message; });
 }
+
+// ---------- 직원이 볼 일 ----------
+
+const WORK = { TIME_LIMIT: '발권 시한', WAITLIST_CONFIRMED: '대기 확정', PAYMENT: '결제' };
+async function work() {
+  const items = await api('GET', '/work');
+  const problem = make('p', { class: 'error', role: 'alert' });
+  const line = w => {
+    const done = make('button', { type: 'button', class: 'link', onclick: () => press(done, problem, async () => { await api('POST', `/work/${w.id}/close`); await work(); }) }, '처리함');
+    return make('tr', {}, make('td', { class: 'whole' }, WORK[w.kind], w.locator && sub(make('a', { href: `desk-find.html?q=${w.locator}` }, w.locator))), make('td', {}, w.note, sub(moment(w.createdAt))), make('td', { class: 'right' }, done));
+  };
+  fill(find('#work'), items.length ? [make('table', {}, make('tbody', {}, items.map(line))), problem] : make('p', { class: 'soft' }, '기계가 끝내지 못한 일이 없습니다.'));
+}
+work().catch(error => fill(find('#work'), make('p', { class: 'error' }, error.message)));

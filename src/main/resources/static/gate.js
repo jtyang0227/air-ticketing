@@ -1,7 +1,7 @@
 import { AIRPORT, api, clock, dayName, fill, find, header, later, make, moment, press } from './common.js';
 import { legend, rowOf, seatMap } from './seatmap.js';
 
-header();
+await header();
 
 const flightId = Number(new URLSearchParams(location.search).get('flight'));
 const last = find('#last');

@@ -22,6 +22,10 @@ const head = `<meta name="robots" content="noindex">
 <meta name="twitter:card" content="summary_large_image">
 `;
 
+// 체험판은 비밀번호를 묻지 않는다. 평소에 쓰는 비밀번호를 적는 사람이 없게 그 칸을 아예 빼고, 연습용 직원을 고르는 칸만 남긴다.
+const login = join(out, 'desk-login.html');
+writeFileSync(login, readFileSync(login, 'utf8').replace(/  <form id="enter"[^]*?<\/form>\n/, ''));
+
 const pages = readdirSync(out).filter(name => name.endsWith('.html'));
 for (const name of pages) {
   const page = readFileSync(join(out, name), 'utf8');

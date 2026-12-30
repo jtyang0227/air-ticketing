@@ -13,4 +13,9 @@ public record Flight(long id, String flightNo, String origin, String destination
     public LocalDateTime landsAt() {
         return arrivalAt.plusMinutes(delayMinutes);
     }
+
+    /** 편 하나를 글로 적을 때. ZX101 2027-01-05처럼 된다. */
+    public String label() {
+        return flightNo + " " + departureAt.toLocalDate();
+    }
 }

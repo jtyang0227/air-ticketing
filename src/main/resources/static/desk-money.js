@@ -1,6 +1,6 @@
 import { api, dayAfter, dayName, fill, find, header, make, moment, press, shortDay, sub, won } from './common.js';
 
-header();
+const staff = await header();
 
 const REASON = {
   ONLY_COMPANY: ['결제 회사에만 있음', '손님 돈이 나갔는데 항공권이 없을 수 있어 가장 먼저 봅니다.'],
@@ -53,7 +53,7 @@ async function settle(date) {
 function different(d) {
   const [name, note, ours, theirs] = REASON[d.reason];
   const amount = (value, of) => make('td', { class: 'right' }, minus(value), of && sub(of));
-  return make('tr', {}, make('td', {}, name, sub(note)), make('td', { class: 'num' }, d.locator ? make('a', { href: `desk-find.html?q=${d.locator}` }, d.locator) : '없음', d.orderNo && sub(`주문 ${d.orderNo}`)),
+  return make('tr', {}, make('td', {}, name, sub(note)), make('td', { class: 'num' }, !d.locator ? '없음' : staff.on('COUNSEL') ? make('a', { href: `desk-find.html?q=${d.locator}` }, d.locator) : d.locator, d.orderNo && sub(`주문 ${d.orderNo}`)),
     amount(d.ours, ours), amount(d.company, theirs), make('td', { class: 'num' }, ours ? '' : moment(d.at)));
 }
 

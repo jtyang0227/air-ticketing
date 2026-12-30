@@ -37,6 +37,7 @@ public class Storm {
     static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build();
     static String server;
     static String airport;
+    static String[] desk;   // 직원의 요청에 붙이는 쿠키와 표
 
     record Answer(int status, String body) {
     }
@@ -52,6 +53,7 @@ public class Storm {
         int taken = a.length > 1 ? Integer.parseInt(a[1]) : 40;
         server = a.length > 2 ? a[2] : "http://127.0.0.1:8080";
         airport = a.length > 3 ? a[3] : "";
+        desk = enter();
         LocalDate day = a.length > 4 ? LocalDate.parse(a[4]) : LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(2);
         while (a.length < 5 && (!untouched(day) || !untouched(day.plusDays(1)))) {
             day = day.plusDays(1);
@@ -93,7 +95,7 @@ public class Storm {
                 pool.submit(() -> {
                     while (!over.get()) {
                         long began = System.nanoTime();
-                        ask("GET", "/api/operations/" + stormy, null);
+                        ask("GET", "/api/operations/" + stormy, null, desk);
                         screens.add((System.nanoTime() - began) / 1_000_000);
                         Thread.sleep(1000);
                     }
@@ -108,7 +110,7 @@ public class Storm {
             for (Flight f : storm) {
                 answers.add(pool.submit(() -> {
                     long sent = System.nanoTime();
-                    ask("POST", "/api/operations/flights/" + f.id() + "/cancel", "{\"reason\":\"WEATHER\"}");
+                    ask("POST", "/api/operations/flights/" + f.id() + "/cancel", "{\"reason\":\"WEATHER\"}", desk);
                     closed.put(f.id(), System.nanoTime());
                     return System.nanoTime() - sent;
                 }));
@@ -223,6 +225,27 @@ public class Storm {
         return null;
     }
 
+    /** 직원 주소는 로그인해야 열린다. 연습용 당직 책임자로 들어가서, 직원의 요청에 붙일 쿠키와 표를 돌려준다. */
+    static String[] enter() throws Exception {
+        String password = text(ask("GET", "/api/practice/staff", null).body(), "password");
+        String cookie = "", token = "none";
+        for (String form : new String[] {null, "loginId=night&password=" + password, null}) {   // 표를 받고, 들어가고, 바뀐 표를 다시 받는다
+            var request = HttpRequest.newBuilder(URI.create(server + "/api/staff/" + (form == null ? "me" : "login"))).header("Cookie", cookie + "; XSRF-TOKEN=" + token);
+            if (form != null) {
+                request.header("X-XSRF-TOKEN", token).header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(form));
+            }
+            for (String line : HTTP.send(request.build(), HttpResponse.BodyHandlers.discarding()).headers().allValues("Set-Cookie")) {
+                String[] pair = line.split(";")[0].split("=", 2);
+                if (pair[0].equals("ZXSTAFF")) {
+                    cookie = "ZXSTAFF=" + pair[1];
+                } else if (!pair[1].isEmpty()) {
+                    token = pair[1];
+                }
+            }
+        }
+        return new String[] {"Cookie", cookie + "; XSRF-TOKEN=" + token, "X-XSRF-TOKEN", token};
+    }
+
     static String booking(List<Long> flights, String bookingClass, int party) {
         String segments = String.join(",", flights.stream().map(f -> "{\"flightId\":%d,\"bookingClass\":\"%s\"}".formatted(f, bookingClass)).toList());
         String people = String.join(",", java.util.Collections.nCopies(party, "{\"type\":\"ADULT\",\"lastName\":\"HONG\",\"firstName\":\"GILDONG\"}"));
@@ -238,7 +261,7 @@ public class Storm {
     }
 
     static List<Flight> flights(LocalDate day) throws InterruptedException {
-        String body = ask("GET", "/api/operations/" + day, null).body();
+        String body = ask("GET", "/api/operations/" + day, null, desk).body();
         return Pattern.compile("\\{\"flightId\":[^}]+}").matcher(body).results().map(r -> r.group())
                 .map(f -> new Flight(Long.parseLong(text(f, "flightId")), text(f, "flightNo"), text(f, "origin"), text(f, "destination"),
                         text(f, "cancelled").equals("true"), Integer.parseInt(text(f, "booked")), Integer.parseInt(text(f, "remaining"))))

@@ -54,7 +54,7 @@ public class Disruptions {
     @Transactional(readOnly = true)
     public Operations on(LocalDate date) {
         LocalDateTime from = date.atStartOfDay();
-        return new Operations(disruptions.day(from, from.plusDays(1)), disruptions.choosing(from, from.plusDays(1)));
+        return new Operations(disruptions.day(from, from.plusDays(1)), disruptions.choosing(from, from.plusDays(1)).stream().map(Operations.Choosing::masked).toList());
     }
 
     private Flight notDeparted(long flightId, LocalDateTime now) {

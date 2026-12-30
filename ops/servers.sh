@@ -14,7 +14,7 @@ declare port_a=8081 port_b=8082
 start() {
   local port=port_$1
   cp target/air-ticketing-study-*.jar $run/$1.jar                # 켜 둔 서버의 jar를 덮어쓰지 않게 서버마다 따로 둔다
-  nohup java ${AIR_JAVA:--Xmx512m} -jar $run/$1.jar --server.port=${!port} > $run/$1.log 2>&1 &
+  nohup java ${AIR_JAVA:--Xmx512m} -jar $run/$1.jar --server.port=${!port} --server.forward-headers-strategy=native > $run/$1.log 2>&1 &   # 균형기가 적어 준 손님의 주소를 쓴다
   echo $! > $run/$1.pid
   until curl -fs "http://127.0.0.1:${!port}/actuator/health/readiness" > /dev/null; do
     kill -0 "$(cat $run/$1.pid)" || { tail -20 $run/$1.log; exit 1; }

@@ -12,6 +12,9 @@ spring:
     host: ${AIR_REDIS_HOST:localhost}
     timeout: 1s
   task.scheduling.pool.size: 4      # 결항한 편을 처리하는 동안에도 발권 시한과 결제 확인은 제때 돌게 한다
+  session:
+    timeout: 30m      # 직원이 30분 동안 쓰지 않으면 다시 들어와야 한다
+    jdbc: {table-name: staff_session, initialize-schema: never}
 server:
   address: 127.0.0.1
 management.endpoints.web.exposure.include: health,metrics
@@ -23,6 +26,7 @@ mybatis:
 air:
   seed: true
   practice: true
+  practice-password: jeju-0710      # 연습용 직원이 모두 함께 쓴다. 로그인 화면이 알려 주므로 비밀이 아니다
   jobs: true
   search.fresh: 1s      # 검색에 보이는 좌석과 값은 이보다 낡지 않는다
   pay.at-once: 1000     # 결제 회사의 답을 함께 기다리는 손님 수. 넘으면 보내지 않고 바로 알린다

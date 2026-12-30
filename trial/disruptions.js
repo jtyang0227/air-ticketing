@@ -6,6 +6,7 @@ import { BRANDS } from './fares.js';
 import { SALES_CLOSE, available, capacity, existing, flight, flightsOn, lands, leaves } from './flights.js';
 import { conflict } from './refusal.js';
 import { next, now, nowMs, s, schedule, scheduleAt, when } from './state.js';
+import { maskPhone } from './staff.js';
 import { move } from './tickets.js';
 import { addDays, comma, dayOf, plus, words } from './time.js';
 
@@ -141,7 +142,7 @@ export function operations(day) {
     const booked = byTime().filter(p => ['HELD', 'TICKETING', 'TICKETED'].includes(p.status) && on(p, f.flightId));
     for (const p of booked) {
       if (p.status === 'TICKETED' && s.disruptions.some(x => x.flightId === f.flightId && x.done[p.locator] === 'CHOICE')) {
-        choosing.push({ locator: p.locator, flightNo: f.flightNo, departureAt: f.departureAt, seats: p.seats, contactPhone: p.contactPhone });
+        choosing.push({ locator: p.locator, flightNo: f.flightNo, departureAt: f.departureAt, seats: p.seats, contactPhone: maskPhone(p.contactPhone) });
       }
     }
     const { flightId, flightNo, origin, destination, departureAt, delayMinutes, cancelled } = f;

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.staff.StaffMapper">
+  <select id="find" resultType="study.air.staff.StaffMapper$Row">
+    SELECT s.id, s.login_id, s.name, s.password,
+           (SELECT LISTAGG(d.duty, ',') WITHIN GROUP (ORDER BY d.duty) FROM staff_duty d WHERE d.staff_id = s.id) AS duties
+      FROM staff s WHERE s.login_id = #{loginId}
+  </select>
+
+  <!-- 막는 시각을 찍을 때마다 미리 적어 둔다. 다 찍은 뒤에만 쓰이고, 그 시각이 지나면 처음부터 다시 센다. -->
+  <update id="tried">
+    UPDATE staff SET tries = CASE WHEN tries &gt;= #{most} THEN 1 ELSE tries + 1 END, locked_until = #{until}
+     WHERE id = #{id} AND (tries &lt; #{most} OR locked_until &lt;= #{now})
+  </update>
+
+  <update id="entered">UPDATE staff SET tries = 0 WHERE id = #{id}</update>
+
+  <select id="count" resultType="int">SELECT COUNT(*) FROM staff</select>
+
+  <insert id="add">INSERT INTO staff (login_id, name, password) VALUES (#{loginId}, #{name}, #{password})</insert>
+
+  <insert id="give">INSERT INTO staff_duty (staff_id, duty) SELECT id, #{duty} FROM staff WHERE login_id = #{loginId}</insert>
+
+  <!-- ==================== 접속기록 ==================== -->
+  <insert id="log">
+    INSERT INTO privacy_log (happened_at, staff_id, ip, work, target, people)
+    SELECT #{row.at}, #{staffId}, #{row.ip}, #{row.work}, #{row.target}, #{row.people} FROM dual
+    <if test="since != null">
+     WHERE NOT EXISTS (SELECT 1 FROM privacy_log
+                        WHERE happened_at &gt; #{since} AND happened_at &lt;= #{row.at} AND staff_id = #{staffId} AND work = #{row.work} AND target = #{row.target})
+    </if>
+  </insert>
+
+  <select id="seen" resultType="study.air.staff.PrivacyLog$Row">
+    SELECT l.happened_at, s.name, l.ip, l.work, l.target, l.people
+      FROM privacy_log l JOIN staff s ON s.id = l.staff_id
+     WHERE l.happened_at &gt;= #{from} AND l.happened_at &lt; #{to}
+     ORDER BY l.happened_at DESC, s.name, l.target FETCH FIRST #{most} ROWS ONLY
+  </select>
+
+  <!-- 줄마다 그때까지 한 시간 동안 연 예약을 세고 가장 큰 수를 고른다. 자정을 넘긴 한 시간도 보려고 한 시간 앞부터 읽는다. -->
+  <select id="viewers" resultType="study.air.staff.PrivacyLog$Viewer">
+    SELECT s.name AS staff, COUNT(*) AS views, SUM(l.people) AS people, MAX(l.opened) AS busiest
+      FROM (SELECT staff_id, happened_at, people,
+                   COUNT(CASE work WHEN 'OPEN' THEN 1 END)
+                     OVER (PARTITION BY staff_id ORDER BY happened_at RANGE BETWEEN INTERVAL '1' HOUR PRECEDING AND CURRENT ROW) AS opened
+              FROM privacy_log
+             WHERE happened_at &gt;= #{from} - INTERVAL '1' HOUR AND happened_at &lt; #{to}) l
+      JOIN staff s ON s.id = l.staff_id
+     WHERE l.happened_at &gt;= #{from}
+     GROUP BY s.id, s.name
+     ORDER BY busiest DESC, views DESC, s.name
+  </select>
+</mapper>

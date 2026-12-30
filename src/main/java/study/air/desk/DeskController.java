@@ -1,8 +1,13 @@
 package study.air.desk;
 
+import static study.air.staff.PrivacyLog.Work.FIND;
+import static study.air.staff.PrivacyLog.Work.OPEN;
+import static study.air.staff.PrivacyLog.Work.PASSENGERS;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,8 +26,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import study.air.flight.FlightMapper;
+import study.air.staff.PrivacyLog;
 
-/** 직원 화면이 쓰는 주소. 이 프로젝트에는 로그인이 없어서, 서버를 내 컴퓨터에서만 연다(server.address). */
+/** 직원 화면이 쓰는 주소. 누가 무엇을 부를 수 있는지는 StaffSecurity에 있다. 손님의 이름이나 연락처를 주는 주소는 주기 전에 기록을 남긴다. */
 @RestController
 @RequestMapping("/api/desk")
 class DeskController {
@@ -49,22 +56,30 @@ class DeskController {
     private final Lookup lookup;
     private final SeatControl control;
     private final SalePlan sales;
+    private final FlightMapper flights;
+    private final PrivacyLog log;
 
-    DeskController(Lookup lookup, SeatControl control, SalePlan sales) {
+    DeskController(Lookup lookup, SeatControl control, SalePlan sales, FlightMapper flights, PrivacyLog log) {
         this.lookup = lookup;
         this.control = control;
         this.sales = sales;
+        this.flights = flights;
+        this.log = log;
     }
 
     /** date는 떠나는 날이다. 이름이나 연락처 끝 네 자리로 찾을 때만 쓴다. */
     @GetMapping("/pnrs")
     Lookup.Result find(@RequestParam @Size(min = 1, max = 90) String q, @RequestParam LocalDate date) {
-        return lookup.find(q, date);
+        Lookup.Result result = lookup.find(q, date);
+        log.saw(FIND, result.found().stream().map(Lookup.Found::locator).collect(Collectors.joining(" ")), result.found().size());
+        return result;
     }
 
     @GetMapping("/pnrs/{locator}")
     Lookup.Detail open(@PathVariable String locator) {
-        return lookup.open(locator);
+        Lookup.Detail detail = lookup.open(locator);
+        log.saw(OPEN, detail.pnr().locator(), detail.pnr().passengers().size());
+        return detail;
     }
 
     @GetMapping("/flights")
@@ -79,7 +94,11 @@ class DeskController {
 
     @GetMapping("/flights/{id}/passengers")
     List<Lookup.Boarder> passengers(@PathVariable long id) {
-        return lookup.boarders(id);
+        List<Lookup.Boarder> boarders = lookup.boarders(id);
+        if (!boarders.isEmpty()) {
+            log.saw(PASSENGERS, flights.find(id).label(), boarders.size());
+        }
+        return boarders;
     }
 
     @PostMapping("/flights/{id}/classes")

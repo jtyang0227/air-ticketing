@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import study.air.common.WorkQueue;
 
-/** 직원 화면이 쓰는 조회. 서버가 내 컴퓨터(127.0.0.1)에서만 열리므로 로그인은 만들지 않았다. */
+/** 직원의 정산 화면과, 기계가 끝내지 못해 직원이 볼 일. */
 @RestController
 class SettlementController {
     private final SettlementService service;

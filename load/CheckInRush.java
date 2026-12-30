@@ -36,6 +36,7 @@ public class CheckInRush {
     static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build();
     static final AtomicInteger LOST = new AtomicInteger();
     static String server;
+    static String[] desk;   // 직원의 요청에 붙이는 쿠키와 표
 
     record Answer(int status, String body) {
     }
@@ -50,6 +51,7 @@ public class CheckInRush {
         int flights = a.length > 0 ? Integer.parseInt(a[0]) : 1;
         int people = a.length > 1 ? Integer.parseInt(a[1]) : 90;
         server = a.length > 2 ? a[2] : "http://127.0.0.1:8080";
+        desk = enter();
         List<Long> open = open().stream().limit(flights).toList();
         if (open.size() < flights) {
             throw new IllegalStateException("지금 수속할 수 있는 빈 편이 " + open.size() + "편뿐입니다.");
@@ -98,7 +100,7 @@ public class CheckInRush {
         System.out.printf("고른 자리를 다른 손님이 먼저 앉아 다시 고른 횟수: %,d번%n", LOST.get());
 
         for (long flight : open) {
-            String gate = ask("GET", "/api/gates/" + flight, null).body();
+            String gate = ask("GET", "/api/gates/" + flight, null, desk).body();
             List<String> seats = all(gate, "seatNo");
             List<Integer> sequence = all(gate, "sequenceNo").stream().map(Integer::parseInt).sorted().toList();
             long mine = all.stream().filter(d -> d.flight() == flight).count();
@@ -134,12 +136,33 @@ public class CheckInRush {
         }
     }
 
+    /** 직원 주소는 로그인해야 열린다. 연습용 당직 책임자로 들어가서, 직원의 요청에 붙일 쿠키와 표를 돌려준다. */
+    static String[] enter() throws Exception {
+        String password = text(ask("GET", "/api/practice/staff", null).body(), "password");
+        String cookie = "", token = "none";
+        for (String form : new String[] {null, "loginId=night&password=" + password, null}) {   // 표를 받고, 들어가고, 바뀐 표를 다시 받는다
+            var request = HttpRequest.newBuilder(URI.create(server + "/api/staff/" + (form == null ? "me" : "login"))).header("Cookie", cookie + "; XSRF-TOKEN=" + token);
+            if (form != null) {
+                request.header("X-XSRF-TOKEN", token).header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(form));
+            }
+            for (String line : HTTP.send(request.build(), HttpResponse.BodyHandlers.discarding()).headers().allValues("Set-Cookie")) {
+                String[] pair = line.split(";")[0].split("=", 2);
+                if (pair[0].equals("ZXSTAFF")) {
+                    cookie = "ZXSTAFF=" + pair[1];
+                } else if (!pair[1].isEmpty()) {
+                    token = pair[1];
+                }
+            }
+        }
+        return new String[] {"Cookie", cookie + "; XSRF-TOKEN=" + token, "X-XSRF-TOKEN", token};
+    }
+
     /** 지금부터 1시간 10분 뒤와 23시간 뒤 사이에 뜨고 아무도 타지 않은 편. */
     static List<Long> open() throws InterruptedException {
         LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
         List<Long> found = new ArrayList<>();
         for (LocalDate day : List.of(now.toLocalDate(), now.toLocalDate().plusDays(1))) {
-            Matcher m = Pattern.compile("\\{\"flightId\":[^}]+}").matcher(ask("GET", "/api/operations/" + day, null).body());
+            Matcher m = Pattern.compile("\\{\"flightId\":[^}]+}").matcher(ask("GET", "/api/operations/" + day, null, desk).body());
             while (m.find()) {
                 LocalDateTime leaves = LocalDateTime.parse(text(m.group(), "departureAt"));
                 if (text(m.group(), "booked").equals("0") && text(m.group(), "cancelled").equals("false") && leaves.isAfter(now.plusMinutes(70)) && leaves.isBefore(now.plusHours(23))) {

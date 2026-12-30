@@ -18,7 +18,7 @@ enum Kind {
             case "pnrs" -> path.contains("/check-in") || path.endsWith("/seats") || path.endsWith("/passes") ? BOARD
                     : method.equals("POST") && (path.contains("/extras/") || MONEY.stream().anyMatch(path::endsWith)) ? PAY : BOOK;
             case "gates" -> BOARD;
-            case "desk", "operations", "settlements", "work" -> DESK;
+            case "staff", "desk", "operations", "settlements", "work" -> DESK;
             case "agent" -> AIR;
             default -> SEARCH;
         };

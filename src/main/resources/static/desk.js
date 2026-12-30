@@ -1,8 +1,7 @@
-import { AIRPORT, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, press, sub } from './common.js';
+import { AIRPORT, api, clock, dayAfter, dayName, fill, find, header, later, left, make, press, sub } from './common.js';
 
-header();
-
-// ---------- 운항 ----------
+const staff = await header();
+const flies = staff.on('FLIGHT'), counsels = staff.on('COUNSEL');   // 영업 직원은 좌석과 운임을 고칠 편을 고르러 온다
 
 const WHY = { WEATHER: '날씨', AIRPORT: '공항 사정', CONNECTION: '비행기 연결 문제', MAINTENANCE: '비행기 점검', AIRLINE: '항공사 사정' };
 const flying = find('#flying');
@@ -29,18 +28,18 @@ async function operate() {
   fill(find('#flights'), flights.length ? make('div', { class: 'scroll' }, make('table', { class: 'flying' },
     make('thead', {}, make('tr', {}, make('th', {}, '편'), make('th', { class: 'right' }, '잡힌 좌석'), make('th', {}, '상태'), make('th', {}, ''))),
     make('tbody', {}, flights.map(f => row(f, open))))) : make('p', { class: 'soft' }, '이날은 뜨는 편이 없습니다.'),
-  open.length > 0 && guests(open));
+  flies && open.length > 0 && guests(open));
   fill(find('#choosing'), choosing.length > 0 && [make('h3', { style: 'margin-top: 32px' }, '옮길 자리가 없어 손님이 고르는 예약'),
-    make('table', { style: 'margin-top: 8px' }, make('tbody', {}, choosing.map(c => make('tr', {}, make('td', { class: 'num' }, make('a', { href: `desk-find.html?q=${c.locator}` }, c.locator)),
+    make('table', { style: 'margin-top: 8px' }, make('tbody', {}, choosing.map(c => make('tr', {}, make('td', { class: 'num' }, counsels ? make('a', { href: `desk-find.html?q=${c.locator}` }, c.locator) : c.locator),
       make('td', { class: 'num' }, `${clock(c.departureAt)} ${c.flightNo}`), make('td', { class: 'num' }, `${c.seats}명`), make('td', { class: 'num right' }, c.contactPhone)))))]);
 }
 
 function row(f, open) {
   const act = (name, cancel) => make('button', { type: 'button', class: 'link', onclick: event => ask(event.target.closest('tr'), f, open, cancel) }, name);
   return make('tr', {},
-    make('td', { class: 'num' }, make('b', {}, clock(f.departureAt)), ' ', make('a', { href: `desk-flight.html?flight=${f.flightId}`, title: '좌석과 승객 보기' }, f.flightNo), sub(`${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}`)),
+    make('td', { class: 'num' }, make('b', {}, clock(f.departureAt)), ' ', make('a', { href: `desk-flight.html?flight=${f.flightId}`, title: '이 편 열기' }, f.flightNo), sub(`${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}`)),
     make('td', { class: 'right' }, `${f.booked}석`, f.checkedIn > 0 && sub(`${f.checkedIn}명 수속`)), make('td', {}, state(f)),
-    make('td', { class: 'right acts' }, open.includes(f) && [act('지연', false), act('결항', true)]));
+    make('td', { class: 'right acts' }, flies && open.includes(f) && [act('지연', false), act('결항', true)]));
 }
 
 function state(f) {
@@ -95,17 +94,3 @@ const days = Array.from({ length: 30 }, (_, i) => dayAfter(i)), asked = new URLS
 fill(flying, days.map(d => make('option', { value: d, selected: d === (days.includes(asked) ? asked : days[1]) }, dayName(d))));
 flying.addEventListener('change', () => { find('#flights tr.under')?.remove(); operate(); });
 operate();
-
-// ---------- 직원이 볼 일 ----------
-
-const WORK = { TIME_LIMIT: '발권 시한', WAITLIST_CONFIRMED: '대기 확정', PAYMENT: '결제' };
-async function work() {
-  const items = await api('GET', '/work');
-  const problem = make('p', { class: 'error', role: 'alert' });
-  const line = w => {
-    const done = make('button', { type: 'button', class: 'link', onclick: () => press(done, problem, async () => { await api('POST', `/work/${w.id}/close`); await work(); }) }, '처리함');
-    return make('tr', {}, make('td', { class: 'whole' }, WORK[w.kind], w.locator && sub(make('a', { href: `desk-find.html?q=${w.locator}` }, w.locator))), make('td', {}, w.note, sub(moment(w.createdAt))), make('td', { class: 'right' }, done));
-  };
-  fill(find('#work'), items.length ? [make('table', {}, make('tbody', {}, items.map(line))), problem] : make('p', { class: 'soft' }, '기계가 끝내지 못한 일이 없습니다.'));
-}
-work().catch(error => fill(find('#work'), make('p', { class: 'error' }, error.message)));

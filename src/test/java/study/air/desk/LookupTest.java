@@ -69,7 +69,7 @@ class LookupTest extends AirTest {
             assertThat(found(words, day.plusDays(2))).containsExactly(trip.locator());
         }
         assertThat(lookup.find("01012345678", day.plusDays(1)).found()).as("전체 번호는 모든 날에서 찾는다").singleElement().satisfies(f -> {
-            assertThat(f.name()).isEqualTo("KIM YUNA");
+            assertThat(f.name()).isEqualTo("KIM Y***");
             assertThat(f.people()).isEqualTo(2);
             assertThat(f.legs()).extracting(Lookup.Leg::flightNo).containsExactly("ZX101", "ZX102");
         });
@@ -142,13 +142,13 @@ class LookupTest extends AirTest {
                 "카드(끝 번호 0001)로 22,000원을 받았습니다.",
                 "부가서비스를 샀습니다. KIM YUNA ZX101편 자리 10A, KIM JIHO 1번째 구간 수하물 10kg, KIM JIHO ZX101편 자리 10B.");
         assertThat(lookup.boarders(flight)).extracting(b -> b.name() + " " + b.boughtSeat() + " " + b.bagKg())
-                .containsExactly("HONG GILDONG null 0", "KIM JIHO 10B 25", "KIM YUNA 10A 15");
+                .containsExactly("HONG G****** null 0", "KIM J*** 10B 25", "KIM Y*** 10A 15");
 
         disruptions.cancel(flight, Reason.WEATHER);
         rebooking.run();
         assertThat(history(paid)).contains("부가서비스를 되돌렸습니다. KIM YUNA ZX101편 자리 10A, KIM JIHO ZX101편 자리 10B.");
         assertThat(lookup.boarders(next)).extracting(b -> b.name() + " " + b.boughtSeat() + " " + b.bagKg())
-                .containsExactly("HONG GILDONG null 0", "KIM JIHO null 25", "KIM YUNA null 15");
+                .containsExactly("HONG G****** null 0", "KIM J*** null 25", "KIM Y*** null 15");
     }
 
     // ---------- 승객 명단 ----------
@@ -165,8 +165,8 @@ class LookupTest extends AirTest {
         pnrs.book(new BookingRequest(List.of(seg(flight, "Y")), List.of(named("Cho", "Mina"), named("Cho", "Sua")), "010-3333-3333", null, true));
 
         assertThat(lookup.boarders(flight)).extracting(b -> b.name() + " " + b.status() + " " + b.seatNo() + " " + b.boarded()).containsExactly(
-                "AHN JIHO HELD null false", "CHO MINA WAITLISTED null false", "CHO SUA WAITLISTED null false",
-                "HONG GILDONG TICKETED null true", "KIM YUNA TICKETED 1A true");
+                "AHN J*** HELD null false", "CHO M*** WAITLISTED null false", "CHO S** WAITLISTED null false",
+                "HONG G****** TICKETED null true", "KIM Y*** TICKETED 1A true");
     }
 
     // ---------- 도구 ----------
