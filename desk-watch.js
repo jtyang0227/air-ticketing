@@ -2,7 +2,7 @@ import { CODE, api, fill, find, header, make, sub } from './common.js';
 import { chart, figure, keys, ms, ticks } from './chart.js';
 import { ABOUT, crowd } from './crowd.js';
 
-header();
+await header();
 
 const KIND = { SEARCH: '항공편과 값 찾기', LINE: '특가 줄 서기', BOOK: '예약', PAY: '결제와 환불', BOARD: '탑승 수속과 탑승', DESK: '직원의 일', AIR: 'AIR' };
 const count = n => n.toLocaleString('ko-KR');

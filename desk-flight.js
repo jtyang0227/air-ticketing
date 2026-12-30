@@ -1,6 +1,7 @@
 import { AIRPORT, STATUS, TYPE, api, clock, dayName, fill, find, header, later, left, make, press, sub } from './common.js';
 
-header();
+const staff = await header();
+const flies = staff.on('FLIGHT'), sells = staff.on('SALES'), counsels = staff.on('COUNSEL');
 
 const flightId = Number(new URLSearchParams(location.search).get('flight'));
 const sum = (list, of) => list.reduce((total, x) => total + of(x), 0);
@@ -16,13 +17,13 @@ function head() {
   document.title = `${f.flightNo} 좌석과 승객 - ZX항공 직원`;
   fill(find('#head'), make('h1', { class: 'num' }, `${dayName(f.departureAt)} ${clock(f.departureAt)} ${f.flightNo}`),
     make('p', { class: 'lead' }, `${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}로 가는 편입니다. `, late, f.cancelled ? '결항됐습니다. ' : `${sheet.seats}석 가운데 ${booked}석이 나갔습니다. `,
-      make('a', { href: `gate.html?flight=${flightId}` }, '탑승구 열기')));
+      flies && make('a', { href: `gate.html?flight=${flightId}` }, '탑승구 열기')));
 }
 
 /** 등급마다 몇 석을 얼마에 팔지. 모두 더해 비행기 좌석과 같을 때만 누를 수 있다. */
 function classes(said = '') {
   const f = sheet.flight;
-  const fixed = f.cancelled || gone(f);
+  const fixed = !sells || f.cancelled || gone(f);
   const before = sheet.classes.map(plan);
   const problem = make('p', { class: 'error', role: 'alert' });
   const note = make('p', { class: 'soft', role: 'status', style: 'margin-top: 12px' }, said);
@@ -68,6 +69,7 @@ function classes(said = '') {
 }
 
 async function people() {
+  if (!flies) return;
   const list = await api('GET', `/desk/flights/${flightId}/passengers`);
   const going = list.filter(p => p.status !== 'WAITLISTED');
   const types = Object.entries(TYPE).map(([type, name]) => [name, going.filter(p => p.type === type).length]).filter(([, n]) => n).map(([name, n]) => `${name} ${n}명`).join(', ');
@@ -77,7 +79,7 @@ async function people() {
     make('p', { class: 'soft' }, going.length ? `${types}입니다. ${seated ? `${seated}명이 탑승 수속을 했고 ${boarded}명이 탔습니다.` : '아직 탑승 수속을 한 손님은 없습니다.'}` : '대기하는 손님만 있습니다.'),
     make('div', { class: 'scroll' }, make('table', { style: 'margin-top: 12px' },
       make('thead', {}, make('tr', {}, ['이름', '예약번호', '등급', '자리', '수하물', '상태'].map(t => make('th', {}, t)))),
-      make('tbody', {}, list.map(p => make('tr', {}, make('td', {}, p.name, p.type !== 'ADULT' && sub(TYPE[p.type])), make('td', { class: 'num' }, make('a', { href: `desk-find.html?q=${p.locator}` }, p.locator), sub(make('span', { class: 'whole' }, p.phone))),
+      make('tbody', {}, list.map(p => make('tr', {}, make('td', {}, p.name, p.type !== 'ADULT' && sub(TYPE[p.type])), make('td', { class: 'num' }, counsels ? make('a', { href: `desk-find.html?q=${p.locator}` }, p.locator) : p.locator, sub(make('span', { class: 'whole' }, p.phone))),
         make('td', {}, p.bookingClass), make('td', { class: 'num' }, p.seatNo ?? p.boughtSeat ?? '', !p.seatNo && p.boughtSeat && sub('미리 삼')), make('td', { class: 'num' }, p.bagKg > 0 && `${p.bagKg}kg`), make('td', {}, state(p)))))))]
     : make('p', { class: 'soft' }, '아직 손님이 없습니다.'));
 }

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그인 - ZX항공 직원</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:title" content="ZX항공 예약 체험판">
+<meta property="og:description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:image" content="https://jtyang0227.github.io/air-ticketing/trial/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.svg">
+</head>
+<body>
+<main class="wrap">
+  <h1>직원 로그인</h1>
+  <p id="message" class="error" role="alert"></p>
+  <section id="practice" hidden>
+    <h2>연습용 직원</h2>
+    <p class="soft">맡은 일이 저마다 달라서 보이는 화면도 다릅니다. 처음이라면 당직 책임자로 들어가 보세요.</p>
+    <table class="roster"><tbody></tbody></table>
+    <p id="hint" class="soft small terms"></p>
+  </section>
+</main>
+<script type="module" src="trial/start.js"></script>
+<script type="module" src="desk-login.js"></script>
+</body>
+</html>

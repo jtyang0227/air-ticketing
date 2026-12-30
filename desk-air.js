@@ -1,6 +1,6 @@
 import { api, fill, find, header, make, moment, press, sub } from './common.js';
 
-header();
+await header();
 
 let memory;
 async function learn() {

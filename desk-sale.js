@@ -1,6 +1,6 @@
 import { AIRPORT, api, clock, dayAfter, dayName, fill, find, header, make, moment, press, sub } from './common.js';
 
-header();
+await header();
 
 const time = iso => new Date(iso + '+09:00').getTime();
 /** 지금부터 몇 분 뒤의 한국 시각을, 10분 단위로. */

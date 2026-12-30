@@ -5,7 +5,7 @@ import * as bookings from './bookings.js';
 import * as desk from './desk.js';
 import * as disruptions from './disruptions.js';
 import { conditions, quote } from './fares.js';
-import { status } from './flights.js';
+import { flight, status } from './flights.js';
 import { guide } from './guide.js';
 import * as news from './news.js';
 import * as practice from './practice.js';
@@ -13,6 +13,7 @@ import { Refusal } from './refusal.js';
 import * as sales from './sales.js';
 import { seed } from './samples.js';
 import * as settlement from './settlement.js';
+import * as staff from './staff.js';
 import { catchUp, load, rollback, s, save } from './state.js';
 import * as tickets from './tickets.js';
 import { WATCH } from './watch.js';
@@ -73,7 +74,14 @@ booking('POST', '/segments/:segmentNo/check-in', ({ p, segmentNo, body }) => {
 });
 booking('POST', '/segments/:segmentNo/check-in/undo', ({ p, segmentNo }) => boarding.undo(p, segmentNo));
 
-route('GET', '/gates/:id', ({ id }) => { open(Number(id)); return boarding.gate(Number(id)); });
+/** 손님의 이름이나 연락처를 주는 답은, 주기 전에 누가 보는지 적는다. */
+const label = f => `${f.flightNo} ${f.departureAt.slice(0, 10)}`;
+route('GET', '/gates/:id', ({ id }) => {
+  open(Number(id));
+  const view = boarding.gate(Number(id));
+  staff.saw('GATE', label(view.flight), view.seats.length);
+  return view;
+});
 route('POST', '/gates/:id/scan', ({ id, body }) => boarding.scan(Number(id), body.code));
 
 route('GET', '/sales', sales.notClosed);
@@ -87,22 +95,36 @@ route('POST', '/practice/flights/:id/board', ({ id }) => { open(Number(id)); pra
 route('POST', '/practice/sales', ({ body }) => sales.openSale(body));
 route('POST', '/practice/sales/:id/crowd', ({ id, body }) => sales.crowd(id, body.people, body.overSeconds), 202);
 
-route('GET', '/operations/:date', ({ date }) => disruptions.operations(date));
+route('GET', '/operations/:date', ({ date }) => {
+  const day = disruptions.operations(date);
+  return staff.on('FLIGHT') ? day : { ...day, choosing: [] };
+});
 route('POST', '/operations/flights/:id/cancel', ({ id, body }) => { open(Number(id)); disruptions.cancelFlight(Number(id), body.reason); }, 202);
 route('POST', '/operations/flights/:id/delay', ({ id, body }) => { open(Number(id)); disruptions.delayFlight(Number(id), body.minutes, body.reason); }, 202);
 route('GET', '/settlements/:date', ({ date }) => settlement.settlement(date));
 route('POST', '/settlements/:date/close', ({ date }) => settlement.closeDay(date));
 route('GET', '/work', () => s.work);
 
-route('GET', '/desk/pnrs', ({ query }) => desk.search(query));
+route('GET', '/desk/pnrs', ({ query }) => {
+  const result = desk.search(query);
+  staff.saw('FIND', result.found.map(f => f.locator).join(' '), result.found.length);
+  return result;
+});
 route('GET', '/desk/pnrs/:locator', ({ locator }) => {
   const id = locator.toUpperCase();
   open(...desk.boughtBefore(id));
-  return desk.open(id);
+  const opened = desk.open(id);
+  staff.saw('OPEN', id, opened.pnr.passengers.length);
+  return opened;
 });
 route('GET', '/desk/flights', ({ query }) => desk.candidates(query));
 route('GET', '/desk/flights/:id', ({ id }) => { open(Number(id)); return desk.sheet(Number(id)); });
-route('GET', '/desk/flights/:id/passengers', ({ id }) => { open(Number(id)); return desk.boarders(Number(id)); });
+route('GET', '/desk/flights/:id/passengers', ({ id }) => {
+  open(Number(id));
+  const people = desk.boarders(Number(id));
+  if (people.length) staff.saw('PASSENGERS', label(flight(Number(id))), people.length);
+  return people;
+});
 route('POST', '/desk/flights/:id/classes', ({ id, body }) => desk.change(Number(id), body));
 route('GET', '/desk/sales', desk.sales);
 route('POST', '/desk/sales', ({ body }) => desk.openSale(body), 201);
@@ -114,6 +136,12 @@ route('GET', '/desk/news', news.all);
 route('POST', '/desk/news', ({ body }) => news.add(body), 201);
 route('PUT', '/desk/news/:id', ({ id, body }) => news.change(Number(id), body));
 route('POST', '/desk/news/:id/close', ({ id }) => news.close(Number(id)));
+
+route('GET', '/practice/staff', () => ({ staff: staff.STAFF }));
+route('POST', '/staff/login', ({ body }) => staff.enter(body.loginId), 204);
+route('POST', '/staff/logout', staff.leave, 204);
+route('GET', '/staff/me', staff.me);
+route('GET', '/staff/privacy', ({ query }) => staff.privacy(query.date));
 
 route('POST', '/work/:id/close', ({ id }) => { s.work = s.work.filter(w => w.id !== Number(id)); });
 
@@ -139,6 +167,7 @@ export function answer(method, url, { headers = {}, body } = {}) {
   seed();
   save();
   try {
+    staff.guard(method, pathname);
     const names = Object.fromEntries(Object.entries(found.form.exec(pathname).groups ?? {}).map(([k, v]) => [k, decodeURIComponent(v)]));
     const result = found.work({ ...names, query: Object.fromEntries(searchParams), headers, body });
     save();

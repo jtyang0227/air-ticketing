@@ -13,7 +13,8 @@ const network = window.fetch;
 window.fetch = async (url, options = {}) => {
   if (!String(url).startsWith('/api/')) return network(url, options);
   await new Promise(done => setTimeout(done, String(url).endsWith('/messages') ? 700 : 60));   // 서버를 다녀오는 만큼 기다린다
-  const { status, body } = answer(options.method, url.slice('/api'.length), { headers: options.headers, body: options.body && JSON.parse(options.body) });
+  const said = options.body instanceof URLSearchParams ? Object.fromEntries(options.body) : options.body && JSON.parse(options.body);
+  const { status, body } = answer(options.method, url.slice('/api'.length), { headers: options.headers, body: said });
   return new Response(body === undefined ? null : JSON.stringify(body), { status });
 };
 
@@ -54,5 +55,5 @@ function recorded() {
 addEventListener('DOMContentLoaded', () => {
   notice();
   if (document.querySelector('#ask')) questions();
-  if (document.querySelector('#said')) recorded();
+  if (document.querySelector('#charts')) recorded();
 });

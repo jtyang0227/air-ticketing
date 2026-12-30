@@ -22,7 +22,7 @@ const inWindow = prefix => {
   };
 };
 
-export const store = usable('localStorage') ?? inWindow('local-');
+/** 화면도 두 저장소를 쓴다. 막혀 있으면 같은 모양으로 갈아 끼운다. */
+if (typeof window !== 'undefined') for (const [kind, prefix] of [['localStorage', 'local-'], ['sessionStorage', 'session-']]) if (!usable(kind)) Object.defineProperty(window, kind, { value: inWindow(prefix) });
 
-/** 화면은 방금 만든 예약과 대기 번호를 sessionStorage에 적는다. 막혀 있으면 같은 모양으로 갈아 끼운다. */
-if (typeof window !== 'undefined' && !usable('sessionStorage')) Object.defineProperty(window, 'sessionStorage', { value: inWindow('session-') });
+export const store = usable('localStorage') ?? inWindow('local-');
