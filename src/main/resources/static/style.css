@@ -434,6 +434,8 @@ p#practice { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
   .seating, .air { column-gap: 40px; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .built p { flex-basis: 40%; }
+  .sky > * { max-width: 340px; }
+  .sky #map { right: -150px; }   /* 글을 가리지 않게 비킨다. 잘리는 쪽은 빈 바다다 */
 }
 
 /* 휴대전화 */
@@ -484,6 +486,7 @@ p#practice { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
   .bags { grid-template-columns: minmax(0, 1fr); }
 
   .sky { display: block; min-height: 0; }
+  .sky > * { max-width: 480px; }
   .sky #map { position: static; margin: 12px -20px 0; }
   .sky svg { width: 100%; height: auto; }
   .seeker, .pair, .charts, .steps { grid-template-columns: minmax(0, 1fr); }
