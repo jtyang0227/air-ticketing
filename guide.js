@@ -1,4 +1,4 @@
-import { api, fees, fill, find, header, left, make, won } from './common.js';
+import { api, fees, fill, find, header, left, make, unseen, won } from './common.js';
 
 header();
 
@@ -14,7 +14,7 @@ function fares(products) {
   const row = (name, of) => make('tr', {}, make('th', { scope: 'row' }, name), products.map(of));
   const cell = of => p => make('td', {}, of(p));
   return make('div', { class: 'scroll' }, make('table', { class: 'compare' },
-    make('thead', {}, make('tr', {}, make('th', {}, ''), products.map(p => make('th', { scope: 'col' }, p.name)))),
+    make('thead', {}, make('tr', {}, make('th', {}, unseen('조건')), products.map(p => make('th', { scope: 'col' }, p.name)))),
     make('tbody', {}, row('예약하고 결제할 때까지', cell(p => time(p.payWithinMinutes))), row('어린이 운임', cell(p => p.childPercent === 100 ? '어른과 같음' : `어른의 ${p.childPercent}%`)),
       row('무료 위탁 수하물', cell(p => p.bagKg ? `${p.bagKg}kg` : '없음')),
       row('환불 수수료', p => fees(p.refund)), row('변경 수수료', p => fees(p.change)))));

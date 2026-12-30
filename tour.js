@@ -8,7 +8,7 @@ const link = (href, name) => make('a', { href }, name);
 header();
 
 fill(find('#start'), make('button', { type: 'button', class: 'button', onclick: () => start(0) }, '둘러보기 시작'), link(CODE, '코드부터 보기'));
-fill(find('#steps'), STEPS.map((s, i) => make('li', {}, make('h3', {}, make('button', { type: 'button', class: 'link', onclick: () => start(i) }, `${i + 1}. ${s.title}`)),
+fill(find('#steps'), STEPS.map((s, i) => make('li', {}, make('h2', {}, make('button', { type: 'button', class: 'link', onclick: () => start(i) }, `${i + 1}. ${s.title}`)),
   make('p', {}, s.act), make('p', { class: 'soft small' }, s.why, ' ', make('a', { class: 'whole', href: doc(s.doc) }, '더 읽기')))));
 
 const SOLVED = [
@@ -17,6 +17,7 @@ const SOLVED = [
   ['구경하는 손님이 사는 손님을 막는다', '조회가-몰리는-날', '좌석이 바뀐 편만 1초마다 읽어 두고 답함', '초당 2,000번 찾는 동안 예약이 347ms에서 34ms'],
   ['한 곳이 고장 나면 상관없는 손님까지 멈춘다', '장애가-나면', '기다리는 손님이 데이터베이스 연결을 쥐지 않게 함', '거의 모두 실패하던 다른 손님이 평소와 같음'],
   ['하루의 편이 모두 결항한다', '결항-처리', '예약마다 트랜잭션을 나눠 옮기고 문자를 보냄', '685명을 7초에, 서버가 죽어도 빠짐없이'],
+  ['직원은 손님의 이름과 연락처를 볼 수 있다', '직원과-개인정보', '맡은 일만큼만 열고, 볼 때마다 고칠 수 없는 표에 남김', '누가 언제 누구의 예약을 열었는지 답할 수 있음'],
   ['정산 쿼리가 느리다', '느린-쿼리', '결제 209만 건을 넣고 실행 계획을 보며 고침', '2.9초에서 11ms'],
   ['AI가 규칙을 지어낸다', '에이전트-평가', '규칙 노트를 근거로 답하고 금액은 코드가 검사', '처음 보는 35문항에서 맞힌 답이 17개에서 33개'],
 ];

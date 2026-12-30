@@ -1,4 +1,4 @@
-import { AIRPORT, api, clock, dayAfter, dayName, fill, find, header, later, left, make, press, sub } from './common.js';
+import { AIRPORT, api, clock, dayAfter, dayName, fill, find, header, later, left, make, press, redraw, speak, sub, unseen } from './common.js';
 
 const staff = await header();
 const flies = staff.on('FLIGHT'), counsels = staff.on('COUNSEL');   // 영업 직원은 좌석과 운임을 고칠 편을 고르러 온다
@@ -25,19 +25,19 @@ async function operate() {
   if (flights.some(f => f.remaining)) again = setTimeout(operate, 1000);
   if (find('#flights form')) return;   // 직원이 적고 있는 칸을 지우지 않는다
   const open = stillFlying(flights);
-  fill(find('#flights'), flights.length ? make('div', { class: 'scroll' }, make('table', { class: 'flying' },
-    make('thead', {}, make('tr', {}, make('th', {}, '편'), make('th', { class: 'right' }, '잡힌 좌석'), make('th', {}, '상태'), make('th', {}, ''))),
+  redraw(find('#flights'), flights.length ? make('div', { class: 'scroll' }, make('table', { class: 'flying' },
+    make('thead', {}, make('tr', {}, make('th', {}, '편'), make('th', { class: 'right' }, '잡힌 좌석'), make('th', {}, '상태'), make('th', {}, unseen('할 일')))),
     make('tbody', {}, flights.map(f => row(f, open))))) : make('p', { class: 'soft' }, '이날은 뜨는 편이 없습니다.'),
   flies && open.length > 0 && guests(open));
-  fill(find('#choosing'), choosing.length > 0 && [make('h3', { style: 'margin-top: 32px' }, '옮길 자리가 없어 손님이 고르는 예약'),
+  fill(find('#choosing'), choosing.length > 0 && [make('h2', { style: 'margin-top: 40px' }, '옮길 자리가 없어 손님이 고르는 예약'),
     make('table', { style: 'margin-top: 8px' }, make('tbody', {}, choosing.map(c => make('tr', {}, make('td', { class: 'num' }, counsels ? make('a', { href: `desk-find.html?q=${c.locator}` }, c.locator) : c.locator),
       make('td', { class: 'num' }, `${clock(c.departureAt)} ${c.flightNo}`), make('td', { class: 'num' }, `${c.seats}명`), make('td', { class: 'num right' }, c.contactPhone)))))]);
 }
 
 function row(f, open) {
-  const act = (name, cancel) => make('button', { type: 'button', class: 'link', onclick: event => ask(event.target.closest('tr'), f, open, cancel) }, name);
+  const act = (name, cancel) => make('button', { type: 'button', class: 'link', 'data-key': `${name}${f.flightId}`, 'aria-label': `${f.flightNo}편 ${name}`, onclick: event => ask(event.target.closest('tr'), f, open, cancel) }, name);
   return make('tr', {},
-    make('td', { class: 'num' }, make('b', {}, clock(f.departureAt)), ' ', make('a', { href: `desk-flight.html?flight=${f.flightId}`, title: '이 편 열기' }, f.flightNo), sub(`${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}`)),
+    make('td', { class: 'num' }, make('b', {}, clock(f.departureAt)), ' ', make('a', { href: `desk-flight.html?flight=${f.flightId}`, 'data-key': `flight${f.flightId}`, title: '이 편 열기' }, f.flightNo), sub(`${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}`)),
     make('td', { class: 'right' }, `${f.booked}석`, f.checkedIn > 0 && sub(`${f.checkedIn}명 수속`)), make('td', {}, state(f)),
     make('td', { class: 'right acts' }, flies && open.includes(f) && [act('지연', false), act('결항', true)]));
 }
@@ -69,13 +69,14 @@ function ask(line, f, open, cancel) {
       }
       under.remove();
       await operate();
-    });
+      speak(`${all?.checked ? '이날 남은 편을 모두' : `${f.flightNo}편을`} ${cancel ? '결항으로' : '늦는다고'} 알렸습니다.`);
+    }, () => find(`[data-key="flight${f.flightId}"]`));
   } },
   make('p', {}, cancel ? '되돌릴 수 없습니다. 판매를 바로 닫고, 항공권이 있는 손님은 하루 안에 뜨는 편의 빈자리로 옮긴 다음 문자로 알립니다. 자리가 없으면 손님이 고릅니다.'
     : '예정 시각에서 늦어지는 시간을 적습니다. 30분부터 문자로 알리고, 한 시간부터는 손님이 수수료 없이 바꾸거나 모두 환불받을 수 있습니다.'),
   make('div', { class: 'fields' }, make('label', { class: 'field' }, make('span', {}, '까닭'), reason), minutes && make('label', { class: 'field' }, make('span', {}, '늦어지는 시간(분)'), minutes)),
   all && make('label', { class: 'check' }, all, `이날 남은 ${open.length}편 모두 결항`),
-  make('div', { class: 'actions' }, button, make('button', { type: 'button', class: 'link', onclick: () => { under.remove(); operate(); } }, '그만두기'), problem))));
+  make('div', { class: 'actions' }, button, make('button', { type: 'button', class: 'link', onclick: () => { under.remove(); operate().then(() => find(`[data-key="${cancel ? '결항' : '지연'}${f.flightId}"]`)?.focus()); } }, '그만두기'), problem))));
   line.after(under);
   reason.focus();
 }

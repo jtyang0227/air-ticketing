@@ -1,4 +1,4 @@
-import { AIRPORT, api, clock, dayName, fill, find, header, keys, left, make, moment, press, remember, won } from './common.js';
+import { AIRPORT, api, arrive, clock, dayName, fill, find, header, keys, left, make, moment, press, redraw, remember, speak, won } from './common.js';
 import { address } from './search.js';
 
 header();
@@ -18,7 +18,7 @@ async function load() {
   clearTimeout(timer);
   const sales = await api('GET', '/sales');
   const id = Number(new URLSearchParams(location.search).get('id')) || sales[0]?.id;
-  if (!id) return say('지금 열린 특가가 없습니다', '연습 특가를 열면 줄을 서고 예약하는 것까지 해 볼 수 있습니다.', practiceButton());
+  if (!id) return say('none', '지금 열린 특가가 없습니다', '연습 특가를 열면 줄을 서고 예약하는 것까지 해 볼 수 있습니다.', practiceButton);
   await look(id);
   others(sales.filter(s => s.id !== id));
   place = saved(id);
@@ -51,7 +51,7 @@ async function look(id = view.sale.id) {
 const most = {};
 function drawSeats() {
   seats.hidden = false;
-  fill(seats, view.items.map(item => {
+  redraw(seats, view.items.map(item => {
     most[item.flightId] = Math.max(most[item.flightId] ?? 0, item.available);
     const picked = chosen?.flightId === item.flightId;
     return make('div', { class: 'marks' },
@@ -59,14 +59,22 @@ function drawSeats() {
       make('p', { class: item.available ? 'price num' : 'price num soft' }, won(item.total)),
       make('p', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: most[item.flightId] }, (_, i) => make('i', { class: i < item.available ? null : 'sold' }))),
       make('p', { class: 'soft num right' }, item.available ? `${item.available}석 남음` : '매진'),
-      place?.status === 'READY' && item.available > 0 && make('button', { type: 'button', class: 'button' + (picked ? '' : ' quiet'), onclick: () => choose(item) }, picked ? '고른 편' : '이 편 고르기'));
+      place?.status === 'READY' && item.available > 0 && make('button', { type: 'button', class: 'button' + (picked ? '' : ' quiet'), 'data-key': `flight${item.flightId}`, 'aria-pressed': String(picked), onclick: () => choose(item) }, picked ? '고른 편' : '이 편 고르기'));
   }));
 }
 
-function say(big, small, ...actions) {
+/** 지금 모습을 그린다. 글은 1초마다 고치지만 단추는 state가 바뀔 때만 새로 만든다. 1초마다 만들면 누르려던 단추가 바뀐다. */
+let shown, heardAt;
+function say(state, big, small, buttons) {
   fill(now, big);
   fill(detail, small);
-  fill(act, actions);
+  const moved = shown !== state;
+  if (moved) fill(act, buttons && buttons());
+  shown = state;
+  // 1초마다 줄어드는 수를 모두 읽어 주면 다른 것을 들을 수 없다. 모습이 바뀔 때, 그리고 기다리는 동안 20초에 한 번만 읽는다.
+  if (!moved && (!/^(soon|line)/.test(state) || Date.now() - heardAt < 20000)) return;
+  heardAt = Date.now();
+  speak(`${now.textContent}. ${detail.textContent}`);
 }
 
 /** 1초에 한 번 화면을 고친다. 서버에는 서버가 정해 준 때에만 묻는다. */
@@ -79,34 +87,29 @@ async function step() {
     const opens = time(view.sale.opensAt) - serverNow(), far = opens > 60000;   // 곧 열리는 연습 특가를 보고 있을 때는 새로 열라고 하지 않는다
     find('#practice').hidden = !far && time(view.sale.closesAt) > serverNow() && !view.soldOut;
     if (opens > 0) {
-      now.textContent = `${left(Math.ceil(opens / 1000))} 뒤에 열립니다`;
-      if (detail.dataset.sale !== `${view.sale.id} ${far}`) {   // 1초마다 다시 그리면 누르려던 버튼이 바뀐다
-        fill(detail, `${view.sale.name}는 ${moment(view.sale.opensAt)}에 엽니다. 열리면 줄을 서고, 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`);
-        fill(act, far && practiceButton());
-        detail.dataset.sale = `${view.sale.id} ${far}`;
-      }
+      say(far ? 'far' : 'soon', `${left(Math.ceil(opens / 1000))} 뒤에 열립니다`, `${view.sale.name}는 ${moment(view.sale.opensAt)}에 엽니다. 열리면 줄을 서고, 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`, far && practiceButton);
     } else if (time(view.sale.closesAt) <= serverNow()) {
-      say('이 특가는 끝났습니다', '연습 특가를 열면 줄을 서고 예약하는 것까지 해 볼 수 있습니다.', practiceButton());
+      say('ended', '이 특가는 끝났습니다', '연습 특가를 열면 줄을 서고 예약하는 것까지 해 볼 수 있습니다.', practiceButton);
       return;
     } else if (!place) {
       await look();
       if (view.soldOut) { soldOut(); return; }
-      say('지금 열렸습니다', `먼저 줄을 선 순서로 들어갑니다. 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`, lineButton());
+      say('open', '지금 열렸습니다', `먼저 줄을 선 순서로 들어갑니다. 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`, lineButton);
     } else if (Date.now() >= nextLook) {
       sit(await api('GET', `/sales/${view.sale.id}/line/${place.token}`));   // 들어온 뒤에도 묻는다. 30초 동안 묻지 않으면 떠난 것으로 본다
       await look();
     }
     if (place?.status === 'WAITING') {
-      say([`내 앞에 `, make('b', {}, place.ahead.toLocaleString('ko-KR')), `명`], '창을 닫으면 자리를 잃습니다. 새로 고침은 해도 됩니다. 차례가 되면 바로 들어갑니다.');
+      say('line', [`내 앞에 `, make('b', {}, place.ahead.toLocaleString('ko-KR')), `명`], '창을 닫으면 자리를 잃습니다. 새로 고침은 해도 됩니다. 차례가 되면 바로 들어갑니다.');
     }
     if (place?.status === 'READY') {
       const rest = place.until - Date.now();
       if (view.soldOut) { soldOut(); return; }
-      if (rest <= 0) { keep(null); say('들어온 시간이 끝났습니다', '다시 줄을 서면 됩니다.', lineButton()); form.hidden = true; }
-      else say('들어왔습니다', `${left(rest / 1000)} 안에 예약을 마쳐 주세요. ${chosen ? '' : '아래에서 탈 편을 골라 주세요.'}`);
+      if (rest <= 0) { keep(null); say('late', '들어온 시간이 끝났습니다', '다시 줄을 서면 됩니다.', lineButton); form.hidden = true; }
+      else say(rest > 60000 ? 'in' : 'in, last minute', '들어왔습니다', `${left(rest / 1000)} 안에 예약을 마쳐 주세요. ${chosen ? '' : '아래에서 탈 편을 골라 주세요.'}`);
     }
     if (place?.status === 'SOLD_OUT') { soldOut(); return; }
-    if (place?.status === 'GONE') { keep(null); form.hidden = true; say('줄에서 빠졌습니다', '30초 넘게 소식이 없으면 자리가 다음 사람에게 넘어갑니다. 다시 줄을 서면 맨 뒤부터 기다립니다.', lineButton()); }
+    if (place?.status === 'GONE') { keep(null); form.hidden = true; say('gone', '줄에서 빠졌습니다', '30초 넘게 소식이 없으면 자리가 다음 사람에게 넘어갑니다. 다시 줄을 서면 맨 뒤부터 기다립니다.', lineButton); }
   } catch (error) {
     fill(detail, make('span', { class: 'error' }, error.message));
   } finally {
@@ -134,7 +137,7 @@ function lineButton() {
 function soldOut() {
   const waited = place?.ahead ? `내 앞에 ${place.ahead.toLocaleString('ko-KR')}명이 남아 있었습니다. ` : '';
   const { origin, destination, departureAt } = view.items[0];
-  say('모두 팔렸습니다', `${waited}기다려도 살 수 없는 줄에 세워 두지 않고 바로 알려 드립니다.`,
+  say('sold', '모두 팔렸습니다', `${waited}기다려도 살 수 없는 줄에 세워 두지 않고 바로 알려 드립니다.`, () =>
     make('div', { class: 'actions' }, make('a', { class: 'button quiet', href: address({ origin, destination, round: false, out: departureAt.slice(0, 10), ADULT: 1 }) }, '일반 운임으로 찾아보기')));
   form.hidden = true;
   find('#practice').hidden = false;
@@ -150,7 +153,7 @@ async function choose(item) {
   const problem = make('p', { class: 'error', role: 'alert' });
   const key = keys();
   const button = make('button', { class: 'button' }, `${won(quote.total)}에 좌석 잡기`);
-  const field = (label, values) => make('label', { class: 'field' }, make('span', {}, label), make('input', { required: true, autocomplete: 'off', ...values }));
+  const field = (label, values) => make('label', { class: 'field' }, make('span', {}, label), make('input', { required: true, autocomplete: 'off', value: find(`[name=${values.name}]`, form)?.value, ...values }));   // 편을 바꿔 골라도 적어 둔 이름은 남긴다
   fill(form, make('h2', {}, '탈 사람'), make('form', { onsubmit: event => {
     event.preventDefault();
     const data = new FormData(event.target);
@@ -165,6 +168,7 @@ async function choose(item) {
   } }, make('div', { class: 'fields', style: 'max-width: 640px' }, field('성', { name: 'last', pattern: '[A-Za-z]{1,40}', placeholder: 'HONG' }), field('이름', { name: 'first', pattern: '[A-Za-z ]{1,40}', placeholder: 'GILDONG' }),
     field('연락처', { name: 'phone', pattern: '[0-9+\\-]{8,20}', placeholder: '010-0000-0000' })), make('div', { class: 'actions' }, button, problem)));
   form.scrollIntoView({ block: 'nearest' });
+  arrive(find('input', form), false);   // 5분 안에 적어야 하므로 바로 칠 수 있게 한다
 }
 
 async function practice() {
