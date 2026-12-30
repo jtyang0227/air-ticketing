@@ -1,5 +1,5 @@
 import { AIRPORT, api, clock, dayName, fill, find, header, later, make, moment, press } from './common.js';
-import { legend, rowOf, seatMap } from './seatmap.js';
+import { legend, plane, seatMap } from './seatmap.js';
 
 await header();
 
@@ -32,16 +32,16 @@ function show() {
   fill(find('#head'),
     make('h1', {}, `${f.flightNo} ${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}로, ${dayName(f.departureAt)} ${clock(leaves())}`),
     f.cancelled ? make('p', { class: 'lead' }, '결항한 편입니다.')
-      : !passed(opens) ? make('p', { class: 'lead' }, `항공권을 가진 손님은 ${view.ticketed}명입니다. 탑승 수속은 ${moment(opens)}에 열립니다.`)
+      : !passed(opens) ? make('p', { class: 'lead' }, `${plane(f.flightNo, view.cabin)} 항공권을 가진 손님은 ${view.ticketed}명입니다. 탑승 수속은 ${moment(opens)}에 열립니다.`)
         : [make('p', { class: 'now num', style: 'margin-top: 16px' }, make('b', {}, boarded), `명 탑승`),
           make('p', { class: 'lead' }, gone ? `비행기가 떠났습니다. 항공권을 가진 ${view.ticketed}명 가운데 ${view.ticketed - boarded}명이 타지 않았습니다.`
             : `항공권을 가진 ${view.ticketed}명 가운데 수속하지 않은 손님이 ${view.ticketed - view.seats.length}명, 수속하고 아직 타지 않은 손님이 ${waiting.length}명입니다. ${passed(later(leaves(), -30)) ? '' : `수속은 ${clock(later(leaves(), -30))}에 닫고, `}탑승은 ${clock(later(leaves(), -10))}에 마감합니다.`)]);
   find('#scan').hidden = gone || f.cancelled || !passed(opens);
 
   if (!drawn && passed(opens)) {
-    drawn = seatMap(view, no => {
+    drawn = seatMap(view.cabin, ({ no, kind }) => {
       const s = drawn?.here[no] ?? here[no];
-      return !s ? { kind: 'free', says: rowOf(no) === view.exitRow ? '비상구 옆, 빈자리' : '빈자리' } : { kind: s.boardedAt ? 'mine' : 'came', says: `${s.name}, ${s.boardedAt ? `${clock(s.boardedAt)} 탑승` : '아직 타지 않음'}` };
+      return !s ? { kind: 'free', says: kind === 'EXIT' ? '비상구 옆, 빈자리' : '빈자리' } : { kind: s.boardedAt ? 'mine' : 'came', says: `${s.name}, ${s.boardedAt ? `${clock(s.boardedAt)} 탑승` : '아직 타지 않음'}` };
     });
     fill(find('#plane'), make('div', {}, drawn.map), legend(['free', '빈자리'], ['came', '수속함'], ['mine', '탑승함']), practice());
   }

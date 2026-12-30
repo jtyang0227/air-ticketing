@@ -34,7 +34,7 @@ function draw() {
   const line = today && place(now) > 0 && place(now) < 100 && (() => make('u', { style: `left: ${place(now)}%` }));
   fill(board, rows.length ? make('table', { class: 'board' },
     make('thead', {}, make('tr', {}, make('th', {}, '편'), make('th', {}, '출발'), make('th', {}, '도착'), make('th', { class: 'axis', 'aria-hidden': 'true' }, HOURS.map(h => make('span', { style: `left: ${place(h * 60)}%` }, h + '시'))), make('th', {}, '상태'))),
-    make('tbody', {}, rows.map(f => make('tr', {}, make('td', { class: 'num' }, f.flightNo), time({ ...f, cancelled: f.state === 'CANCELLED' }, f.departureAt, f.origin), time({ ...f, cancelled: f.state === 'CANCELLED' }, f.arrivalAt, f.destination),
+    make('tbody', {}, rows.map(f => make('tr', {}, make('td', { class: 'num' }, f.flightNo, sub(f.aircraft)), time({ ...f, cancelled: f.state === 'CANCELLED' }, f.departureAt, f.origin), time({ ...f, cancelled: f.state === 'CANCELLED' }, f.arrivalAt, f.destination),
       make('td', { class: 'axis', 'aria-hidden': 'true' }, line && line(), bar(f, now)),
       make('td', {}, make(['SCHEDULED', 'ARRIVED'].includes(f.state) ? 'span' : 'b', {}, STATE[f.state]), sub(note(f)))))))
     : make('p', { class: 'soft' }, '이날은 뜨는 편이 없습니다.'));

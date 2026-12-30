@@ -142,7 +142,7 @@ export function openSale({ flights, seats, opensInSeconds, minutes, admitLimit }
     let flightId = dayNumber(day) * 1000 + i;
     while (s.extra[flightId]) flightId += flights;
     const departureAt = plus(`${day}T06:00:00`, flightId % 1000);
-    s.extra[flightId] = { flightId, flightNo: `ZX9${String(i + 1).padStart(2, '0')}`, origin: 'GMP', destination: 'CJU', departureAt, arrivalAt: plus(departureAt, 70), classes: { K: { capacity: seats, amount: 19900 } } };
+    s.extra[flightId] = { flightId, flightNo: `ZX9${String(i + 1).padStart(2, '0')}`, origin: 'GMP', destination: 'CJU', departureAt, arrivalAt: plus(departureAt, 70), cabin: '32Q-194', classes: { K: { capacity: seats, amount: 19900 } } };
     return flightId;
   });
   const id = newSale({ name: '연습 특가', opensAt, closesAt: plus(opensAt, minutes), admitLimit, flights: ids });

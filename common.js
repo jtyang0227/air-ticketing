@@ -148,7 +148,7 @@ export function journey(f) {
   const late = f.cancelled ? 0 : f.delayMinutes;
   const end = (iso, airport) => make('div', {}, make(f.cancelled ? 's' : 'b', {}, clock(later(iso, late))), sub(AIRPORT[airport], late > 0 && make('span', { class: 'whole' }, `, 예정 ${clock(iso)}`)));
   const middle = f.cancelled ? make('span', { class: 'lost' }, '결항') : late ? make('span', { class: 'late' }, `${left(late * 60)} 늦음`) : make('span', {}, left((new Date(f.arrivalAt) - new Date(f.departureAt)) / 1000));
-  return make('div', { class: 'journey' }, end(f.departureAt, f.origin), make('div', { class: 'way' }, middle, make('i'), make('span', {}, f.flightNo)), end(f.arrivalAt, f.destination));
+  return make('div', { class: 'journey' }, end(f.departureAt, f.origin), make('div', { class: 'way' }, middle, make('i'), make('span', {}, [f.flightNo, f.aircraft].filter(Boolean).join(', '))), end(f.arrivalAt, f.destination));
 }
 
 /** 고른 편이나 산 편 한 줄. 왼쪽에 언제 무엇을 샀는지, 가운데에 시각, 오른쪽에 할 수 있는 일을 둔다. */
@@ -250,7 +250,7 @@ export function header() {
   if (sessionStorage.getItem('tour') && file !== 'tour.html') import('./steps.js').then(({ steps }) => find('.notice').after(steps(file)));
   document.body.append(make('footer', {}, make('div', { class: 'wrap' },
     make('p', {}, 'ZX항공은 예약 시스템을 공부하려고 지어낸 항공사입니다. 실제 항공사나 여행사와 관계가 없고, 카드 결제와 문자도 실제로 나가지 않습니다.'),
-    make('nav', { 'aria-label': '더 보기' }, [guide, ['news.html', '공지사항'], ['tour.html', '2분 둘러보기'], other, [CODE, '코드 보기']].map(([path, name]) => make('a', { href: path }, name))))));
+    make('nav', { 'aria-label': '더 보기' }, [guide, ['planes.html', '비행기와 좌석'], ['news.html', '공지사항'], ['tour.html', '2분 둘러보기'], other, [CODE, '코드 보기']].map(([path, name]) => make('a', { href: path }, name))))));
   return staff && file !== LOGIN ? enter() : undefined;
 }
 
