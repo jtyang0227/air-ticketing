@@ -1,4 +1,4 @@
-import { NEWS, api, fill, find, header, koreaNow, make, moment, press, sub } from './common.js';
+import { NEWS, api, arrive, fill, find, header, koreaNow, make, moment, press, speak, sub, unseen } from './common.js';
 
 await header();
 
@@ -12,10 +12,10 @@ async function list() {
     const close = make('button', { type: 'button', class: 'link', onclick: () => press(close, problem, async () => { await api('POST', `/desk/news/${n.id}/close`); if (editing?.id === n.id) write(null); await list(); }) }, now === '예약함' ? '지우기' : '지금 내리기');
     return make('tr', { class: now === '내림' ? 'old' : null }, make('td', {}, n.title, sub(`${NEWS[n.kind]}, ${now}${n.pinned && now !== '내림' ? ', 맨 위에 붙임' : ''}`)),
       make('td', { class: 'num' }, make('span', { class: 'whole' }, moment(n.startsAt)), n.endsAt && sub(make('span', { class: 'whole' }, `${moment(n.endsAt)}까지`))),
-      make('td', { class: 'right' }, make('button', { type: 'button', class: 'link', onclick: () => { write(n); find('#what').scrollIntoView({ block: 'start' }); } }, now === '내림' ? '다시 쓰기' : '고치기'), now !== '내림' && make('p', {}, close)));
+      make('td', { class: 'right' }, make('button', { type: 'button', class: 'link', onclick: () => { write(n); find('#what').scrollIntoView({ block: 'start' }); arrive(find('#what'), false); } }, now === '내림' ? '다시 쓰기' : '고치기'), now !== '내림' && make('p', {}, close)));
   };
   fill(find('#news'), news.length ? make('table', { class: 'posts' },
-    make('thead', {}, make('tr', {}, ['제목', '올리는 때', ''].map(t => make('th', {}, t)))), make('tbody', {}, news.map(row))) : make('p', { class: 'soft' }, '아직 올린 공지가 없습니다.'), problem);
+    make('thead', {}, make('tr', {}, ['제목', '올리는 때', unseen('할 일')].map(t => make('th', {}, t)))), make('tbody', {}, news.map(row))) : make('p', { class: 'soft' }, '아직 올린 공지가 없습니다.'), problem);
 }
 
 let editing;   // 고치고 있는 공지. 새로 쓰는 중이면 비어 있다
@@ -47,7 +47,8 @@ function write(n) {
       write(null);
       await list();
       find('h1').scrollIntoView({ block: 'start' });
-    });
+      speak(`‘${body.title}’ 공지를 올렸습니다.`);
+    }, () => find('h1'));
   };
 }
 

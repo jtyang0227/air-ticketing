@@ -154,8 +154,9 @@ export function journey(f) {
 /** 고른 편이나 산 편 한 줄. 왼쪽에 언제 무엇을 샀는지, 가운데에 시각, 오른쪽에 할 수 있는 일을 둔다. */
 export const flightLine = (about, flight, act, ...under) => make('div', { class: 'leg' }, make('div', {}, about), journey(flight), make('div', { class: 'right' }, act), under);
 
-/** 버튼이 일하는 동안 두 번 눌리지 않게 하고, 실패하면 까닭을 옆에 적는다. */
-export async function press(button, message, work) {
+/** 버튼이 일하는 동안 두 번 눌리지 않게 하고, 실패하면 까닭을 옆에 적는다. land는 일이 끝나 단추가 사라졌을 때 자판을 옮길 곳이다. */
+export async function press(button, message, work, land) {
+  const seen = button.matches(':focus-visible');
   button.disabled = true;
   message.textContent = '';
   try {
@@ -166,7 +167,40 @@ export async function press(button, message, work) {
   } finally {
     button.disabled = false;
   }
+  if (!button.checkVisibility()) { if (land) arrive(land(), seen); }
+  else if (document.activeElement === document.body) button.focus({ preventScroll: true });   // 누를 수 없던 동안 자판이 떠났다
 }
+
+// ---------- 자판과 화면 읽기 프로그램 ----------
+
+/** 자판이 갈 곳을 정해 준다. 마우스로 누른 사람의 화면은 밀지 않는다. */
+export function arrive(spot, scroll = true) {
+  if (!spot) return;
+  if (spot.tabIndex < 0) spot.tabIndex = -1;
+  spot.focus({ preventScroll: !scroll });
+}
+
+/**
+ * 화면을 다시 그려 자판이 있던 단추가 사라지면 가장 가까운 제목으로 옮긴다. 그냥 두면 자판과 화면 읽기 프로그램은 화면 맨 처음으로 돌아간다.
+ * 그리는 일이 모두 끝난 다음에 불리므로, 화면이 스스로 알맞은 곳으로 옮겼으면 하는 일이 없다.
+ */
+let held, around, keyboard;
+addEventListener('focusin', ({ target }) => {
+  held = target;
+  keyboard = target.matches(':focus-visible');
+  around = [];
+  for (let node = target.parentElement; node; node = node.parentElement) around.push(node);
+});
+new MutationObserver(() => {
+  if (document.activeElement !== document.body || !held || held.checkVisibility()) return;
+  arrive(around.flatMap(node => [...node.querySelectorAll('h1, h2, h3')]).find(heading => heading.checkVisibility()), keyboard);
+}).observe(document.body, { subtree: true, childList: true, attributeFilter: ['hidden', 'open'] });
+
+/** 화면이 스스로 바뀐 것을 화면 읽기 프로그램에 알린다. 바뀐 곳을 통째로 읽게 두면 표 한 장을 처음부터 다시 읽는다. */
+export const speak = text => { find('#voice').textContent = text; };
+
+/** 눈으로 보면 알 수 있어 화면에는 적지 않는 말. 비워 둔 표의 제목 칸에 넣는다. */
+export const unseen = text => make('span', { class: 'unseen' }, text);
 
 // 주소는 모두 상대 주소로 적는다. 서버가 아니라 정적 파일로 올린 체험판(trial/)에서도 같은 화면을 쓴다.
 // 손님 메뉴의 세 번째 값은 휴대전화 아래쪽 메뉴에 붙는 그림이다.
@@ -202,12 +236,17 @@ export function header() {
   const staff = /^(desk|gate)/.test(file);
   const [guide, other] = [['guide.html', '이용 안내'], staff ? ['index.html', '손님 화면'] : ['desk.html', '직원 화면']];
   document.body.classList.toggle('desk', staff);
+  const main = find('main');
+  main.id = 'main';
+  main.tabIndex = -1;
   document.body.prepend(
+    make('a', { class: 'skip', href: '#main' }, '본문으로 건너뛰기'),
     make('header', { class: 'top' }, make('div', { class: 'wrap' },
       make('a', { class: 'name', href: staff ? 'desk.html' : 'index.html' }, staff ? 'ZX항공 직원' : 'ZX항공'),
       file !== LOGIN && make('nav', { 'aria-label': '화면' }, !staff && GUEST.map(link)),
       make('div', { class: 'side' }, (staff ? [other] : [guide, other]).map(link)))),
-    make('div', { class: 'wrap notice' }, make('p', {}, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다. ', file !== 'tour.html' && make('a', { href: 'tour.html' }, '2분 둘러보기'))));
+    make('aside', { class: 'wrap notice', 'aria-label': '연습용 사이트' }, make('p', {}, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다. ', file !== 'tour.html' && make('a', { href: 'tour.html' }, '2분 둘러보기'))));
+  document.body.append(make('p', { id: 'voice', class: 'unseen', role: 'status' }));
   if (sessionStorage.getItem('tour') && file !== 'tour.html') import('./steps.js').then(({ steps }) => find('.notice').after(steps(file)));
   document.body.append(make('footer', {}, make('div', { class: 'wrap' },
     make('p', {}, 'ZX항공은 예약 시스템을 공부하려고 지어낸 항공사입니다. 실제 항공사나 여행사와 관계가 없고, 카드 결제와 문자도 실제로 나가지 않습니다.'),
@@ -258,7 +297,14 @@ function untouched() {
   const touch = () => localStorage.setItem('touched', Date.now());
   touch();
   ['pointerdown', 'keydown', 'wheel'].forEach(what => addEventListener(what, touch, { passive: true }));
-  setInterval(() => { if (Date.now() - localStorage.getItem('touched') > 30 * 60000) leave(address()); }, 20000);
+  const soon = make('div', { class: 'soon', role: 'alert' });   // 읽기만 하던 사람도 나가기 1분 전에 알고 이어서 일할 수 있다
+  document.body.append(soon);
+  setInterval(() => {
+    const idle = Date.now() - localStorage.getItem('touched');
+    if (idle > 30 * 60000) leave(address());
+    else if (idle < 29 * 60000) fill(soon);
+    else if (!soon.firstChild) fill(soon, make('p', {}, '30분 동안 손을 대지 않아 1분 뒤에 나갑니다.'), make('button', { type: 'button', class: 'button', onclick: () => { fill(soon); api('GET', '/staff/me').catch(() => {}); } }, '계속 일하기'));
+  }, 5000);
 }
 
 /** 방금 만든 예약을 다음 화면에서 바로 열 수 있게 이 탭에만 적어 둔다. first는 가장 먼저 탈 편이다. */

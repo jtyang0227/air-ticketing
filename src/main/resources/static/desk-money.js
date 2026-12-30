@@ -1,4 +1,4 @@
-import { api, dayAfter, dayName, fill, find, header, make, moment, press, shortDay, sub, won } from './common.js';
+import { api, dayAfter, dayName, fill, find, header, make, moment, press, shortDay, speak, sub, unseen, won } from './common.js';
 
 const staff = await header();
 
@@ -34,11 +34,13 @@ async function settle(date) {
   const row = (name, ...cells) => make('tr', {}, make('td', {}, name), cells.map(c => make('td', { class: 'right' }, c)));
   const count = (n, amount) => [minus(amount), sub(`${n.toLocaleString('ko-KR')}건`)];
   const open = !s.closedAt && !blocking(s) && s.openFrom && s.openFrom <= s.date && s.date < dayAfter(0);
+  const said = verdict(s, none, open);
+  speak(said);
   fill(box,
-    make('p', { class: 'lead' }, verdict(s, none, open)),
+    make('p', { class: 'lead' }, said),
     open && closing(s),
     !none && make('div', { class: 'scroll' }, make('table', { class: 'books', style: 'margin-top: 24px' },
-      make('thead', {}, make('tr', {}, make('th', {}, ''), ['우리 결제 기록', '결제 회사 기록', '항공권 판매 기록'].map(t => make('th', { class: 'right' }, t)))),
+      make('thead', {}, make('tr', {}, make('th', {}, unseen('돈')), ['우리 결제 기록', '결제 회사 기록', '항공권 판매 기록'].map(t => make('th', { class: 'right' }, t)))),
       make('tbody', {},
         row('받은 돈', count(s.paid.approvals, s.paid.approved), count(s.company.approvals, s.company.approved), parts(s, true)),
         row('돌려준 돈', count(s.paid.cancels, -s.paid.cancelled), count(s.company.cancels, -s.company.cancelled), parts(s, false))),
@@ -85,7 +87,7 @@ function held({ closedAt, held: { before, earned, after }, sold }) {
   if (!before && !after && !earned.length) return;
   const counted = closedAt || earned.length;   // 맞지 않아 닫지 못한 날에도 어디까지 셌는지는 보여 준다
   const row = (name, note, amount) => make('tr', {}, make('td', {}, name, note && sub(note)), make('td', { class: 'right' }, minus(amount)));
-  return [make('h3', { style: 'margin-top: 40px' }, counted ? `이날 매출 ${won(total(earned))}` : '맡아 둔 돈'),
+  return [make('h2', { style: 'margin-top: 48px' }, counted ? `이날 매출 ${won(total(earned))}` : '맡아 둔 돈'),
     make('p', { class: 'soft' }, `항공권을 판 돈은 손님을 태울 때까지 맡아 둔 돈입니다. ${counted ? '비행기가 떠난 날을 닫을 때 매출로 넘깁니다.' : '이날 매출은 이날을 닫을 때 정해집니다.'}`),
     make('table', { class: 'held' },
       make('tbody', {}, row('전날까지 맡아 둔 돈', '', before), row('이날 판 돈', '돌려준 돈을 뺀 금액', total(sold)),

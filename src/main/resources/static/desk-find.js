@@ -1,4 +1,4 @@
-import { AIRPORT, STATUS, TICKET, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, press, remember, ride, sub, ticketNumber, won } from './common.js';
+import { AIRPORT, STATUS, TICKET, TYPE, api, arrive, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, press, remember, ride, speak, sub, ticketNumber, won } from './common.js';
 
 const staff = await header();
 
@@ -12,13 +12,13 @@ async function search(q, date) {
   opened = null;
   fill(box);
   const { found, more } = await api('GET', `/desk/pnrs?q=${encodeURIComponent(q)}&date=${date}`);
-  if (!found.length) {
-    fill(list, make('p', { class: 'lead' }, '찾는 예약이 없습니다. 이름으로 찾았다면 떠나는 날이 맞는지 확인해 주세요.'));
-    return;
-  }
-  const open = f => make('button', { type: 'button', class: 'link num', onclick: event => press(event.currentTarget, message, () => show(f.locator)) }, f.locator);
+  const many = !found.length ? '찾는 예약이 없습니다. 이름으로 찾았다면 떠나는 날이 맞는지 확인해 주세요.'
+    : more ? `${found.length}건이 넘게 있어 나중에 만든 것부터 ${found.length}건만 보여 줍니다.` : `${found.length}건을 찾았습니다.`;
+  speak(many);
+  if (!found.length) return fill(list, make('p', { class: 'lead' }, many));
+  const open = f => make('button', { type: 'button', class: 'link num', onclick: event => press(event.currentTarget, message, async () => { await show(f.locator); arrive(find('h2', box), false); }) }, f.locator);
   fill(list, found.length > 1 && [
-    make('p', { class: 'lead' }, more ? `${found.length}건이 넘게 있어 나중에 만든 것부터 ${found.length}건만 보여 줍니다.` : `${found.length}건을 찾았습니다.`),
+    make('p', { class: 'lead' }, many),
     make('div', { class: 'scroll' }, make('table', { style: 'margin-top: 12px' },
       make('thead', {}, make('tr', {}, ['예약번호', '탈 사람', '일정'].map(t => make('th', {}, t)))),
       make('tbody', {}, found.map(f => make('tr', {}, make('td', {}, open(f), sub(STATUS[f.status])), make('td', {}, f.name, f.people > 1 && ` 외 ${f.people - 1}명`, sub(make('span', { class: 'whole' }, f.phone))),

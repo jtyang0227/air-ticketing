@@ -1,4 +1,4 @@
-import { AIRPORT, api, clock, dayName, fill, later, make, press } from './common.js';
+import { AIRPORT, api, clock, dayName, fill, find, later, make, press } from './common.js';
 import { qrImage } from './qr.js';
 import { chooser, legend, sitting } from './seatmap.js';
 
@@ -13,14 +13,17 @@ const closed = segment => when(segment.checkInUntil) < Date.now();
 const name = p => `${p.lastName} ${p.firstName}`;
 
 /** 탑승 수속을 여는 24시간 전부터 비행기가 떠날 때까지 구간마다 보여 준다. */
-export function boarding(trip, owner, show) {
+export async function boarding(trip, owner, show) {
   if (trip.status !== 'TICKETED') return [];
-  return trip.segments.filter(s => !s.cancelled && opened(s) && when(later(s.departureAt, s.delayMinutes)) > Date.now()).map(segment => {
-    const box = make('section');
-    draw(box, trip, owner, segment, show).catch(error => fill(box, make('p', { class: 'error' }, error.message)));
+  return Promise.all(trip.segments.filter(s => !s.cancelled && opened(s) && when(later(s.departureAt, s.delayMinutes)) > Date.now()).map(async segment => {
+    const box = make('section', { id: `boarding${segment.segmentNo}` });
+    await draw(box, trip, owner, segment, show).catch(error => fill(box, make('p', { class: 'error' }, error.message)));
     return box;
-  });
+  }));
 }
+
+/** 수속을 하거나 물린 뒤에 자판이 갈 제목. */
+const title = segment => () => find(`#boarding${segment.segmentNo} h2`);
 
 async function draw(box, trip, owner, segment, show) {
   const seated = Object.values(coupons(trip, segment)).some(c => c.seatNo);
@@ -56,7 +59,7 @@ async function picker(box, trip, owner, segment, show) {
       if (error.code === 'SEAT_TAKEN') await board.look();
       throw error;
     }
-  }) }, old.length ? '이 자리로 바꾸기' : '탑승권 받기');
+  }, title(segment)) }, old.length ? '이 자리로 바꾸기' : '탑승권 받기');
   return [make('p', {}, `${dayName(segment.checkInUntil)} ${clock(segment.checkInUntil)}까지 할 수 있습니다. ${bought.size === people.length ? '미리 산 자리로 탑승권이 나옵니다.' : '앉을 자리를 고르면 탑승권이 나옵니다.'}`),
     make('div', { class: 'seating' }, board.list, make('div', {}, board.map, legend(['free', '빈자리'], ['taken', '다른 손님'], ['mine', '고른 자리'])),
       make('div', {}, board.consent, rest, make('div', { class: 'actions' }, button,
@@ -70,7 +73,7 @@ async function passes(box, trip, owner, segment, show) {
   const status = coupons(trip, segment);
   const leaves = later(segment.departureAt, segment.delayMinutes);
   const problem = make('p', { class: 'error', role: 'alert' });
-  const undo = make('button', { type: 'button', class: 'link', onclick: () => press(undo, problem, async () => show(await api('POST', path(trip, segment, 'check-in/undo'), { lastName: owner }))) }, '수속 취소');
+  const undo = make('button', { type: 'button', class: 'link', onclick: () => press(undo, problem, async () => show(await api('POST', path(trip, segment, 'check-in/undo'), { lastName: owner })), title(segment)) }, '수속 취소');
   const change = make('button', { type: 'button', class: 'link', onclick: () => press(change, problem, async () => fill(box, box.firstChild, await picker(box, trip, owner, segment, show))) }, '자리 바꾸기');
   const movable = boughtSeats(trip, segment).size < sitting(trip).length;   // 미리 산 자리는 바꾸지 않는다
   const free = !closed(segment) && Object.values(status).every(c => c.status === 'CKIN');

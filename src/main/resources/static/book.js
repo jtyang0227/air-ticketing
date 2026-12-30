@@ -1,4 +1,4 @@
-import { AIRPORT, ITEM, TYPE, api, dayAfter, dayName, fill, find, flightLine, header, journey, keys, koreaNow, later, left, make, moment, press, redraw, remember, sub, won } from './common.js';
+import { AIRPORT, ITEM, TYPE, api, arrive, dayAfter, dayName, fill, find, flightLine, header, journey, keys, koreaNow, later, left, make, moment, press, redraw, remember, sub, won } from './common.js';
 import { DAYS, LEG, address, after, between, cells, first, setDay, ways, wish } from './search.js';
 
 header();
@@ -17,7 +17,12 @@ const seats = () => wanted.ADULT + wanted.CHILD;
 /** 탈 사람마다 유형과, 그 유형에서 몇 번째인지. */
 const people = () => ['ADULT', 'CHILD', 'HELD_INFANT'].flatMap(type => Array.from({ length: wanted[type] }, (_, i) => [type, i]));
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const goTo = node => node?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+/** 다음에 볼 곳으로 화면을 민다. 자판으로 고르는 사람은 자판도 옮겨야 다음 탭이 거기서 이어진다. */
+function goTo(node) {
+  const typing = document.activeElement.matches(':focus-visible');
+  node.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+  if (typing) arrive(node.matches('h2') ? node : find('h2', node), false);
+}
 
 // ---------- 어디로 언제 ----------
 
@@ -107,17 +112,19 @@ function bars(leg, most) {
     const total = lowest.get(date);
     const [, m, d] = date.split('-').map(Number);
     const pressed = date === wanted[leg];
-    const price = total && (pressed || (date === cheapest && both)) && make('em', { style: `${leg === 'out' ? 'bottom' : 'top'}: ${beyond(i) + (leg === 'out' ? 38 : 3)}px` }, won(total));
+    const priced = total && (pressed || (date === cheapest && both));
     const bar = total && make('i', { style: `height: ${tall(date)}px` });
     const within = wanted.round && date >= wanted.out && date <= wanted.back;
-    const number = leg === 'out' && make('span', { class: within ? (date === wanted.back ? 'within end' : 'within') : null }, d === 1 ? `${m}/${d}` : d);
+    const number = leg === 'out' && make('span', { class: within ? (date === wanted.back ? 'within end' : 'within') : null }, d === 1 ? `${m}월` : d);
     return make('button', {
       type: 'button', class: new Date(date + 'T00:00:00').getDay() === 0 ? 'rest' : null, 'data-key': leg + date,
       'aria-pressed': String(pressed), tabindex: pressed ? 0 : -1, disabled: !open(date),
-      'aria-label': `${LEG[leg].day} ${dayName(date)}, ${total ? `${won(total)}부터` : '남은 좌석 없음'}`, title: `${dayName(date)} ${total ? `${won(total)}부터` : '남은 좌석 없음'}`,
+      'data-price': priced ? won(total) : null, style: `--at: ${beyond(i) + (leg === 'out' ? 38 : 3)}px`,
+      // 화면에는 ‘30’만 보인다. 말로 누르는 사람이 보이는 대로 부를 수 있게 이름에서도 수를 떼어 적는다.
+      'aria-label': `${LEG[leg].day} ${m}월 ${d} 일 ${dayName(date).split(' ').at(-1)}, ${total ? `${won(total)}부터` : '남은 좌석 없음'}`, title: `${dayName(date)} ${total ? `${won(total)}부터` : '남은 좌석 없음'}`,
       onclick: () => pickDay(leg, date),
       onkeydown: event => { const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]; if (step) { event.preventDefault(); move(event.currentTarget, step); } },
-    }, leg === 'out' ? [price, bar, number] : [bar, price]);
+    }, bar, number);
   }));
   return box;
 }
@@ -161,9 +168,9 @@ function choose(leg, flight, kind, open) {
   chosen[leg] = { flight, kind, open };
   if (leg === 'out' && chosen.back && early(chosen.back.flight, flight)) delete chosen.back;
   day();
-  summary();
-  const next = legs().find(l => !chosen[l]);
-  goTo(find(next ? `#${next}-title` : '#chosen'));
+  const ready = summary(), next = legs().find(l => !chosen[l]);
+  if (next) goTo(find(`#${next}-title`));
+  else ready.then(() => goTo(find('#chosen')));
 }
 
 async function summary() {
@@ -290,6 +297,6 @@ async function book(form, segments, total, waiting) {
 /** 고르는 사이에 좌석이나 값이 달라졌다는 답. */
 const CHANGED = ['NO_SEATS', 'SEATS_AVAILABLE', 'PRICE_CHANGED', 'SALES_CLOSED'];
 
-find('#young').addEventListener('click', () => { young = true; search(); });
+find('#young').addEventListener('click', () => { young = true; search(); find(`[data-key="${TYPE.CHILD}"]`).focus(); });
 
 api('GET', '/fare-rules').then(answer => { conditions = answer; return refresh(); });
