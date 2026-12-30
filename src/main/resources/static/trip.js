@@ -1,5 +1,5 @@
 import { boarding, coupons, opened } from './checkin.js';
-import { AIRPORT, ITEM, TICKET, TYPE, api, bought, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, ride, shortDay, sub, ticketNumber, won } from './common.js';
+import { AIRPORT, ITEM, TICKET, TYPE, api, bought, clock, dayAfter, dayName, fill, find, flightLine, header, left, make, moment, newKey, press, remember, remembered, ride, shortDay, sub, ticketNumber, won } from './common.js';
 import { cards, cardToken } from './pay.js';
 import { place } from './seatmap.js';
 
@@ -16,8 +16,11 @@ const mine = () => `lastName=${encodeURIComponent(owner)}`;
 find('#open').addEventListener('submit', event => {
   event.preventDefault();
   const data = new FormData(event.target);
-  press(find('#open button'), message, () => open(data.get('locator').trim().toUpperCase(), data.get('lastName').trim()));
+  press(find('#open button'), message, () => open(data.get('locator').trim().toUpperCase(), data.get('lastName').trim()).then(fold));
 });
+
+/** 예약을 열었으면 번호를 적는 칸은 접어 둔다. */
+const fold = () => { find('#finder').open = false; };
 
 async function open(locator, lastName) {
   const found = await api('GET', `/pnrs/${encodeURIComponent(locator)}?lastName=${encodeURIComponent(lastName)}`);
@@ -48,11 +51,11 @@ async function show(pnr) {
   }
   const rest = make('span', { class: 'num' });
   fill(box,
-    make('h1', { style: 'margin-top: 48px' }, heading(trip.segments)),
-    make('p', { style: 'margin-top: 12px' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${notPaid ? '조금 전 결제는 되지 않았고 돈도 나가지 않았습니다. ' : ''}${STATE[trip.status]()} `, rest),
+    make('h2', { class: 'title' }, heading(trip.segments)),
+    make('p', { class: ['TICKETED', 'CANCELLED'].includes(trip.status) ? 'state' : 'state open' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${notPaid ? '조금 전 결제는 되지 않았고 돈도 나가지 않았습니다. ' : ''}${STATE[trip.status]()} `, rest),
     trip.troubles.length > 0 && trouble(trip.troubles[0]),
     boarding(trip, owner, show),
-    make('div', { class: 'split' }, make('div', {}, schedule(), extras(), people()), make('div', {}, await money())));
+    make('div', { class: 'split' }, make('div', {}, schedule(), extras(), people()), await money()));
   if (trip.status === 'HELD') countDown(rest);
   if (trip.status === 'TICKETING') lookAgain(2000);
 }
@@ -79,51 +82,40 @@ function countDown(rest) {
 
 /** 결항이나 지연을 알린 문자. 실제 문자는 나가지 않으므로 보냈다고 치는 글을 여기에 보여 준다. */
 function trouble(t) {
-  return make('p', { class: 'lead' }, t.message, sub(t.toldAt ? `${moment(t.toldAt)}에 문자로 보낸 글입니다.` : '문자로도 곧 갑니다.'));
+  return make('p', { class: 'state trouble' }, t.message, sub(t.toldAt ? `${moment(t.toldAt)}에 문자로 보낸 글입니다.` : '문자로도 곧 갑니다.'));
 }
 
 // ---------- 일정 ----------
 
-function times(s) {
-  if (s.cancelled) return [make('s', {}, clock(s.departureAt)), ' ', make('b', {}, '결항')];
-  if (!s.delayMinutes) return [make('b', {}, clock(s.departureAt)), ' ', make('span', { class: 'whole' }, `${clock(s.arrivalAt)} 도착`)];
-  return [make('s', {}, clock(s.departureAt)), ' ', make('b', {}, clock(later(s.departureAt, s.delayMinutes))), ' ', make('span', { class: 'whole' }, `${clock(later(s.arrivalAt, s.delayMinutes))} 도착`),
-    sub(`${left(s.delayMinutes * 60)} 늦음`)];
-}
-
 function schedule() {
   const can = trip.status === 'HELD' || trip.status === 'TICKETED';
-  return make('section', {}, make('h2', {}, '일정'), make('table', {}, make('tbody', {}, trip.segments.map(s => {
-    const change = make('td', { class: 'right' });
-    const picker = make('tr', { hidden: true }, make('td', { colspan: 4 }));
-    if (trip.status === 'TICKETED' && fixed.has(bought(trip, s)) && !s.waived) change.append(make('span', { class: 'soft small' }, '변경 안 됨'));
-    else if (can && Object.values(coupons(trip, s)).every(c => c.status === 'OPEN')) change.append(make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker.firstChild); } }, '다른 편으로'));
-    return [make('tr', {},
-      make('td', { class: 'num' }, dayName(s.departureAt), make('br'), times(s), trip.status === 'TICKETED' && !s.cancelled && !opened(s) && sub(`탑승 수속은 ${moment(s.checkInFrom)}부터`)),
-      make('td', {}, `${AIRPORT[s.origin]}에서 ${AIRPORT[s.destination]}`, sub(s.flightNo)),
-      make('td', {}, brands[bought(trip, s)]), change), picker];
-  }).flat())));
+  return make('section', {}, make('h2', {}, '일정'), trip.segments.map(s => {
+    const picker = make('div', { class: 'picker', hidden: true });
+    const change = trip.status === 'TICKETED' && fixed.has(bought(trip, s)) && !s.waived ? make('span', { class: 'soft small' }, '변경 안 됨')
+      : can && Object.values(coupons(trip, s)).every(c => c.status === 'OPEN') && make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker); } }, '다른 편으로');
+    return flightLine([make('b', {}, dayName(s.departureAt)), sub(brands[bought(trip, s)]), trip.status === 'TICKETED' && !s.cancelled && !opened(s) && sub(`탑승 수속은 ${moment(s.checkInFrom)}부터`)], s, change, picker);
+  }));
 }
 
 /** 바꿀 편을 고른다. 결제하기 전이면 다시 예약하는 것과 같고, 발권한 뒤면 규정대로 돈을 더 내거나 돌려받는다. 결항이나 지연을 겪었으면 7일 안에서는 돈이 움직이지 않는다. */
-async function pick(segment, cell, date = segment.departureAt.slice(0, 10)) {
+async function pick(segment, box, date = segment.departureAt.slice(0, 10)) {
   const days = Array.from({ length: 30 }, (_, i) => dayAfter(i));
   const near = d => Math.abs(new Date(d) - new Date(segment.departureAt.slice(0, 10))) <= FREE_DAYS * 86400000;
   const free = segment.waived && near(date);
   const result = make('div');
   const problem = make('p', { class: 'error', role: 'alert' });
-  const list = make('div', { class: 'choices' });
+  const list = make('div', { class: 'chips choices' });
   const [from, to] = [days.find(near), days.findLast(near)];
-  fill(cell,
+  fill(box,
     segment.waived && from && make('p', { style: 'margin-bottom: 12px' }, `${shortDay(from)}부터 ${shortDay(to)}까지의 편으로는 한 번 수수료 없이 바꿉니다.`),
     make('label', { class: 'field', style: 'max-width: 240px' }, make('span', {}, '날짜'),
-      make('select', { onchange: event => pick(segment, cell, event.target.value) }, days.map(d => make('option', { value: d, selected: d === date }, dayName(d))))),
+      make('select', { onchange: event => pick(segment, box, event.target.value) }, days.map(d => make('option', { value: d, selected: d === date }, dayName(d))))),
     list, problem, result);
   const flights = await api('GET', `/flights?origin=${segment.origin}&destination=${segment.destination}&date=${date}&seats=${segment.seats}`);
   // 특가로는 바꿀 수 없다. 돈이 움직이지 않을 때는 등급을 고를 까닭이 없으므로 편마다 하나만 보여 준다.
   const choices = flights.flatMap(f => f.classes.filter(c => !c.waitlist && !onSale.has(c.bookingClass) && !(f.flightId === segment.flightId && (free || c.bookingClass === segment.bookingClass)))
     .slice(0, free ? 1 : undefined).map(c => ({ f, c })));
-  fill(list, choices.length ? choices.map(({ f, c }) => make('button', { type: 'button', class: 'button quiet', onclick: async event => {
+  fill(list, choices.length ? choices.map(({ f, c }) => make('button', { type: 'button', class: 'chip', onclick: async event => {
     list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === event.currentTarget)));
     problem.textContent = '';
     try {
@@ -188,29 +180,30 @@ function extras() {
 
 function people() {
   const ticketed = trip.tickets.length > 0;
-  return make('section', {}, make('h2', {}, ticketed ? '항공권' : '탈 사람'), make('table', {},
+  return make('section', {}, make('h2', {}, ticketed ? '항공권' : '탈 사람'), make('div', { class: 'scroll' }, make('table', {},
     ticketed && make('thead', {}, make('tr', {}, ['탈 사람', '항공권 번호', '상태'].map(t => make('th', {}, t)))),
     make('tbody', {}, trip.passengers.flatMap(p => {
-      const name = make('td', {}, `${p.lastName} ${p.firstName}`, sub(TYPE[p.type]));
+      const name = make('td', { class: 'whole' }, `${p.lastName} ${p.firstName}`, sub(TYPE[p.type]));
       const tickets = trip.tickets.filter(t => t.passengerNo === p.passengerNo);
       return tickets.length ? tickets.map((t, i) => make('tr', { class: t.status === 'ISSUED' ? null : 'old' }, i ? make('td') : name,
         make('td', { class: 'num' }, ticketNumber(t.ticketNo), t.originalNo && sub('처음 번호 ', ticketNumber(t.originalNo))),
-        make('td', {}, t.coupons.every(c => c.status === 'FLWN') ? '다 씀' : TICKET[t.status], t.status === 'ISSUED' && sub(t.coupons.map(c => `${c.flightNo} ${ride(c, trip.segments)}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', '))))) : make('tr', {}, name);
-    }))), trip.tickets.some(t => t.status === 'ISSUED') && make('p', { style: 'margin-top: 16px' }, make('a', { href: 'receipt.html' }, 'e-티켓 확인증 보기')));
+        make('td', {}, t.coupons.every(c => c.status === 'FLWN') ? '다 씀' : TICKET[t.status], t.status === 'ISSUED' && sub(t.coupons.map((c, i) => [i > 0 && ', ', make('span', { class: 'whole' }, `${c.flightNo} ${ride(c, trip.segments)}${c.seatNo ? ` ${c.seatNo}` : ''}`)]))))) : make('tr', {}, name);
+    })))), trip.tickets.some(t => t.status === 'ISSUED') && make('p', { style: 'margin-top: 16px' }, make('a', { href: 'receipt.html' }, 'e-티켓 확인증 보기')));
 }
 
 // ---------- 돈 ----------
 
+/** 오른쪽 판. 낸 돈이나 낼 돈과, 그 돈으로 지금 할 수 있는 일을 둔다. */
 async function money() {
-  if (!trip.total) return trip.status === 'WAITLISTED' && make('section', {}, cancelButton('대기 그만두기'));
+  if (!trip.total) return trip.status === 'WAITLISTED' && make('div', { class: 'panel' }, make('section', {}, make('h2', {}, '결제'), make('p', {}, '좌석이 확정되면 그때 값을 알려 드리고 결제합니다.'), make('div', { class: 'actions' }, cancelButton('대기 그만두기'))));
   const sums = {};
   trip.fare.forEach(i => { const code = i.kind === 'FARE' ? '운임' : ITEM[i.code] ?? i.code; sums[code] = (sums[code] ?? 0) + i.amount; });
   const paid = trip.tickets.length > 0;
-  return [make('section', {}, make('h2', {}, paid ? '낸 돈' : trip.status === 'CANCELLED' ? '내지 않은 돈' : '낼 돈'),
+  return make('div', { class: 'panel' }, make('section', {}, make('h2', {}, paid ? '낸 돈' : trip.status === 'CANCELLED' ? '내지 않은 돈' : '낼 돈'),
     make('table', {}, make('tbody', {}, Object.entries(sums).map(([name, sum]) => make('tr', {}, make('td', {}, name), make('td', { class: 'right' }, won(sum))))),
       make('tfoot', {}, make('tr', {}, make('td', {}, '모두'), make('td', { class: 'right' }, won(trip.total))),
         trip.refunded > 0 && make('tr', {}, make('td', {}, '돌려받은 돈'), make('td', { class: 'right' }, won(trip.refunded)))))),
-  trip.status === 'HELD' && pay(), trip.status === 'TICKETED' && await giveBack()];
+  trip.status === 'HELD' && pay(), trip.status === 'TICKETED' && await giveBack());
 }
 
 /** 거절은 끝난 결제라서 다음에는 새 키를 쓴다. 끝났는지 모를 때는 같은 키로 다시 물어야 두 번 결제되지 않는다. */
@@ -244,9 +237,9 @@ async function giveBack() {
   const ask = async path => { try { return await api('GET', at(`${path}?${mine()}`)); } catch (error) { return { error: error.message }; } };
   const [none, refund] = await Promise.all([ask('/void'), ask('/refund')]);
   const problem = make('p', { class: 'error', role: 'alert' });
-  const row = (name, what, answer, work) => {
+  const way = (name, what, answer, work) => {
     const button = !answer.error && make('button', { type: 'button', class: 'button quiet', onclick: () => press(button, problem, async () => show(await work())) }, `${won(answer.total)} 돌려받기`);
-    return make('tr', {}, make('td', {}, make('b', {}, name), sub(answer.error ?? what)), make('td', { class: 'right' }, button));
+    return make('div', { class: 'way-out' }, make('b', {}, name), sub(answer.error ?? what), button);
   };
   // 왕복은 편마다 조건이 다르다. 낸 돈에서 무엇을 빼는지 편 이름까지 적는다.
   const lines = refund.lines ?? [];
@@ -260,14 +253,14 @@ async function giveBack() {
   const what = lines.every(l => l.waived) ? '결항이나 지연 때문이라 수수료 없이 낸 돈을 모두 돌려받습니다.'
     : lines.every(l => !l.fareRefundable) ? `운임은 돌려받지 못하고 공항시설사용료와 유류할증료${lines.some(l => l.extra) ? ', 더 산 수하물과 자리 값' : ''}만 돌려받습니다.`
     : `낸 돈에서 ${kept.join(', ')}를 뺀 금액입니다.`;
-  return make('section', {}, make('h2', {}, '타지 않게 됐다면'), make('table', {}, make('tbody', {},
-    row('무효로 하기', '오늘 발권한 항공권이라 오늘 안에는 낸 돈을 모두 돌려받습니다.', none, () => api('POST', at('/void'), { lastName: owner })),
-    row('환불하기', what, refund, () => api('POST', at('/refund'), { lastName: owner, expectedRefund: refund.total })))), problem);
+  return make('section', {}, make('h2', {}, '타지 않게 됐다면'),
+    way('무효로 하기', '오늘 발권한 항공권이라 오늘 안에는 낸 돈을 모두 돌려받습니다.', none, () => api('POST', at('/void'), { lastName: owner })),
+    way('환불하기', what, refund, () => api('POST', at('/refund'), { lastName: owner, expectedRefund: refund.total })), problem);
 }
 
 const last = remembered();
 if (last) {
   find('[name=locator]').value = last.locator;
   find('[name=lastName]').value = last.lastName;
-  open(last.locator, last.lastName).then(() => location.hash && find(location.hash)?.scrollIntoView(), error => { message.textContent = error.message; });
+  open(last.locator, last.lastName).then(() => { fold(); if (location.hash) find(location.hash)?.scrollIntoView(); }, error => { message.textContent = error.message; });
 }

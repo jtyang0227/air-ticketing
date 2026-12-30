@@ -45,6 +45,8 @@ async function load() {
       '결항되면 하루 안에 뜨는 다른 편의 빈자리로 먼저 옮겨 드립니다. 옮긴 편이 맞지 않으면 바꾸거나 환불받으면 됩니다.'),
     rule('about', '이 사이트', 'ZX항공은 예약 시스템을 공부하려고 지어낸 항공사입니다. 항공권으로 비행기를 탈 수 없고, 카드 결제와 문자도 실제로 나가지 않습니다.',
       ['여기에 없는 것은 ', link('air.html', 'AIR에게 물어보면'), ' 규칙을 찾아 근거와 함께 답합니다.']));
+  // 규칙이 열 가지라 위에서 바로 골라 내려가게 한다
+  fill(find('#topics'), [...document.querySelectorAll('.rule')].map(rule => make('a', { class: 'chip', href: `#${rule.id}` }, find('h2', rule).textContent)));
   if (location.hash) find(location.hash)?.scrollIntoView();
 }
 

@@ -37,7 +37,7 @@ async function settle(date) {
   fill(box,
     make('p', { class: 'lead' }, verdict(s, none, open)),
     open && closing(s),
-    !none && make('div', { class: 'scroll' }, make('table', { style: 'margin-top: 24px' },
+    !none && make('div', { class: 'scroll' }, make('table', { class: 'books', style: 'margin-top: 24px' },
       make('thead', {}, make('tr', {}, make('th', {}, ''), ['우리 결제 기록', '결제 회사 기록', '항공권 판매 기록'].map(t => make('th', { class: 'right' }, t)))),
       make('tbody', {},
         row('받은 돈', count(s.paid.approvals, s.paid.approved), count(s.company.approvals, s.company.approved), parts(s, true)),

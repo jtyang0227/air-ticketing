@@ -43,7 +43,7 @@ function show() {
       const s = drawn?.here[no] ?? here[no];
       return !s ? { kind: 'free', says: rowOf(no) === view.exitRow ? '비상구 옆, 빈자리' : '빈자리' } : { kind: s.boardedAt ? 'mine' : 'came', says: `${s.name}, ${s.boardedAt ? `${clock(s.boardedAt)} 탑승` : '아직 타지 않음'}` };
     });
-    fill(find('#plane'), make('div', { class: 'whole-plane' }, drawn.map), legend(['free', '빈자리'], ['came', '수속함'], ['mine', '탑승함']), practice());
+    fill(find('#plane'), make('div', {}, drawn.map), legend(['free', '빈자리'], ['came', '수속함'], ['mine', '탑승함']), practice());
   }
   if (drawn) {
     drawn.here = here;

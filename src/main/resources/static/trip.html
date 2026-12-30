@@ -9,11 +9,17 @@
 </head>
 <body>
 <main class="wrap">
-  <form id="open" class="fields" style="max-width: 640px">
-    <label class="field"><span>예약번호</span><input name="locator" required maxlength="6" autocomplete="off" autocapitalize="characters"></label>
-    <label class="field"><span>탈 사람 가운데 한 명의 성</span><input name="lastName" required autocomplete="off" autocapitalize="characters"></label>
-    <div><button class="button quiet">예약 열기</button></div>
-  </form>
+  <div class="headline">
+    <h1>내 예약</h1>
+    <details id="finder" open>
+      <summary>예약번호로 열기</summary>
+      <form id="open" class="fields">
+        <label class="field"><span>예약번호</span><input name="locator" required maxlength="6" autocomplete="off" autocapitalize="characters"></label>
+        <label class="field"><span>탈 사람 가운데 한 명의 성</span><input name="lastName" required autocomplete="off" autocapitalize="characters"></label>
+        <div><button class="button quiet">예약 열기</button></div>
+      </form>
+    </details>
+  </div>
   <p id="message" class="error" role="alert"></p>
   <div id="trip" aria-live="polite"></div>
 </main>

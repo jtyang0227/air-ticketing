@@ -49,7 +49,7 @@ async function load() {
     const panel = make('div', { class: 'seating' }, board.list, make('div', {}, board.map, legend(['free', '빈자리'], ['taken', '다른 손님'], ['mine', '고른 자리'])), make('div', {}, board.consent));
     return { ...board, s, panel, picked: p => before.has(p.no) ? null : chosen.get(p.no) };
   }));
-  const tabs = boards.map(b => make('button', { type: 'button', class: 'button quiet', onclick: () => open(b) }, `${leg(b.s)}, ${dayName(b.s.departureAt)} ${clock(b.s.departureAt)}`));
+  const tabs = boards.map(b => make('button', { type: 'button', class: 'chip', onclick: () => open(b) }, `${leg(b.s)}, ${dayName(b.s.departureAt)} ${clock(b.s.departureAt)}`));
   const open = now => boards.forEach((b, i) => {
     b.panel.hidden = b !== now;
     tabs[i].setAttribute('aria-pressed', String(b === now));
@@ -100,8 +100,8 @@ async function load() {
     make('p', { class: 'lead' }, `예약번호 ${pnr.locator}, ${AIRPORT[first.origin]}에서 ${AIRPORT[first.destination]}로 ${dayName(first.departureAt)} ${clock(first.departureAt)}에 떠납니다. 출발 24시간 전까지 살 수 있고, 그때까지는 하나씩 취소해 낸 값을 모두 돌려받을 수 있습니다.`),
     make('section', {}, make('h2', {}, '위탁 수하물'), make('p', {}, `기내에는 누구나 ${cabinKg}kg까지 가지고 탑니다. 맡기는 짐은 ${stepKg}kg마다 ${won(stepPrice)}이고, 한 사람이 한 편에 ${mostKg}kg까지 더할 수 있습니다.`),
       people.map(p => make('div', { class: 'person bags' }, make('b', {}, p.name), bags.filter(b => b.p === p).map(b => make('label', { class: 'field' }, make('span', {}, b.says), b.select))))),
-    make('section', {}, make('h2', {}, '자리'), make('p', {}, '미리 고르지 않아도 탑승 수속을 할 때 남은 자리를 무료로 고릅니다.'), boards.length > 1 && make('div', { class: 'choices' }, tabs), boards.map(b => b.panel)),
-    make('section', {}, make('h2', {}, '결제'), none, sum, pay));
+    make('section', {}, make('h2', {}, '자리'), make('p', {}, '미리 고르지 않아도 탑승 수속을 할 때 남은 자리를 무료로 고릅니다.'), boards.length > 1 && make('div', { class: 'chips' }, tabs), boards.map(b => b.panel)),
+    make('section', { class: 'panel pay' }, make('h2', {}, '결제'), none, sum, pay));
   open(boards[0]);
   ready = true;
   total();

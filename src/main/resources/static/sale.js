@@ -52,9 +52,10 @@ function drawSeats() {
     most[item.flightId] = Math.max(most[item.flightId] ?? 0, item.available);
     const picked = chosen?.flightId === item.flightId;
     return make('div', { class: 'marks' },
-      make('p', {}, make('b', { class: 'num' }, `${dayName(item.departureAt)} ${clock(item.departureAt)}`), ` ${AIRPORT[item.origin]}에서 ${AIRPORT[item.destination]}`,
-        ` ${won(item.amount)} `, make('span', { class: 'soft num' }, item.available ? `${item.available}석 남음` : '매진')),
+      make('p', {}, make('b', { class: 'num' }, `${dayName(item.departureAt)} ${clock(item.departureAt)}`), ' ', make('span', { class: 'whole' }, `${AIRPORT[item.origin]}에서 ${AIRPORT[item.destination]}`)),
+      make('p', { class: item.available ? 'price num' : 'price num soft' }, won(item.amount)),
       make('p', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: most[item.flightId] }, (_, i) => make('i', { class: i < item.available ? null : 'sold' }))),
+      make('p', { class: 'soft num right' }, item.available ? `${item.available}석 남음` : '매진'),
       place?.status === 'READY' && item.available > 0 && make('button', { type: 'button', class: 'button' + (picked ? '' : ' quiet'), onclick: () => choose(item) }, picked ? '고른 편' : '이 편 고르기'));
   }));
 }

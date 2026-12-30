@@ -122,6 +122,17 @@ export function left(seconds) {
   return [[n, big], [m, small]].map(([count, unit]) => [Math.floor(count), unit]).filter(([count, unit]) => count || (s < 60 && unit === '초')).map(([count, unit]) => count + unit).join(' ');
 }
 
+/** 편 하나를 뜨는 때와 내리는 때 사이의 선으로 그린다. 늦어지면 바뀐 시각을 크게, 예정 시각을 아래에 적는다. */
+export function journey(f) {
+  const late = f.cancelled ? 0 : f.delayMinutes;
+  const end = (iso, airport) => make('div', {}, make(f.cancelled ? 's' : 'b', {}, clock(later(iso, late))), sub(AIRPORT[airport], late > 0 && make('span', { class: 'whole' }, `, 예정 ${clock(iso)}`)));
+  const middle = f.cancelled ? make('span', { class: 'lost' }, '결항') : late ? make('span', { class: 'late' }, `${left(late * 60)} 늦음`) : make('span', {}, left((new Date(f.arrivalAt) - new Date(f.departureAt)) / 1000));
+  return make('div', { class: 'journey' }, end(f.departureAt, f.origin), make('div', { class: 'way' }, middle, make('i'), make('span', {}, f.flightNo)), end(f.arrivalAt, f.destination));
+}
+
+/** 고른 편이나 산 편 한 줄. 왼쪽에 언제 무엇을 샀는지, 가운데에 시각, 오른쪽에 할 수 있는 일을 둔다. */
+export const flightLine = (about, flight, act, ...under) => make('div', { class: 'leg' }, make('div', {}, about), journey(flight), make('div', { class: 'right' }, act), under);
+
 /** 버튼이 일하는 동안 두 번 눌리지 않게 하고, 실패하면 까닭을 옆에 적는다. */
 export async function press(button, message, work) {
   button.disabled = true;
@@ -137,22 +148,43 @@ export async function press(button, message, work) {
 }
 
 // 주소는 모두 상대 주소로 적는다. 서버가 아니라 정적 파일로 올린 체험판(trial/)에서도 같은 화면을 쓴다.
-const GUEST = [['index.html', '예약'], ['sale.html', '특가'], ['trip.html', '내 예약'], ['status.html', '운항 조회'], ['guide.html', '이용 안내'], ['air.html', 'AIR에게 묻기'], ['desk.html', '직원 화면']];
-const STAFF = [['desk.html', '운항'], ['desk-find.html', '예약 찾기'], ['desk-sale.html', '특가'], ['desk-money.html', '정산'], ['desk-air.html', 'AIR 메모리'], ['index.html', '손님 화면']];
+// 손님 메뉴의 세 번째 값은 휴대전화 아래쪽 메뉴에 붙는 그림이다.
+const GUEST = [['index.html', '예약', 'M4 8.5h16M8 3.5v4m8-4v4M5.5 5.5h13A1.5 1.5 0 0 1 20 7v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5z'],
+  ['sale.html', '특가', 'M4 4.5h7.5l8.5 8.5-7 7L4.5 11.5zM8.3 8.3v.1'],
+  ['trip.html', '내 예약', 'M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14.5 7v1.5m0 2.5v2m0 2.5V17'],
+  ['status.html', '운항 조회', 'M12 3c1 0 1.5 1 1.5 2.5V9l7 4v2l-7-2v3.5l2 1.5v1.5L12 18.5 8.5 19.5V18l2-1.5V13l-7 2v-2l7-4V5.5C10.5 4 11 3 12 3z'],
+  ['air.html', 'AIR에게 묻기', 'M5.5 5h13A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 3.5V16h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z']];
+const STAFF = [['desk.html', '운항'], ['desk-find.html', '예약 찾기'], ['desk-sale.html', '특가'], ['desk-money.html', '정산'], ['desk-air.html', 'AIR 메모리']];
 /** 메뉴에 없는 화면은 여기 적은 화면에서 들어온다. */
 const FROM = { 'receipt.html': 'trip.html', 'extra.html': 'trip.html', 'desk-flight.html': 'desk.html', 'gate.html': 'desk.html' };
 const file = location.pathname.split('/').pop() || 'index.html';
 const here = FROM[file] ?? file;
+export const CODE = 'https://github.com/jtyang0227/air-ticketing';
 
-/** 모든 화면의 위쪽. 직원 화면의 파일 이름은 desk나 gate로 시작하고, 메뉴가 따로 있다. */
+/** 선 하나로 그린 24칸짜리 그림. 이름은 옆의 글자가 말하므로 읽어 주는 기계에는 숨긴다. */
+export function icon(line) {
+  const [svg, path] = ['svg', 'path'].map(name => document.createElementNS('http://www.w3.org/2000/svg', name));
+  for (const [name, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(name, value);
+  path.setAttribute('d', line);
+  svg.append(path);
+  return svg;
+}
+
+/** 모든 화면의 위와 아래. 직원 화면의 파일 이름은 desk나 gate로 시작하고, 메뉴가 따로 있다. 휴대전화에서 손님 메뉴는 화면 아래에 붙는다. */
 export function header() {
   const staff = /^(desk|gate)/.test(file);
+  const link = ([path, name, line]) => make('a', { href: path, 'aria-current': path === here ? 'page' : null }, line && icon(line), name);
+  const [guide, other] = [['guide.html', '이용 안내'], staff ? ['index.html', '손님 화면'] : ['desk.html', '직원 화면']];
+  document.body.classList.toggle('desk', staff);
   document.body.prepend(
-    make('p', { class: 'notice' }, make('span', { class: 'wrap', style: 'display:block' }, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다.')),
-    make('header', { class: 'wrap top' },
+    make('header', { class: 'top' }, make('div', { class: 'wrap' },
       make('a', { class: 'name', href: staff ? 'desk.html' : 'index.html' }, staff ? 'ZX항공 직원' : 'ZX항공'),
-      make('nav', { 'aria-label': '화면' }, (staff ? STAFF : GUEST).map(([path, name]) =>
-        make('a', { href: path, 'aria-current': path === here ? 'page' : null }, name)))));
+      make('nav', { 'aria-label': '화면' }, (staff ? STAFF : GUEST).map(link)),
+      make('div', { class: 'side' }, [guide, other].map(link)))),
+    make('div', { class: 'wrap notice' }, make('p', {}, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다.')));
+  document.body.append(make('footer', {}, make('div', { class: 'wrap' },
+    make('p', {}, 'ZX항공은 예약 시스템을 공부하려고 지어낸 항공사입니다. 실제 항공사나 여행사와 관계가 없고, 카드 결제와 문자도 실제로 나가지 않습니다.'),
+    make('nav', { 'aria-label': '더 보기' }, [guide, other, [CODE, '코드 보기']].map(([path, name]) => make('a', { href: path }, name))))));
 }
 
 /** 방금 만든 예약을 다음 화면에서 바로 열 수 있게 이 탭에만 적어 둔다. */

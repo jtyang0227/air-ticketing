@@ -81,4 +81,4 @@ DB를 처음부터 다시 만들려면 `docker compose down -v` 뒤에 다시 �
 
 `reference/rules.md`에는 결항과 지연, 탑승 수속, 매출, 조회 분리에 관한 국내 고시와 약관, 업계 안내서의 문장을 주소와 함께 옮겨 적었다.
 
-화면 글꼴은 SIL Open Font License로 공개된 IBM Plex Sans KR이다.
+화면의 색과 간격, 단추 모양은 [ko/design.md](https://www.getdesign.kr/services/nol)가 정리한 여행 예약 서비스 NOL의 디자인 문서([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ko))를 보고 새로 만들었다. NOL과는 관계가 없고 로고와 상표색은 쓰지 않았다. 글꼴은 SIL Open Font License로 공개된 Pretendard다.

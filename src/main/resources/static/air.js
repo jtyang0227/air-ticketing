@@ -34,7 +34,7 @@ const SAMPLES = [
   '타려던 비행기가 결항되면 어떻게 돼요?',
   '강아지를 데리고 탈 수 있나요?',
 ];
-fill(find('#samples'), SAMPLES.map(s => make('li', {}, make('button', { type: 'button', class: 'link', onclick: () => ask(s) }, s))));
+fill(find('#samples'), SAMPLES.map(s => make('li', {}, make('button', { type: 'button', class: 'chip', onclick: () => ask(s) }, s))));
 
 find('#ask').addEventListener('submit', event => { event.preventDefault(); ask(text.value.trim()); });
 text.addEventListener('keydown', event => {
