@@ -122,21 +122,20 @@ public class Rebooking {
             }
             case TICKETED -> {
                 checkIn.forget(row.id(), lost.flightId());
-                Seat seat = move(row, lost, segments, now);
+                Done moved = move(d, row, lost, segments, now);
                 pnrs.waive(row.id(), now);
-                yield seat == null ? new Done(Outcome.CHOICE, null, Wording.choice(d, row, lost))
-                        : new Done(Outcome.MOVED, seat.flightId(), Wording.moved(d, row, lost, seat));
+                yield moved != null ? moved : new Done(Outcome.CHOICE, null, Wording.choice(d, row, lost));
             }
             case TICKETING, CANCELLED -> null;
         };
     }
 
     /** 일행을 나누지 않고 가장 이른 편으로 옮긴다. 그사이 좌석이 팔렸으면 다음 편을 본다. */
-    private Seat move(Pnr.Row row, Pnr.Segment lost, List<Pnr.Segment> segments, LocalDateTime now) {
+    private Done move(Disruption d, Pnr.Row row, Pnr.Segment lost, List<Pnr.Segment> segments, LocalDateTime now) {
         for (Seat seat : disruptions.seatsFor(lost, now.plus(FlightService.SALES_CLOSE), lost.departureAt().plus(WITHIN))) {
             if (fits(seat, lost, segments) && flights.takeSeats(seat.flightId(), seat.bookingClass(), lost.seats()) == 1) {
-                desk.move(row, lost.segmentNo(), seat.seat(), now);
-                return seat;
+                long seatRefund = desk.move(row, lost.segmentNo(), seat.seat(), now);
+                return new Done(Outcome.MOVED, seat.flightId(), Wording.moved(d, row, lost, seat, seatRefund));
             }
         }
         return null;

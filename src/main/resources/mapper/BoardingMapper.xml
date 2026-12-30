@@ -3,10 +3,11 @@
 <mapper namespace="study.air.boarding.BoardingMapper">
   <select id="party" resultType="study.air.boarding.Traveller">
     SELECT p.passenger_no, p.type, p.birth_date, p.last_name, p.first_name, p.associated_adult_no AS adult_no,
-           c.ticket_no, c.coupon_no, c.status, b.seat_no, b.sequence_no, b.boarded_at
+           c.ticket_no, c.coupon_no, c.status, e.seat_no AS bought_seat, b.seat_no, b.sequence_no, b.boarded_at
       FROM ticket t
       JOIN passenger p ON p.pnr_id = t.pnr_id AND p.passenger_no = t.passenger_no
       JOIN coupon c ON c.ticket_no = t.ticket_no AND c.flight_id = #{flightId}
+      LEFT JOIN extra e ON e.pnr_id = t.pnr_id AND e.passenger_no = t.passenger_no AND e.flight_id = c.flight_id AND e.status = 'ISSUED'
       LEFT JOIN boarding b ON b.ticket_no = c.ticket_no AND b.coupon_no = c.coupon_no
      WHERE t.pnr_id = #{pnrId} AND t.status = 'ISSUED'
      ORDER BY p.passenger_no
@@ -14,7 +15,12 @@
 
   <select id="capacity" resultType="int">SELECT SUM(capacity) FROM inventory WHERE flight_id = #{flightId}</select>
 
-  <select id="taken" resultType="string">SELECT seat_no FROM boarding WHERE flight_id = #{flightId}</select>
+  <!-- 조건을 인덱스(extra_seat_ux)와 똑같이 적어야 인덱스를 쓴다. -->
+  <select id="taken" resultType="string">
+    SELECT seat_no FROM boarding WHERE flight_id = #{flightId}
+     UNION
+    SELECT seat_no FROM extra WHERE CASE WHEN status IN ('PENDING', 'ISSUED') THEN flight_id END = #{flightId}
+  </select>
 
   <select id="lastSequence" resultType="int">SELECT NVL(MAX(sequence_no), 0) FROM boarding WHERE flight_id = #{flightId}</select>
 

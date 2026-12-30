@@ -30,6 +30,9 @@ public interface TicketMapper {
     /** 살아 있는 항공권의 OPEN 쿠폰을 모두 바꾼다. 항공권 상태보다 먼저 바꿔야 한다. */
     int markCoupons(@Param("pnrId") long pnrId, @Param("status") String status);
 
+    /** 부가서비스를 사거나 돌려주어 값이 바뀌면, 지금 쓰는 항공권이 새로 저장한 값을 가리키게 한다. */
+    void restate(@Param("pnrId") long pnrId, @Param("storedFareId") long storedFareId);
+
     int markTickets(@Param("pnrId") long pnrId, @Param("status") String status);
 
     void sell(@Param("pnrId") long pnrId, @Param("kind") String kind, @Param("amount") long amount, @Param("now") LocalDateTime now);

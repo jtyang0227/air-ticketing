@@ -21,7 +21,7 @@ class BoardingPassTest {
     @Test
     void 우리_탑승권은_60자이고_다시_읽으면_같다() {
         Flight flight = new Flight(7, "ZX101", "GMP", "CJU", LocalDateTime.of(2027, 1, 5, 7, 10), LocalDateTime.of(2027, 1, 5, 8, 20), 0, false);
-        Traveller who = new Traveller(1, PassengerType.ADULT, null, "HONG", "GILDONG", null, "0000000000001", 1, "CKIN", "12A", 25, null);
+        Traveller who = new Traveller(1, PassengerType.ADULT, null, "HONG", "GILDONG", null, "0000000000001", 1, "CKIN", null, "12A", 25, null);
         BoardingPass pass = BoardingPass.of(who, "K7QX2M", flight);
 
         assertThat(pass.code()).hasSize(60).isEqualTo("M1HONG/GILDONG        EK7QX2M GMPCJUZX 0101 005Y012A0025 100");
@@ -32,7 +32,7 @@ class BoardingPassTest {
     @Test
     void 긴_이름은_잘라서라도_60자를_지킨다() {
         Flight flight = new Flight(7, "ZX9001", "GMP", "CJU", LocalDateTime.of(2027, 12, 31, 7, 10), LocalDateTime.of(2027, 12, 31, 8, 20), 0, false);
-        Traveller who = new Traveller(1, PassengerType.ADULT, null, "WOLFESCHLEGELSTEINHAUSEN", "HUBERT", null, "0000000000001", 1, "CKIN", "1A", 1, null);
+        Traveller who = new Traveller(1, PassengerType.ADULT, null, "WOLFESCHLEGELSTEINHAUSEN", "HUBERT", null, "0000000000001", 1, "CKIN", null, "1A", 1, null);
 
         assertThat(BoardingPass.of(who, "K7QX2M", flight).code()).hasSize(60);
     }

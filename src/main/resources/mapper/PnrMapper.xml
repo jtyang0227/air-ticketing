@@ -63,6 +63,11 @@
       FROM ticket WHERE pnr_id = #{pnrId} ORDER BY passenger_no, ticket_no
   </select>
 
+  <select id="extras" resultType="study.air.pnr.Pnr$Extra">
+    SELECT doc_no, passenger_no, segment_no, kind, kg, seat_no, amount
+      FROM extra WHERE pnr_id = #{pnrId} AND status = 'ISSUED' ORDER BY segment_no, passenger_no, doc_no
+  </select>
+
   <select id="refunded" resultType="long">
     SELECT NVL(SUM(amount), 0) FROM payment WHERE pnr_id = #{pnrId} AND purpose IN ('VOID', 'REFUND') AND status &lt;&gt; 'FAILED'
   </select>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.ticket.ExtraMapper">
+  <!-- 번호는 항공권과 같은 줄에서 뽑으므로 서로 겹치지 않는다. -->
+  <insert id="hold">
+    INSERT INTO extra (doc_no, pnr_id, passenger_no, segment_no, kind, kg, flight_id, seat_no, amount, status, payment_id)
+    VALUES ('000' || LPAD(ticket_no_seq.NEXTVAL, 10, '0'), #{pnrId}, #{item.passengerNo}, #{item.segmentNo}, #{item.kind}, #{item.kg,jdbcType=INTEGER},
+            #{item.flightId,jdbcType=BIGINT}, #{item.seatNo,jdbcType=VARCHAR}, #{item.amount}, 'PENDING', #{paymentId})
+  </insert>
+
+  <select id="heldSegments" resultType="int">
+    SELECT DISTINCT segment_no FROM extra WHERE pnr_id = #{pnrId} AND payment_id = #{paymentId} AND status = 'PENDING'
+  </select>
+
+  <update id="issue">
+    UPDATE extra SET status = 'ISSUED', issued_at = #{now} WHERE pnr_id = #{pnrId} AND payment_id = #{paymentId} AND status = 'PENDING'
+  </update>
+
+  <update id="fail">UPDATE extra SET status = 'FAILED' WHERE pnr_id = #{pnrId} AND payment_id = #{paymentId} AND status = 'PENDING'</update>
+
+  <select id="find" resultType="study.air.ticket.ExtraMapper$Row">
+    SELECT doc_no, segment_no, amount, status FROM extra WHERE doc_no = #{docNo} AND pnr_id = #{pnrId}
+  </select>
+
+  <!-- 번호 XB와 ST는 FareItem에 있다. -->
+  <select id="lines" resultType="study.air.fare.FareItem">
+    SELECT passenger_no, segment_no, DECODE(kind, 'BAG', 'XB', 'SEAT', 'ST') AS code, 'FEE' AS kind, SUM(amount) AS amount, 1 AS refundable
+      FROM extra WHERE pnr_id = #{pnrId} AND status = 'ISSUED' GROUP BY passenger_no, segment_no, kind
+  </select>
+
+  <update id="giveBack">UPDATE extra SET status = 'RETURNED', returned_at = #{now} WHERE doc_no = #{docNo} AND status = 'ISSUED'</update>
+
+  <update id="giveBackAll">
+    UPDATE extra SET status = 'RETURNED', returned_at = #{now}
+     WHERE pnr_id = #{pnrId} AND status = 'ISSUED'
+       AND segment_no IN <foreach collection="segmentNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+  </update>
+
+  <update id="leaveSeats">
+    UPDATE extra SET status = 'RETURNED', returned_at = #{now} WHERE pnr_id = #{pnrId} AND segment_no = #{segmentNo} AND kind = 'SEAT' AND status = 'ISSUED'
+  </update>
+</mapper>

@@ -13,7 +13,7 @@ import study.air.flight.SeatClass;
 /** 예약 기록. total과 fare는 예약할 때 매겨 저장한 값이고, 대기 예약에는 아직 없다. refunded는 무효나 환불로 돌려준 돈이다. */
 public record Pnr(String locator, Status status, Closing cancelReason, String contactPhone, String ticketingOption,
                   LocalDateTime ticketingLimit, Long total, long refunded, List<Segment> segments, List<Passenger> passengers,
-                  List<FareItem> fare, List<Ticket> tickets, List<Trouble> troubles) {
+                  List<FareItem> fare, List<Ticket> tickets, List<Extra> extras, List<Trouble> troubles) {
 
     /** 대기, 좌석만 잡음, 결제하는 중, 발권함, 취소함. */
     public enum Status {
@@ -66,6 +66,10 @@ public record Pnr(String locator, Status status, Closing cancelReason, String co
 
     /** 항공권 안의 구간 한 장. seatNo는 탑승 수속을 하고 받은 자리다. */
     public record Coupon(int couponNo, int segmentNo, String flightNo, LocalDateTime departureAt, String bookingClass, String status, String seatNo) {
+    }
+
+    /** 따로 산 부가서비스 한 건. 항공권처럼 번호(docNo)가 있다. 위탁 수하물(BAG)이면 kg을, 자리(SEAT)면 seatNo를 적는다. */
+    public record Extra(String docNo, int passengerNo, int segmentNo, String kind, Integer kg, String seatNo, long amount) {
     }
 
     /** pnr 테이블 한 줄. */

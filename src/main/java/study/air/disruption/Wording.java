@@ -14,8 +14,10 @@ final class Wording {
     private Wording() {
     }
 
-    static String moved(Disruption d, Pnr.Row row, Pnr.Segment lost, DisruptionMapper.Seat seat) {
-        return message(row, cancelled(d, lost) + " " + at(seat.leavesAt(), seat.flightNo()) + "으로 좌석을 옮겨 두었습니다. " + FREE);
+    /** seatRefund는 미리 산 자리의 값이다. 새 편에는 그 자리가 없어 돌려준다. */
+    static String moved(Disruption d, Pnr.Row row, Pnr.Segment lost, DisruptionMapper.Seat seat, long seatRefund) {
+        return message(row, cancelled(d, lost) + " " + at(seat.leavesAt(), seat.flightNo()) + "으로 좌석을 옮겨 두었습니다. "
+                + (seatRefund > 0 ? "미리 사신 자리 값 %,d원은 돌려드립니다. ".formatted(seatRefund) : "") + FREE);
     }
 
     static String choice(Disruption d, Pnr.Row row, Pnr.Segment lost) {

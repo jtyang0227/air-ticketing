@@ -14,8 +14,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import study.air.fare.FareConditions;
 import study.air.fare.Fares;
 import study.air.flight.SeatClass;
@@ -40,6 +42,11 @@ class TicketController {
                    @Pattern(regexp = TOKEN) String cardToken) {
     }
 
+    /** helpsAtExit는 비상구 옆을 고른 손님이 비상시에 승무원을 돕겠다고 확인한 것이다. */
+    record Buy(@NotNull String lastName, @NotEmpty @Size(max = 36) List<Extras.@NotNull @Valid Wish> items, boolean helpsAtExit, @NotNull Long expectedTotal,
+               @NotNull @Pattern(regexp = TOKEN) String cardToken) {
+    }
+
     /** 지금 무효로 하면 돌려받는 돈. */
     record VoidQuote(long total) {
     }
@@ -61,6 +68,19 @@ class TicketController {
     ResponseEntity<Pnr> pay(@PathVariable String locator, @RequestHeader("Idempotency-Key") @Pattern(regexp = TOKEN) String key,
                             @Valid @RequestBody Pay request) {
         return answer(tickets.pay(locator, request.lastName(), request.total(), new TicketService.Card(request.cardToken(), key)));
+    }
+
+    /** 추가 수하물과 사전 좌석을 산다. */
+    @PostMapping("/pnrs/{locator}/extras")
+    ResponseEntity<Pnr> buyExtras(@PathVariable String locator, @RequestHeader("Idempotency-Key") @Pattern(regexp = TOKEN) String key,
+                                  @Valid @RequestBody Buy request) {
+        return answer(tickets.buyExtras(locator, request.lastName(), request.items(), request.helpsAtExit(), request.expectedTotal(),
+                new TicketService.Card(request.cardToken(), key)));
+    }
+
+    @PostMapping("/pnrs/{locator}/extras/{docNo}/cancel")
+    Pnr returnExtra(@PathVariable String locator, @PathVariable String docNo, @Valid @RequestBody Owner request) {
+        return tickets.returnExtra(locator, request.lastName(), docNo);
     }
 
     /** 확인증에 적을 결제 내역. */

@@ -33,8 +33,9 @@ class Lookup {
     record Detail(Pnr pnr, List<History.Event> history) {
     }
 
-    /** 승객 명단의 한 사람. seatNo는 탑승 수속을 하고 받은 자리다. */
-    record Boarder(String locator, Pnr.Status status, PassengerType type, String name, String bookingClass, String seatNo, boolean boarded, String phone) {
+    /** 승객 명단의 한 사람. boughtSeat은 미리 산 자리, seatNo는 탑승 수속을 하고 받은 자리, bagKg는 산 것까지 더해 부칠 수 있는 짐의 무게다. */
+    record Boarder(String locator, Pnr.Status status, PassengerType type, String name, String bookingClass, String boughtSeat, String seatNo, boolean boarded,
+                   int bagKg, String phone) {
     }
 
     private static final int MOST = 50;

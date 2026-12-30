@@ -48,6 +48,14 @@
       SELECT MIN(issued_at), 4, stored_fare_id, 'TICKETS', NVL2(MIN(original_no), 'AGAIN', 'NEW'), NULL, COUNT(*), NULL
         FROM ticket WHERE pnr_id = #{pnrId} GROUP BY stored_fare_id
        UNION ALL
+      SELECT happened_at, 5, 0, 'EXTRAS', kind, NULL, NULL, LISTAGG(what, ', ' ON OVERFLOW TRUNCATE) WITHIN GROUP (ORDER BY segment_no, passenger_no, doc_no)
+        FROM (SELECT e.issued_at, e.returned_at, e.payment_id, e.segment_no, e.passenger_no, e.doc_no, x.last_name || ' ' || x.first_name || ' '
+                     || NVL2(e.kg, e.segment_no || '번째 구간 수하물 ' || e.kg || 'kg', f.flight_no || '편 자리 ' || e.seat_no) AS what
+                FROM extra e JOIN passenger x ON x.pnr_id = e.pnr_id AND x.passenger_no = e.passenger_no LEFT JOIN flight f ON f.id = e.flight_id
+               WHERE e.pnr_id = #{pnrId})
+             UNPIVOT (happened_at FOR kind IN (issued_at AS 'SOLD', returned_at AS 'GIVEN_BACK'))
+       GROUP BY happened_at, kind, DECODE(kind, 'SOLD', payment_id)
+       UNION ALL
       SELECT CAST(created_at AS TIMESTAMP(0)), 5, id, 'NOTICE', NULL, CASE WHEN sent_at IS NOT NULL THEN 'SENT' WHEN try_at IS NOT NULL THEN 'WAITING' ELSE 'DROPPED' END, NULL, TO_CHAR(body)
         FROM notice WHERE pnr_id = #{pnrId}
        UNION ALL
@@ -68,11 +76,15 @@
   <!-- ==================== 편 하나 ==================== -->
   <!-- 안고 타는 유아는 자리가 없어 boarding에 줄이 없으므로, 탔는지는 쿠폰으로 본다. 이 편을 타고 남은 구간만 환불한 예약은 취소됐어도 넣는다. -->
   <select id="boarders" resultType="study.air.desk.Lookup$Boarder">
-    SELECT r.locator, r.status, p.type, p.last_name || ' ' || p.first_name AS name, s.booking_class, b.seat_no,
-           CASE WHEN c.status IN ('LFTD', 'FLWN') THEN 1 ELSE 0 END AS boarded, r.contact_phone AS phone
+    SELECT r.locator, r.status, p.type, p.last_name || ' ' || p.first_name AS name, s.booking_class, x.bought_seat, b.seat_no,
+           CASE WHEN c.status IN ('LFTD', 'FLWN') THEN 1 ELSE 0 END AS boarded,
+           CASE p.type WHEN 'HELD_INFANT' THEN 0 ELSE d.bag_kg + NVL(x.kg, 0) END AS bag_kg, r.contact_phone AS phone
       FROM pnr_segment s
+      JOIN fare_brand d ON d.booking_class = s.booking_class
       JOIN pnr r ON r.id = s.pnr_id
       JOIN passenger p ON p.pnr_id = r.id
+     OUTER APPLY (SELECT SUM(kg) AS kg, MAX(seat_no) AS bought_seat FROM extra
+                   WHERE pnr_id = p.pnr_id AND passenger_no = p.passenger_no AND segment_no = s.segment_no AND status = 'ISSUED') x
       LEFT JOIN (ticket t JOIN coupon c ON c.ticket_no = t.ticket_no AND c.status IN ('OPEN', 'CKIN', 'LFTD', 'FLWN'))
         ON t.pnr_id = p.pnr_id AND t.passenger_no = p.passenger_no AND c.segment_no = s.segment_no
       LEFT JOIN boarding b ON b.ticket_no = c.ticket_no AND b.coupon_no = c.coupon_no

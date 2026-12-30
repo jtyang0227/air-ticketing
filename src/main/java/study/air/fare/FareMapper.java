@@ -14,7 +14,7 @@ public interface FareMapper {
     record ClassFare(long amount, String fareBasis, int childPercent, int ticketingMinutes) {
     }
 
-    record Brand(String bookingClass, String fareBasis, String name, int childPercent, int ticketingMinutes) {
+    record Brand(String bookingClass, String fareBasis, String name, int childPercent, int ticketingMinutes, int bagKg) {
     }
 
     record Surcharge(String code, String name, FareItem.Kind kind, long adult, long child, long infant, boolean refundable) {

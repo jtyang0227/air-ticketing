@@ -8,7 +8,7 @@
   </select>
 
   <select id="brands" resultType="study.air.fare.FareMapper$Brand">
-    SELECT booking_class, fare_basis, name, child_percent, ticketing_minutes FROM fare_brand ORDER BY ticketing_minutes DESC
+    SELECT booking_class, fare_basis, name, child_percent, ticketing_minutes, bag_kg FROM fare_brand ORDER BY ticketing_minutes DESC
   </select>
 
   <select id="surcharges" resultType="study.air.fare.FareMapper$Surcharge">

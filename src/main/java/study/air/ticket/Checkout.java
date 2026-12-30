@@ -30,15 +30,18 @@ class Checkout {
     private final PaymentMapper payments;
     private final Refunds refunds;
     private final TicketDesk desk;
+    private final Extras extras;
     private final PnrMapper pnrs;
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    Checkout(PaymentCompany company, PaymentMapper payments, Refunds refunds, TicketDesk desk, PnrMapper pnrs, TransactionTemplate tx, Clock clock) {
+    Checkout(PaymentCompany company, PaymentMapper payments, Refunds refunds, TicketDesk desk, Extras extras, PnrMapper pnrs, TransactionTemplate tx,
+             Clock clock) {
         this.company = company;
         this.payments = payments;
         this.refunds = refunds;
         this.desk = desk;
+        this.extras = extras;
         this.pnrs = pnrs;
         this.tx = tx;
         this.clock = clock;
@@ -86,6 +89,7 @@ class Checkout {
                 switch (payment.purpose()) {
                     case ISSUE -> desk.issue(row, now);
                     case REISSUE -> desk.finishReissue(row, payment, now);
+                    case EXTRA -> extras.issue(row, payment, now);
                     default -> throw new IllegalStateException("승인할 일이 아닙니다: " + payment);
                 }
             });
@@ -121,10 +125,10 @@ class Checkout {
     }
 
     private void backToBefore(Pnr.Row row, Payment payment) {
-        if (payment.purpose() == Payment.Purpose.REISSUE) {
-            desk.abandonReissue(row, payment);
-        } else {
-            pnrs.setStatus(row.id(), Pnr.Status.HELD);
+        switch (payment.purpose()) {
+            case REISSUE -> desk.abandonReissue(row, payment);
+            case EXTRA -> extras.abandon(row, payment);
+            default -> pnrs.setStatus(row.id(), Pnr.Status.HELD);
         }
     }
 }

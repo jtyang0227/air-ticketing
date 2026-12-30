@@ -2,12 +2,10 @@ package study.air.boarding;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.BiConsumer;
 
 import org.springframework.stereotype.Service;
@@ -148,51 +146,34 @@ public class CheckIn {
 
     private Map<Traveller, String> choose(List<Traveller> party, List<Wish> wishes, Pnr.Segment segment, boolean helpsAtExit) {
         requireNotBoarded(party);
-        Cabin cabin = new Cabin(boarding.capacity(segment.flightId()));
-        Set<String> taken = new HashSet<>(boarding.taken(segment.flightId()));
+        Seating seating = new Seating(new Cabin(boarding.capacity(segment.flightId())), new HashSet<>(boarding.taken(segment.flightId())), party,
+                segment.departureAt().toLocalDate(), helpsAtExit);
         Map<Traveller, String> seats = new LinkedHashMap<>();
         for (Wish wish : wishes) {
-            Traveller who = party.stream().filter(p -> p.passengerNo() == wish.passengerNo() && p.adultNo() == null).findFirst()
-                    .orElseThrow(() -> BookingException.invalid("PASSENGER_NOT_FOUND", "자리에 앉을 승객이 아닙니다."));
+            Traveller who = seating.passenger(wish.passengerNo());
             if (seats.containsKey(who)) {
                 throw BookingException.invalid("PASSENGER_TWICE", "한 승객에게 자리를 두 번 적었습니다.");
             }
-            seats.put(who, wish.seatNo() == null ? who.seatNo() : wish.seatNo());
-            taken.remove(who.seatNo());
+            String bought = who.boughtSeat();
+            if (bought != null && wish.seatNo() != null && !wish.seatNo().equals(bought)) {
+                throw BookingException.conflict("SEAT_BOUGHT", "미리 산 " + bought + " 자리가 있어 다른 자리로 바꿀 수 없습니다.");
+            }
+            seats.put(who, bought != null ? bought : wish.seatNo() == null ? who.seatNo() : wish.seatNo());
+            seating.leave(who);
         }
-        List<Traveller> anywhere = new ArrayList<>();
         seats.forEach((who, seatNo) -> {
-            if (seatNo == null) {
-                anywhere.add(who);
-                return;
-            }
-            if (!cabin.seats().contains(seatNo)) {
-                throw BookingException.invalid("NO_SUCH_SEAT", seatNo + "는 이 비행기에 없는 자리입니다.");
-            }
-            if (!taken.add(seatNo)) {
-                throw BookingException.conflict("SEAT_TAKEN", seatNo + "는 방금 다른 손님이 골랐습니다. 다른 자리를 골라 주세요.");
-            }
-            if (cabin.exit(seatNo)) {
-                requireHelper(who, party, segment, helpsAtExit);
+            if (seatNo != null) {
+                seating.take(who, seatNo);
             }
         });
+        List<Traveller> anywhere = seats.keySet().stream().filter(who -> seats.get(who) == null).toList();
         if (!anywhere.isEmpty()) {
-            List<String> chosen = Cabin.together(cabin.seats().stream().filter(s -> !taken.contains(s) && !cabin.exit(s)).toList(), anywhere.size());
+            List<String> chosen = seating.anywhere(anywhere.size());
             for (int i = 0; i < chosen.size(); i++) {
                 seats.put(anywhere.get(i), chosen.get(i));
             }
         }
         return seats;
-    }
-
-    private static void requireHelper(Traveller who, List<Traveller> party, Pnr.Segment segment, boolean helps) {
-        boolean holdsInfant = party.stream().anyMatch(p -> p.adultNo() != null && p.adultNo() == who.passengerNo());
-        if (!who.fitForExit(holdsInfant, segment.departureAt().toLocalDate())) {
-            throw BookingException.conflict("EXIT_ROW", "비상구 옆자리에는 유아를 안지 않은 " + EXIT_ROW_AGE + "세 이상만 앉을 수 있습니다.");
-        }
-        if (!helps) {
-            throw BookingException.invalid("EXIT_ROW_CONSENT", "비상구 옆자리에 앉으려면 비상시에 승무원을 돕겠다고 확인해 주셔야 합니다.");
-        }
     }
 
     private static void requireNotBoarded(List<Traveller> party) {

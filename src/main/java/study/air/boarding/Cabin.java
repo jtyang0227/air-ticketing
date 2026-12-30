@@ -37,7 +37,7 @@ record Cabin(int capacity) {
         return row(seatNo) * 10 + column + column / 3;
     }
 
-    private static int row(String seatNo) {
+    static int row(String seatNo) {
         return Integer.parseInt(seatNo.substring(0, seatNo.length() - 1));
     }
 }

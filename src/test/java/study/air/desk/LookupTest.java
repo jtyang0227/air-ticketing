@@ -22,6 +22,7 @@ import study.air.flight.SeatClass;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.Pnr;
 import study.air.pnr.PnrService;
+import study.air.ticket.Extras;
 import study.air.ticket.TicketService;
 
 /** 직원이 예약을 찾고, 그 예약에 있었던 일과 편마다의 승객을 본다. */
@@ -125,6 +126,29 @@ class LookupTest extends AirTest {
         assertThat(history.getLast()).isEqualTo("카드(끝 번호 0001)로 101,700원을 돌려주었습니다.");
         assertThat(lookup.open(paid.locator()).pnr().status()).isEqualTo(Pnr.Status.CANCELLED);
         assertCode("PNR_NOT_FOUND", () -> lookup.open("ZZZZZZ"));
+    }
+
+    @Test
+    void 부가서비스를_사고_되돌린_일도_이력에_남고_승객_명단에는_짐의_무게와_산_자리가_나온다() {
+        long flight = flight("ZX101", day.atTime(9, 0), "M", 94);
+        long next = flight("ZX103", day.atTime(11, 0), "M", 94);
+        Pnr paid = pay(pnrs.book(new BookingRequest(List.of(seg(flight, "M")), List.of(named("Kim", "Yuna"), infant(1), named("Kim", "Jiho")), "010-1234-5678", null, null)));
+        clock.forward(Duration.ofMinutes(1));   // 같은 초에 생긴 일은 종류끼리 모이므로
+        tickets.buyExtras(paid.locator(), "KIM", List.of(new Extras.Wish(3, 1, 10, "10B"), new Extras.Wish(1, 1, null, "10A")), false, 22_000,
+                new TicketService.Card("test-0001", "key-1000000" + ++keys));
+
+        assertThat(history(paid)).endsWith(
+                "171,400원으로 값을 매겨 적어 두었습니다.",
+                "카드(끝 번호 0001)로 22,000원을 받았습니다.",
+                "부가서비스를 샀습니다. KIM YUNA ZX101편 자리 10A, KIM JIHO 1번째 구간 수하물 10kg, KIM JIHO ZX101편 자리 10B.");
+        assertThat(lookup.boarders(flight)).extracting(b -> b.name() + " " + b.boughtSeat() + " " + b.bagKg())
+                .containsExactly("HONG GILDONG null 0", "KIM JIHO 10B 25", "KIM YUNA 10A 15");
+
+        disruptions.cancel(flight, Reason.WEATHER);
+        rebooking.run();
+        assertThat(history(paid)).contains("부가서비스를 되돌렸습니다. KIM YUNA ZX101편 자리 10A, KIM JIHO ZX101편 자리 10B.");
+        assertThat(lookup.boarders(next)).extracting(b -> b.name() + " " + b.boughtSeat() + " " + b.bagKg())
+                .containsExactly("HONG GILDONG null 0", "KIM JIHO null 25", "KIM YUNA null 15");
     }
 
     // ---------- 승객 명단 ----------

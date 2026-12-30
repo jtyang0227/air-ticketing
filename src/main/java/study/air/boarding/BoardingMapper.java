@@ -13,6 +13,7 @@ interface BoardingMapper {
 
     int capacity(long flightId);
 
+    /** 이미 앉은 자리와 미리 팔린 자리. */
     List<String> taken(long flightId);
 
     /** 이 편에서 지금까지 나간 가장 큰 순번. */

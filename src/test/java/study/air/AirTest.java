@@ -46,7 +46,7 @@ public abstract class AirTest {
     /** 등급마다의 어른 운임. */
     private static final Map<String, Long> FARE = Map.of("Y", 89_000L, "M", 62_000L, "K", 19_900L);
     /** 자식 표부터 지워야 하므로 순서가 중요하다. */
-    private static final List<String> TABLES = List.of("sms_message", "disruption_pnr", "notice", "disruption", "agent_step", "agent_proposal", "memory_gap", "work_queue", "sales_entry", "revenue_entry", "day_closing", "reissue", "boarding", "coupon", "ticket", "payment", "pg_transaction",
+    private static final List<String> TABLES = List.of("sms_message", "disruption_pnr", "notice", "disruption", "agent_step", "agent_proposal", "memory_gap", "work_queue", "sales_entry", "revenue_entry", "day_closing", "reissue", "extra", "boarding", "coupon", "ticket", "payment", "pg_transaction",
             "stored_fare_item", "stored_fare", "sale_item", "sale", "pnr_segment", "passenger", "pnr", "inventory", "flight");
 
     @Autowired protected FlightMapper flights;
@@ -112,6 +112,20 @@ public abstract class AirTest {
                    AND NOT EXISTS (SELECT 1 FROM sales_entry s WHERE s.pnr_id = p.id AND s.kind = 'REFUND'
                                       AND NOT EXISTS (SELECT 1 FROM revenue_entry e WHERE e.pnr_id = p.id AND e.kind = 'KEPT'))"""))
                 .as("판 금액 = 매출과 공항 몫 + 아직 쓰지 않은 구간. 환불한 예약은 그날을 닫은 다음에 본다").isEmpty();
+        assertThat(jdbc.queryForList("""
+                SELECT p.locator FROM pnr p
+                 WHERE (SELECT NVL(SUM(amount), 0) FROM extra WHERE pnr_id = p.id AND status = 'ISSUED')
+                    <> (SELECT NVL(SUM(i.amount), 0) FROM ticket t JOIN stored_fare_item i ON i.stored_fare_id = t.stored_fare_id AND i.passenger_no = t.passenger_no
+                         WHERE t.pnr_id = p.id AND i.code IN ('XB', 'ST')
+                           AND (t.status = 'ISSUED' OR p.status = 'CANCELLED' AND EXISTS (SELECT 1 FROM coupon c WHERE c.ticket_no = t.ticket_no AND c.segment_no = i.segment_no AND c.status = 'FLWN')))"""))
+                .as("가지고 있는 부가서비스의 값 = 쓰는 항공권에 적힌 부가서비스 값. 남은 구간만 환불했으면 이미 탄 구간의 것만 남는다").isEmpty();
+        assertThat(jdbc.queryForList("""
+                SELECT b.flight_id, b.seat_no FROM boarding b
+                  JOIN ticket t ON t.ticket_no = b.ticket_no
+                  JOIN extra e ON e.flight_id = b.flight_id AND e.status = 'ISSUED'
+                 WHERE (e.seat_no = b.seat_no AND (e.pnr_id <> t.pnr_id OR e.passenger_no <> t.passenger_no))
+                    OR (e.pnr_id = t.pnr_id AND e.passenger_no = t.passenger_no AND e.seat_no <> b.seat_no)"""))
+                .as("산 자리에는 산 손님만 앉고, 산 손님은 산 자리에 앉는다").isEmpty();
     }
 
     /** 여러 명이 한 순간에 같은 일을 한다. 업무 규칙으로 거절되면 그 코드를, 성공하면 "OK"를 돌려준다. */

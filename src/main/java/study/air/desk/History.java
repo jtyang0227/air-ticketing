@@ -27,6 +27,7 @@ final class History {
             case "RETURNED" -> t.state().equals("DONE") ? "카드(끝 번호 " + t.note() + ")로 " + won(t.amount()) + "을 돌려주었습니다."
                     : won(t.amount()) + "을 돌려주라고 결제 회사에 알렸고, 답을 기다리고 있습니다.";
             case "TICKETS" -> "항공권 " + t.amount() + "장" + (t.kind().equals("NEW") ? "이 나왔습니다." : "을 새 번호로 다시 냈습니다.");
+            case "EXTRAS" -> (t.kind().equals("SOLD") ? "부가서비스를 샀습니다. " : "부가서비스를 되돌렸습니다. ") + t.note() + ".";
             case "NOTICE" -> switch (t.state()) {
                 case "SENT" -> "문자를 보냈습니다. ";
                 case "WAITING" -> "보낼 문자를 적어 두었습니다. ";

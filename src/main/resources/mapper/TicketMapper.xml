@@ -30,6 +30,8 @@
 
   <update id="markTickets">UPDATE ticket SET status = #{status} WHERE pnr_id = #{pnrId} AND status = 'ISSUED'</update>
 
+  <update id="restate">UPDATE ticket SET stored_fare_id = #{storedFareId} WHERE pnr_id = #{pnrId} AND status = 'ISSUED'</update>
+
   <insert id="sell">
     INSERT INTO sales_entry (pnr_id, kind, amount, business_date, created_at)
     VALUES (#{pnrId}, #{kind}, #{amount}, TRUNC(CAST(#{now} AS DATE)), #{now})

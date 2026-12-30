@@ -16,6 +16,10 @@ import study.air.flight.SeatClass;
 public class Fares {
     /** 예약에 지금 저장된 값. */
     public record Stored(long id, long total, List<FareItem> items) {
+        /** 한 구간을 다른 편으로 바꾸면 산 자리는 새 편에 없으므로 남는 값에서 뺀다. 산 수하물은 새 편으로 따라간다. */
+        public List<FareItem> movedFrom(int segmentNo) {
+            return FareItem.withoutSeat(items, segmentNo);
+        }
     }
 
     private final FareMapper fares;
@@ -35,7 +39,7 @@ public class Fares {
         return new Quote(FareItem.total(items), items, minutes);
     }
 
-    /** 한 구간을 다른 편으로 바꿀 때의 새 값. 예매수수료는 다시 받지 않고, 변경 수수료를 더한다. */
+    /** 한 구간을 다른 편으로 바꿀 때의 새 값. 예매수수료와 산 수하물은 그대로 두고, 변경 수수료를 더한다. */
     public List<FareItem> requote(List<FareItem> old, List<PassengerType> passengers, int segmentNo, SeatClass to, long changeFee) {
         List<FareItem> items = new ArrayList<>();
         for (FareItem item : old) {
@@ -78,7 +82,7 @@ public class Fares {
     public FareConditions conditions() {
         List<FareRule> rules = fares.rules();
         return new FareConditions(fares.brands().stream().map(b -> new FareConditions.Product(b.bookingClass(), b.name(), b.childPercent(),
-                b.ticketingMinutes(), lines(rules, b.fareBasis(), FareRule.REFUND), lines(rules, b.fareBasis(), FareRule.REISSUE))).toList(),
+                b.ticketingMinutes(), b.bagKg(), lines(rules, b.fareBasis(), FareRule.REFUND), lines(rules, b.fareBasis(), FareRule.REISSUE))).toList(),
                 fares.surcharges());
     }
 

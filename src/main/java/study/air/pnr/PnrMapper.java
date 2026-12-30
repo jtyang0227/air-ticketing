@@ -51,6 +51,9 @@ public interface PnrMapper {
 
     List<TicketRow> tickets(long pnrId);
 
+    /** 지금 가지고 있는 부가서비스. 돌려준 것은 빠진다. */
+    List<Pnr.Extra> extras(long pnrId);
+
     long refunded(long pnrId);
 
     List<CouponRow> coupons(long pnrId);

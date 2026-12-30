@@ -252,7 +252,7 @@ public class PnrService {
         boolean troubled = row.cancelReason() == Pnr.Closing.DISRUPTION || segments.stream().anyMatch(s -> s.waived() || s.delayMinutes() > 0);
         return new Pnr(row.locator(), row.status(), row.cancelReason(), row.contactPhone(), row.ticketingOption(), row.ticketingLimit(),
                 stored == null ? null : stored.total(), pnrs.refunded(id), segments, pnrs.passengers(id),
-                stored == null ? List.of() : stored.items(), tickets, troubled ? pnrs.troubles(id) : List.of());
+                stored == null ? List.of() : stored.items(), tickets, tickets.isEmpty() ? List.of() : pnrs.extras(id), troubled ? pnrs.troubles(id) : List.of());
     }
 
     // ---------- 확인 ----------

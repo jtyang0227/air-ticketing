@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import study.air.common.BookingException;
+import study.air.common.FlightLine;
 import study.air.common.NewId;
 import study.air.fare.Fares;
 import study.air.flight.SeatClass;
@@ -24,7 +25,7 @@ import study.air.pnr.PnrMapper;
 import study.air.pnr.PnrService;
 
 /**
- * 손님이 하는 발권, 무효, 환불, 재발행의 입구.
+ * 손님이 하는 발권, 부가서비스 사기, 무효, 환불, 재발행의 입구.
  * 돈을 받을 때는 돈을 먼저 받고 항공권을 만들며, 돌려줄 때는 항공권을 먼저 못 쓰게 하고 돈을 돌려준다.
  */
 @Service
@@ -37,26 +38,30 @@ public class TicketService {
     }
 
     private final TicketDesk desk;
+    private final Extras extras;
     private final Checkout checkout;
     private final PaymentMapper payments;
     private final Refunds refunds;
     private final PnrService pnrs;
     private final PnrMapper pnrRows;
     private final Fares fares;
+    private final FlightLine line;
     private final TransactionTemplate tx;
     private final Clock clock;
     /** 결제 회사의 답을 함께 기다릴 수 있는 자리. 결제 회사가 멈춰도 결제 손님이 서버의 접속을 다 차지하지 않게 한다. */
     private final Semaphore counter;
 
-    TicketService(TicketDesk desk, Checkout checkout, PaymentMapper payments, Refunds refunds, PnrService pnrs, PnrMapper pnrRows, Fares fares,
-                  TransactionTemplate tx, Clock clock, @Value("${air.pay.at-once}") int atOnce) {
+    TicketService(TicketDesk desk, Extras extras, Checkout checkout, PaymentMapper payments, Refunds refunds, PnrService pnrs, PnrMapper pnrRows, Fares fares,
+                  FlightLine line, TransactionTemplate tx, Clock clock, @Value("${air.pay.at-once}") int atOnce) {
         this.desk = desk;
+        this.extras = extras;
         this.checkout = checkout;
         this.payments = payments;
         this.refunds = refunds;
         this.pnrs = pnrs;
         this.pnrRows = pnrRows;
         this.fares = fares;
+        this.line = line;
         this.tx = tx;
         this.clock = clock;
         this.counter = new Semaphore(atOnce);
@@ -82,6 +87,35 @@ public class TicketService {
             return open(row, Payment.Purpose.ISSUE, total, card);
         });
         return finish(opened, card);
+    }
+
+    /** 발권한 예약에 수하물과 자리를 더 산다. total은 손님이 화면에서 본 금액이다. 같은 편의 자리는 한 번에 한 손님씩 고르게 서버 안에서 먼저 줄을 세운다. */
+    public Pnr buyExtras(String locator, String lastName, List<Extras.Wish> wishes, boolean helpsAtExit, long total, Card card) {
+        return atCounter(() -> {
+            List<Long> withSeats = pnrs.segments(locator, lastName).stream()
+                    .filter(s -> wishes.stream().anyMatch(w -> w.segmentNo() == s.segmentNo() && w.seatNo() != null)).map(Pnr.Segment::flightId).toList();
+            Payment opened = line.through(withSeats, () -> tx.execute(s -> {
+                Pnr.Row row = pnrs.lock(locator, lastName);
+                if (alreadyAsked(row, total, card)) {
+                    return null;
+                }
+                List<Extras.Item> items = extras.price(ticketed(row), wishes, helpsAtExit, now());
+                PnrService.checkTotal(total, items.stream().mapToLong(Extras.Item::amount).sum());
+                Payment payment = open(row, Payment.Purpose.EXTRA, total, card);
+                extras.hold(row, items, payment.id());
+                return payment;
+            }));
+            return finish(opened, card);
+        });
+    }
+
+    /** 산 부가서비스 하나만 취소한다. 같은 번호를 다시 취소해도 돈은 한 번만 돌아간다. */
+    public Pnr returnExtra(String locator, String lastName, String docNo) {
+        return atCounter(() -> {
+            List<Payment> cancels = tx.execute(s -> extras.giveBack(ticketed(pnrs.lock(locator, lastName)), docNo, now()));
+            cancels.forEach(refunds::send);
+            return pnrs.retrieve(locator, lastName);
+        });
     }
 
     public List<Payment.Line> payments(String locator, String lastName) {
