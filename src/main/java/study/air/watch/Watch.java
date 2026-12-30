@@ -141,7 +141,7 @@ class Watch {
         long at = clock.instant().getEpochSecond();
         int place = (int) (at % ring.length());
         Second found = ring.get(place);
-        return found != null && found.at == at ? found : ring.updateAndGet(place, old -> old != null && old.at >= at ? old : new Second(at));
+        return found != null && found.at == at ? found : ring.updateAndGet(place, old -> old != null && old.at == at ? old : new Second(at));
     }
 
     /** 아직 끝나지 않은 지금의 1초는 빼고 본다. */

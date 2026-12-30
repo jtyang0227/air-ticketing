@@ -134,6 +134,7 @@ class WatchTest extends AirTest {
 
     @Test
     void SQL의_이름과_줄_선_손님과_연결을_본다() {
+        clock.forward(Duration.ofDays(400));   // 앞의 시험들이 돌린 SQL과 섞이지 않는 때로 간다
         long flight = flight("ZX901", LocalDateTime.now(clock).plusDays(3).withNano(0), "K", 4);
         long sale = sales.create("특가", LocalDateTime.now(clock).minusMinutes(1), LocalDateTime.now(clock).plusHours(1), 1, "K", List.of(flight));
         sales.forgetSeats();
