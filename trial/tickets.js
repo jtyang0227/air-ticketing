@@ -1,7 +1,8 @@
 // 결제, 발권, 무효, 환불, 재발행. 진짜 서버의 ticket과 payment 패키지다.
 // 돈을 받을 때는 돈을 먼저 받고 항공권을 만들며, 돌려줄 때는 항공권을 먼저 못 쓰게 하고 돈을 돌려준다.
 import { checkTotal, close, flightOf, giveBack, paying, replaceable, requireFlying, requireHeld, store, swap, take, types } from './bookings.js';
-import { keepsValue, requote, rule, sum } from './fares.js';
+import * as extras from './extras.js';
+import { isExtra, keepsValue, requote, rule, sum, withoutSeat } from './fares.js';
 import { flight, leaves, near } from './flights.js';
 import { conflict, invalid } from './refusal.js';
 import { next, now, nowMs, s, save, schedule, scheduleAt, today, when } from './state.js';
@@ -30,9 +31,20 @@ function asked(p, amount, key) {
   return before;
 }
 
-/** 결제 회사 흉내. 카드 끝 네 자리로 상황을 고른다. company는 결제 회사의 장부에 적힌 때다. */
-function approve(p, purpose, amount, card, key, change) {
-  const payment = { id: next(), locator: p.locator, type: 'APPROVE', purpose, amount, key, cardLast4: card.slice(-4), requestedAt: now(), status: 'REQUESTED', company: null, finishedAt: null, reason: null, change };
+/** 항공권이 나온 예약에 수하물과 자리를 더 판다. 고른 자리는 결제하는 동안 먼저 잡아 둔다. */
+export function buyExtras(p, { items, helpsAtExit, expectedTotal, cardToken }, key) {
+  if (!asked(p, expectedTotal, key)) {
+    requireTicketed(p);
+    const wanted = extras.price(p, items, helpsAtExit);
+    checkTotal(expectedTotal, sum(wanted));
+    approve(p, 'EXTRA', expectedTotal, cardToken, key, { docs: extras.hold(p, wanted) });
+  }
+  return finish(p, key);
+}
+
+/** 결제 회사 흉내. 카드 끝 네 자리로 상황을 고른다. company는 결제 회사의 장부에 적힌 때다. more에는 결제가 끝나면 할 일을 적어 둔다. */
+function approve(p, purpose, amount, card, key, more) {
+  const payment = { id: next(), locator: p.locator, type: 'APPROVE', purpose, amount, key, cardLast4: card.slice(-4), requestedAt: now(), status: 'REQUESTED', company: null, finishedAt: null, reason: null, ...more };
   s.payments.push(payment);
   p.status = 'TICKETING';
   if (card.endsWith('0002')) return refused(payment, '카드사가 승인을 거절했습니다.');
@@ -54,6 +66,7 @@ function approved(payment) {
   Object.assign(payment, { status: 'DONE', finishedAt: now() });
   try {
     if (payment.purpose === 'ISSUE') issue(p);
+    else if (payment.purpose === 'EXTRA') finishExtras(p, payment);
     else finishReissue(p, payment);
   } catch (error) {
     if (!error.code) throw error;
@@ -71,6 +84,7 @@ function refused(payment, reason) {
 function backToBefore(p, payment) {
   p.status = payment.purpose === 'ISSUE' ? 'HELD' : 'TICKETED';
   if (payment.change) giveBack([payment.change.to], p.seats);
+  if (payment.docs) extras.abandon(p, payment.docs);
 }
 
 /** 거절당한 결제도 기록으로 남으므로, 오류를 던지기 전에 적어 둔다. */
@@ -176,6 +190,7 @@ export function voidTickets(p) {
   if (p.cancelReason === 'VOID') return;
   const paid = voidQuote(p);
   mark(p, 'VOID', 'VOID');
+  extras.giveBackAll(p, () => true);
   sell(p, 'VOID', -paid);
   close(p, 'VOID', p.segments);
   returnMoney(p, 'VOID', paid);
@@ -186,17 +201,18 @@ function returnMoney(p, purpose, amount) {
   refund(p, purpose, amount);
 }
 
-/** 타지 않은 구간만 규정대로 계산한다. 결항이나 지연을 겪은 구간은 수수료까지 낸 돈을 모두 돌려준다. */
+/** 타지 않은 구간만 규정대로 계산한다. 부가서비스 값은 언제나, 결항이나 지연을 겪은 구간은 수수료까지 낸 돈을 모두 돌려준다. */
 export function refundQuote(p) {
   requireTicketed(p);
   const open = openSegments(p);
   const lines = p.items.filter(i => i.kind === 'FARE' && open.includes(i.segmentNo)).sort((a, b) => a.segmentNo - b.segmentNo || a.passengerNo - b.passengerNo).map(fare => {
     const { waived } = p.segments[fare.segmentNo - 1];
     const { allowed, fee } = waived ? { allowed: true, fee: 0 } : rule(fare.code, 'refund', leaves(flightOf(p.segments[fare.segmentNo - 1])));
-    const tax = sum(p.items.filter(i => i.passengerNo === fare.passengerNo && i.segmentNo === fare.segmentNo && i.kind !== 'FARE' && (waived || i.refundable)));
+    const beside = what => sum(p.items.filter(i => i.passengerNo === fare.passengerNo && i.segmentNo === fare.segmentNo && i.kind !== 'FARE' && what(i)));
+    const tax = beside(i => !isExtra(i) && (waived || i.refundable)), extra = beside(isExtra);
     const kept = allowed ? Math.min(fee, fare.amount) : 0;
-    return { passengerNo: fare.passengerNo, segmentNo: fare.segmentNo, fareBasis: fare.code, fareRefundable: allowed, fare: fare.amount, fee: kept, tax,
-      refund: (allowed ? fare.amount - kept : 0) + tax, waived };
+    return { passengerNo: fare.passengerNo, segmentNo: fare.segmentNo, fareBasis: fare.code, fareRefundable: allowed, fare: fare.amount, fee: kept, tax, extra,
+      refund: (allowed ? fare.amount - kept : 0) + tax + extra, waived };
   });
   return { total: lines.reduce((total, l) => total + l.refund, 0), lines };
 }
@@ -207,6 +223,7 @@ export function refundTickets(p, expected) {
   checkTotal(expected, total);
   const open = openSegments(p);
   mark(p, 'REFUNDED', 'RFND');
+  extras.giveBackAll(p, e => open.includes(e.segmentNo));
   // 산 값에서 돌려준 돈을 뺀 나머지는 매출이 된다. 타지 않아서 떠난 날에 이미 매출로 넘긴 운임은 다시 세지 않는다.
   const items = p.items.filter(i => open.includes(i.segmentNo));
   const gone = no => { const { waived, ...x } = p.segments[no - 1]; return !waived && dayOf(leaves(flightOf(x))) < today(); };
@@ -216,18 +233,41 @@ export function refundTickets(p, expected) {
   returnMoney(p, 'REFUND', total);
 }
 
+// ---------- 부가서비스 ----------
+
+function finishExtras(p, payment) {
+  extras.issue(p, payment.docs);
+  sell(p, 'EXTRA', payment.amount);
+  p.status = 'TICKETED';
+}
+
+/** 산 것 하나만 취소한다. 같은 번호를 다시 취소해도 돈은 한 번만 돌아간다. */
+export function returnExtra(p, docNo) {
+  requireTicketed(p);
+  const amount = extras.giveBack(p, docNo);
+  if (!amount) return;
+  sell(p, 'EXTRA', -amount);
+  refund(p, 'EXTRA', amount);
+}
+
 // ---------- 재발행 ----------
+
+/** 옛 편에 미리 산 자리는 새 편에 없으므로 그 값(seatRefund)을 돌려준다. charge에서 이미 뺐다. */
+function changed(p, segmentNo, items, changeFee, waived) {
+  const newTotal = sum(items);
+  return { charge: newTotal - p.total, changeFee, seatRefund: p.total - sum(withoutSeat(p.items, segmentNo)), newTotal, waived, items };
+}
+const free = (p, segmentNo) => changed(p, segmentNo, withoutSeat(p.items, segmentNo), 0, true);
 
 export function reissueQuote(p, segmentNo, to) {
   requireTicketed(p);
   const open = openSegments(p), old = replaceable(p, segmentNo, to);
   if (!open.includes(segmentNo)) throw conflict('COUPON_USED', '이미 탑승한 구간은 바꿀 수 없습니다.');
-  if (old.waived && near(flightOf(old).departureAt, flightOf(to).departureAt) <= FREE_DAYS) return { charge: 0, changeFee: 0, newTotal: p.total, waived: true, items: p.items };
+  if (old.waived && near(flightOf(old).departureAt, flightOf(to).departureAt) <= FREE_DAYS) return free(p, segmentNo);
   const basis = p.items.find(i => i.segmentNo === segmentNo && i.kind === 'FARE').code;
   const { allowed, fee } = rule(basis, 'change', leaves(flightOf(old)));
   if (!allowed) throw conflict('REISSUE_NOT_ALLOWED', '이 운임은 지금 다른 편으로 바꿀 수 없습니다.');
-  const items = requote(p.items, types(p), segmentNo, to, fee), newTotal = sum(items);
-  return { charge: newTotal - p.total, changeFee: fee * p.seats, newTotal, waived: false, items };
+  return changed(p, segmentNo, requote(withoutSeat(p.items, segmentNo), types(p), segmentNo, to, fee), fee * p.seats, false);
 }
 
 export function reissue(p, segmentNo, { flightId, bookingClass, expectedCharge, cardToken }, key) {
@@ -238,7 +278,7 @@ export function reissue(p, segmentNo, { flightId, bookingClass, expectedCharge, 
   if (quote.charge > 0) {
     if (!key || !cardToken) throw invalid('CARD_REQUIRED', '추가 요금을 결제할 카드가 필요합니다.');
     take([to], p.seats);   // 결제하는 동안 새 편의 좌석을 먼저 잡아 둔다
-    approve(p, 'REISSUE', quote.charge, cardToken, key, { segmentNo, to });
+    approve(p, 'REISSUE', quote.charge, cardToken, key, { change: { segmentNo, to } });
     return finish(p, key);
   }
   swap(p.segments[segmentNo - 1], to, p.seats);
@@ -256,12 +296,21 @@ function finishReissue(p, payment) {
   giveBack([{ flightId: old.flightId, bookingClass: old.bookingClass }], p.seats);
 }
 
+/** 결항한 구간을 우리가 다른 편으로 옮기고, 미리 산 자리가 있었으면 돌려줄 그 값을 준다. 운임은 산 그대로다. 새 편의 좌석은 부르는 쪽이 이미 잡았다. */
+export function move(p, segmentNo, to) {
+  const quote = free(p, segmentNo);
+  exchange(p, segmentNo, to, quote);
+  if (quote.seatRefund) refund(p, 'REISSUE', quote.seatRefund);
+  return quote.seatRefund;
+}
+
 /** 옛 항공권은 교환됨으로 남기고, 새 번호를 만들어 원래 번호를 적는다. 이미 탄 구간은 새 항공권에 넣지 않는다. */
-export function exchange(p, segmentNo, to, { items, charge }) {
+function exchange(p, segmentNo, to, { items, charge }) {
   const open = openSegments(p), originals = Object.fromEntries(live(p).map(t => [t.passengerNo, t.ticketNo]));
   mark(p, 'EXCHANGED', 'EXCH');
   p.segments[segmentNo - 1] = { ...to, waived: false };
   store(p, items);
   openTickets(p, open, originals);
+  extras.giveBackAll(p, e => e.kind === 'SEAT' && e.segmentNo === segmentNo);
   if (charge) sell(p, 'REISSUE', charge);
 }

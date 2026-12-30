@@ -10,7 +10,7 @@ const REASON = {
   SALES: ['판 금액과 받은 금액이 다름', '항공권 판매 기록과 결제 기록이 다릅니다.', '판 금액', '받은 금액'],
   UNUSED: ['맡아 둔 돈이 남은 항공권과 다름', '매출을 빠뜨렸거나 잘못 넘겼을 수 있습니다.', '맡아 둔 돈', '쓰지 않은 항공권'],
 };
-const SOLD = { ISSUE: '발권', VOID: '무효', REFUND: '환불', REISSUE: '재발행' };
+const SOLD = { ISSUE: '발권', VOID: '무효', REFUND: '환불', REISSUE: '재발행', EXTRA: '부가서비스' };
 const EARNED = {
   FLOWN: ['태워서 매출이 된 돈', '명'],
   NO_SHOW: ['타지 않아 매출이 된 돈', '명, 돌려주지 않는 운임'],
@@ -37,7 +37,7 @@ async function settle(date) {
   fill(box,
     make('p', { class: 'lead' }, verdict(s, none, open)),
     open && closing(s),
-    !none && make('div', { class: 'scroll' }, make('table', { style: 'margin-top: 24px' },
+    !none && make('div', { class: 'scroll' }, make('table', { class: 'books', style: 'margin-top: 24px' },
       make('thead', {}, make('tr', {}, make('th', {}, ''), ['우리 결제 기록', '결제 회사 기록', '항공권 판매 기록'].map(t => make('th', { class: 'right' }, t)))),
       make('tbody', {},
         row('받은 돈', count(s.paid.approvals, s.paid.approved), count(s.company.approvals, s.company.approved), parts(s, true)),

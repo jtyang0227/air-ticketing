@@ -103,7 +103,7 @@ async function work() {
   const problem = make('p', { class: 'error', role: 'alert' });
   const line = w => {
     const done = make('button', { type: 'button', class: 'link', onclick: () => press(done, problem, async () => { await api('POST', `/work/${w.id}/close`); await work(); }) }, '처리함');
-    return make('tr', {}, make('td', {}, WORK[w.kind], w.locator && sub(make('a', { href: `desk-find.html?q=${w.locator}` }, w.locator))), make('td', {}, w.note, sub(moment(w.createdAt))), make('td', { class: 'right' }, done));
+    return make('tr', {}, make('td', { class: 'whole' }, WORK[w.kind], w.locator && sub(make('a', { href: `desk-find.html?q=${w.locator}` }, w.locator))), make('td', {}, w.note, sub(moment(w.createdAt))), make('td', { class: 'right' }, done));
   };
   fill(find('#work'), items.length ? [make('table', {}, make('tbody', {}, items.map(line))), problem] : make('p', { class: 'soft' }, '기계가 끝내지 못한 일이 없습니다.'));
 }

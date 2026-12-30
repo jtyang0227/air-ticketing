@@ -233,10 +233,11 @@ function change(p, talk, { day, hours, bookingClass, flightNo }) {
   const other = wish => open({ ...about, bookingClass: wish }, p.seats).find(x => x.bookingClass !== 'K' && (x.flight.flightId !== old.flightId || x.bookingClass !== old.bookingClass));
   const best = other(bookingClass ?? old.bookingClass) ?? other();
   if (!best) return none(about, `${shortDay(about.date)} ${NAME[about.from]}에서 ${NAME[about.to]}로 가는`, []);
-  const to = { flightId: best.flight.flightId, bookingClass: best.bookingClass }, { charge, changeFee, waived } = reissueQuote(p, segmentNo, to);
-  const cost = waived ? '결항이나 지연을 겪으신 예약이라 더 내실 돈이 없습니다.' : charge > 0 ? `변경 수수료 ${comma(changeFee)}원을 넣어 ${comma(charge)}원을 더 내셔야 합니다.` : charge < 0 ? `운임이 싸서 ${comma(-charge)}원을 돌려받으십니다.` : '더 내실 돈이 없습니다.';
+  const to = { flightId: best.flight.flightId, bookingClass: best.bookingClass }, { charge, changeFee, seatRefund, waived } = reissueQuote(p, segmentNo, to);
+  const cost = waived ? '결항이나 지연을 겪으신 예약이라 더 내실 돈이 없습니다.' : charge > 0 ? `변경 수수료 ${comma(changeFee)}원을 넣어 ${comma(charge)}원을 더 내셔야 합니다.` : charge < 0 ? `${comma(-charge)}원을 돌려받으십니다.` : '더 내실 돈이 없습니다.';
+  const seat = seatRefund ? ` 미리 산 자리는 새 편에 없어 그 값 ${comma(seatRefund)}원을 돌려드리는 것까지 셈한 금액입니다.` : '';
   return { looked: [{ tool: 'search_flights', arguments: about }, { tool: 'quote_reissue', arguments: { locator: p.locator, segmentNo, ...to } }], proposal: propose(talk, p, 'REISSUE', charge, { segmentNo, to }),
-    text: `${words(f.departureAt)} ${f.flightNo}편을 ${words(best.flight.departureAt)} ${best.flight.flightNo}편 ${BRAND[best.bookingClass]} 운임으로 바꿀 수 있습니다. ${cost}\n아래 단추를 누르셔야 바뀝니다.` };
+    text: `${words(f.departureAt)} ${f.flightNo}편을 ${words(best.flight.departureAt)} ${best.flight.flightNo}편 ${BRAND[best.bookingClass]} 운임으로 바꿀 수 있습니다. ${cost}${seat}\n아래 단추를 누르셔야 바뀝니다.` };
 }
 
 /** 손님이 확인 단추를 눌렀다. 돈이 움직이는 일은 모두 여기를 지난다. */

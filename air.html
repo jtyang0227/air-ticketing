@@ -13,18 +13,17 @@
 </head>
 <body>
 <main class="wrap air">
-  <div class="talk">
+  <div>
     <h1>무엇을 도와드릴까요</h1>
     <p class="lead soft">AIR는 규칙 메모리와 예약 시스템에서 확인한 것만 답합니다. 결제, 취소, 환불처럼 되돌리기 어려운 일은 확인 단추를 직접 누르셔야 끝납니다.</p>
     <ol id="log" aria-live="polite"></ol>
-    <ul id="samples"></ul>
+    <ul id="samples" class="chips"></ul>
     <form id="ask" class="ask">
-      <label for="text" class="soft small">묻고 싶은 것</label>
-      <textarea id="text" name="text" rows="2" maxlength="500" required></textarea>
+      <label class="field"><span>묻고 싶은 것</span><textarea id="text" name="text" rows="2" maxlength="500" required></textarea></label>
       <div class="actions"><button class="button">묻기</button><p id="problem" class="error" role="alert"></p></div>
     </form>
   </div>
-  <aside>
+  <aside class="panel">
     <section>
       <h2>예약을 함께 보기</h2>
       <p class="soft small">예약번호와 성이 맞아야 AIR가 그 예약을 볼 수 있습니다. 이름과 연락처는 인공지능에 보내지 않습니다.</p>

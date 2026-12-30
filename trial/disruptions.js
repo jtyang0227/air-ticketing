@@ -6,8 +6,8 @@ import { BRANDS } from './fares.js';
 import { SALES_CLOSE, available, capacity, existing, flight, flightsOn, lands, leaves } from './flights.js';
 import { conflict } from './refusal.js';
 import { next, now, nowMs, s, schedule, scheduleAt, when } from './state.js';
-import { exchange } from './tickets.js';
-import { addDays, dayOf, plus, words } from './time.js';
+import { move } from './tickets.js';
+import { addDays, comma, dayOf, plus, words } from './time.js';
 
 export const TOLD_DELAY = 30;     // 이만큼 늦어지면 문자로 알린다
 export const WAIVED_DELAY = 60;   // 이만큼 늦어지면 수수료 없이 바꾸거나 모두 돌려받을 수 있다
@@ -79,14 +79,15 @@ function lost(d, p, segmentNo) {
   }
   forget(p, d.flightId);
   const to = seatsFor(p, segmentNo)[0];
+  let seatRefund = 0;   // 미리 산 자리의 값. 새 편에는 그 자리가 없어 돌려준다
   if (to) {
     s.taken[to.flightId + to.bookingClass] = (s.taken[to.flightId + to.bookingClass] ?? 0) + p.seats;
-    exchange(p, segmentNo, to, { items: p.items, charge: 0 });   // 돈은 움직이지 않고 운임 규정도 산 그대로다
+    seatRefund = move(p, segmentNo, to);
   }
   waive(p);
   if (!to) return tell(d, p, segmentNo, 'CHOICE', `${start} 하루 안에 뜨는 편에 빈자리가 없어 옮겨 드리지 못했습니다. 앞뒤 7일 안의 ${FREE}`);
   const moved = flight(to.flightId);
-  return tell(d, p, segmentNo, 'MOVED', `${start} ${at(leaves(moved), moved)}으로 좌석을 옮겨 두었습니다. ${FREE}`, moved);
+  return tell(d, p, segmentNo, 'MOVED', `${start} ${at(leaves(moved), moved)}으로 좌석을 옮겨 두었습니다. ${seatRefund ? `미리 사신 자리 값 ${comma(seatRefund)}원은 돌려드립니다. ` : ''}${FREE}`, moved);
 }
 
 function late(d, p, segmentNo) {

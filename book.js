@@ -1,4 +1,4 @@
-import { AIRPORT, HOURS, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, keys, later, left, make, minutes, place, press, remember, sub, won } from './common.js';
+import { AIRPORT, ITEM, TYPE, api, dayAfter, dayName, fill, find, flightLine, header, icon, journey, keys, later, left, make, press, remember, sub, won } from './common.js';
 
 header();
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });   // 뒤로 눌러 돌아오면 좌석과 값이 낡았다
@@ -31,35 +31,37 @@ function redraw(target, ...children) {
   if (key) find(`[data-key="${key}"]`, target)?.focus({ preventScroll: true });
 }
 
-// ---------- 문장으로 된 검색 ----------
+// ---------- 어디로 언제 ----------
 
-function choice(label, options, value, change) {
+/** 칸 하나. 이름표 아래의 고르는 상자가 칸을 가득 채워서 어디를 눌러도 열린다. */
+function cell(label, options, value, change, ...more) {
   const box = make('select', { 'aria-label': label, 'data-key': label, onchange: () => change(box.value) },
     options.map(([key, name]) => make('option', { value: key, selected: String(key) === String(value) }, name)));
-  return box;
+  return make('div', { class: 'cell' }, make('span', { 'aria-hidden': 'true' }, label), box, more);
 }
 
-function sentence() {
-  const airports = Object.entries(AIRPORT);
-  const count = (type, from, to) => choice(TYPE[type], Array.from({ length: to - from + 1 }, (_, i) => [from + i, `${TYPE[type]} ${from + i}명`]),
-    wanted[type], value => { wanted[type] = Number(value); refresh(); });
-  const airport = (name, label) => choice(label, airports, wanted[name], value => {
+function search() {
+  const airport = (name, label, ...more) => cell(label, Object.entries(AIRPORT), wanted[name], value => {
     const other = name === 'origin' ? 'destination' : 'origin';
     if (wanted[other] === value) wanted[other] = wanted[name];
     wanted[name] = value;
     // 제주를 오가는 노선만 있다.
     if (wanted.origin !== 'CJU' && wanted.destination !== 'CJU') wanted[other] = 'CJU';
     refresh();
-  });
-  const date = leg => choice(LEG[leg].day, Array.from({ length: DAYS }, (_, i) => dayAfter(i)).filter(d => leg === 'out' || d >= wanted.out).map(d => [d, dayName(d)]),
+  }, ...more);
+  const date = leg => cell(LEG[leg].day, Array.from({ length: DAYS }, (_, i) => dayAfter(i)).filter(d => leg === 'out' || d >= wanted.out).map(d => [d, dayName(d)]),
     wanted[leg], value => pickDay(leg, value));
-  const part = (...words) => [make('span', { class: 'part' }, ...words), ' '];
+  const count = (type, from, to) => cell(TYPE[type], Array.from({ length: to - from + 1 }, (_, i) => [from + i, `${from + i}명`]),
+    wanted[type], value => { wanted[type] = Number(value); refresh(); });
+  const way = (name, round) => make('button', { type: 'button', class: 'chip', 'data-key': name, 'aria-pressed': String(wanted.round === round), onclick: () => { wanted.round = round; refresh(); } }, name);
+  const swap = make('button', { type: 'button', class: 'swap', 'data-key': 'swap', 'aria-label': '출발과 도착 바꾸기', title: '출발과 도착 바꾸기', onclick: () => {
+    [wanted.origin, wanted.destination] = [wanted.destination, wanted.origin];
+    refresh();
+  } }, icon('M4 9h15l-4-4M20 15H5l4 4'));
   redraw(find('#search'),
-    part(airport('origin', '출발'), '에서 ', airport('destination', '도착'), '로 ',
-      choice('왕복이나 편도', [['round', '왕복'], ['one', '편도']], wanted.round ? 'round' : 'one', value => { wanted.round = value === 'round'; refresh(); }), ','),
-    part(count('ADULT', 1, 9), young && ','), young && [part(count('CHILD', 0, 8), ','), part(count('HELD_INFANT', 0, 9))],
-    make('br'),
-    part(LEG.out.day, ' ', date('out'), wanted.round && ','), wanted.round && part(LEG.back.day, ' ', date('back')));
+    make('div', { class: 'chips ways', role: 'group', 'aria-label': '왕복이나 편도' }, way('왕복', true), way('편도', false)),
+    make('div', { class: 'cells' }, airport('origin', '출발', swap), airport('destination', '도착'), date('out'), wanted.round && date('back'),
+      count('ADULT', 1, 9), young && [count('CHILD', 0, 8), count('HELD_INFANT', 0, 9)]));
   find('#young').hidden = young;
 }
 
@@ -76,7 +78,7 @@ function pickDay(leg, date) {
 async function refresh() {
   const mine = ++asked;
   find('#changed').textContent = '';
-  sentence();
+  search();
   const read = (path, leg, rest) => { const [origin, destination] = ends(leg); return api('GET', `${path}?origin=${origin}&destination=${destination}&${rest}`); };
   const found = {};
   try {
@@ -118,22 +120,24 @@ function month() {
   // 막대는 0원에서 시작하고 두 방향이 같은 자를 쓴다. 그러지 않으면 값 차이가 실제보다 커 보인다.
   const most = Math.max(1, ...legs().flatMap(leg => [...view[leg].lowest.values()]));
   redraw(box, legs().map(leg => bars(leg, most)));
-  const day = find('[aria-pressed="true"]', box);
-  const hidden = day.offsetLeft < box.scrollLeft || day.offsetLeft + day.offsetWidth > box.scrollLeft + box.clientWidth;
-  if (hidden) box.scrollLeft = day.offsetLeft - day.offsetWidth;   // 좁은 화면에서는 옆으로 밀어 본다
+  // 좁은 화면에서는 옆으로 밀어 본다. 고른 날이 한눈에 들어올 수 있는데 가려져 있으면 데려온다. 값을 적은 글자는 막대보다 넓어 여유를 둔다.
+  const days = [...box.querySelectorAll('[aria-pressed="true"]')];
+  const [left, right] = [days[0].offsetLeft - 16, days.at(-1).offsetLeft + days.at(-1).offsetWidth + 16];
+  const seen = left >= box.scrollLeft && right <= box.scrollLeft + box.clientWidth;
+  if (!seen && right - left <= box.clientWidth) box.scrollLeft = left - 16;
 }
 
 function bars(leg, most) {
   const { lowest } = view[leg];
   // 줄의 높이는 가장 긴 막대와 그 바깥의 값 한 줄, 그리고 가는 날 쪽에만 있는 날짜 한 줄을 더한 것이다.
-  const height = Math.round(Math.max(0, ...lowest.values()) / most * 104) + (leg === 'out' ? 50 : 26);
+  const height = Math.round(Math.max(0, ...lowest.values()) / most * 104) + (leg === 'out' ? 60 : 24);
   const box = make('div', { class: `month ${leg}`, role: 'group', 'aria-label': `${LEG[leg].day}, ${route(leg)}`, style: `height: ${height}px` });
   const open = date => leg === 'out' || date >= wanted.out;
   const least = Math.min(...[...lowest].filter(([date]) => open(date)).map(([, total]) => total));
   const cheapest = [...lowest].find(([date, total]) => open(date) && total === least)?.[0];
   const tall = date => lowest.has(date) ? Math.round(lowest.get(date) / most * 104) : 0;
   // 값을 적은 글자(56px)는 막대보다 넓어 옆 막대까지 걸친다. 걸치는 막대 가운데 가장 긴 것보다 바깥에 적는다.
-  const wide = Math.max(find('#month').clientWidth - 48, WIDE) / DAYS;
+  const wide = Math.max(find('#month').clientWidth - 2 * parseFloat(getComputedStyle(find('#month')).paddingLeft), WIDE) / DAYS;
   const reach = Math.ceil(28 / wide - 0.5);
   const beyond = i => Math.max(...Array.from({ length: 2 * reach + 1 }, (_, n) => tall(dayAfter(i - reach + n))));
   // 가장 싼 날의 값도 적는다. 고른 날과 가까워 두 글자가 겹치면 고른 날만 적는다.
@@ -144,10 +148,10 @@ function bars(leg, most) {
     const total = lowest.get(date);
     const [, m, d] = date.split('-').map(Number);
     const pressed = date === wanted[leg];
-    const price = total && (pressed || (date === cheapest && both)) && make('em', { style: `${leg === 'out' ? 'bottom' : 'top'}: ${beyond(i) + (leg === 'out' ? 28 : 3)}px` }, won(total));
+    const price = total && (pressed || (date === cheapest && both)) && make('em', { style: `${leg === 'out' ? 'bottom' : 'top'}: ${beyond(i) + (leg === 'out' ? 38 : 3)}px` }, won(total));
     const bar = total && make('i', { style: `height: ${tall(date)}px` });
     const within = wanted.round && date >= wanted.out && date <= wanted.back;
-    const number = leg === 'out' && make('span', { class: within ? (date === wanted.back ? 'within end' : 'within') : null }, i === 0 || d === 1 ? `${m}/${d}` : d);
+    const number = leg === 'out' && make('span', { class: within ? (date === wanted.back ? 'within end' : 'within') : null }, d === 1 ? `${m}/${d}` : d);
     return make('button', {
       type: 'button', class: new Date(date + 'T00:00:00').getDay() === 0 ? 'rest' : null, 'data-key': leg + date,
       'aria-pressed': String(pressed), tabindex: pressed ? 0 : -1, disabled: !open(date),
@@ -168,43 +172,25 @@ const early = (back, out) => later(back.departureAt, back.delayMinutes) <= later
 
 function day() {
   const kinds = conditions.products;
-  const rule = lines => lines.every(l => !l.allowed) ? '안 됨' : lines[0].fee ? `${won(lines[0].fee)}부터` : '무료';
-  const head = full => make('div', { class: 'row head' },
-    make('div', { class: 'ruler' }, HOURS.map(h => make('span', { style: `left: ${place(h * 60)}%` }, h + '시'))),
-    kinds.map(k => make('div', {}, make('b', {}, k.name), full && make('span', { class: 'soft small' }, `환불 ${rule(k.refund)}`, make('br'), `변경 ${rule(k.change)}`))));
+  const rule = (name, lines) => make('span', { class: lines[0].allowed && !lines[0].fee ? 'free' : null }, `${name} ${lines.every(l => !l.allowed) ? '안 됨' : lines[0].fee ? `${won(lines[0].fee)}부터` : '무료'}`);
+  const terms = make('div', { class: 'fares' }, kinds.map(k => make('div', {}, make('b', {}, k.name), rule('환불', k.refund), make('br'), rule('변경', k.change), make('br'), k.bagKg ? `위탁 ${k.bagKg}kg` : '위탁 없음')));
   const ready = legs().filter(leg => view[leg]);   // 편도를 왕복으로 막 바꿨으면 오는 편은 아직 읽는 중이다
-  redraw(find('#day'), ready.map(leg => make('section', { 'aria-labelledby': `${leg}-title` },
-    make('h2', { id: `${leg}-title` }, `${LEG[leg].flight}, ${dayName(wanted[leg])}`),
-    make('div', { class: 'day' }, head(leg === 'out'), view[leg].flights.length ? view[leg].flights.map(f => row(leg, f, kinds))
-      : make('p', { class: 'none soft' }, '이날은 살 수 있는 편이 없습니다. 위에서 다른 날을 골라 주세요.')))));
+  redraw(find('#day'), ready.map((leg, i) => make('section', { 'aria-labelledby': `${leg}-title` },
+    make('div', { class: 'row head' }, make('h2', { id: `${leg}-title` }, `${LEG[leg].flight}, ${dayName(wanted[leg])}`), i === 0 && terms),
+    view[leg].flights.length ? view[leg].flights.map(f => make('div', { class: 'row' }, journey(f), make('div', { class: 'fares' }, kinds.map(k => fare(leg, f, k, f.classes.find(c => c.bookingClass === k.bookingClass))))))
+      : make('p', { class: 'none soft' }, '이날은 살 수 있는 편이 없습니다. 위에서 다른 날을 골라 주세요.'))));
   const [kept, back] = [conditions.surcharges.filter(s => !s.refundable), conditions.surcharges.filter(s => s.refundable)].map(list => list.map(s => s.name));
   find('#terms').textContent = `모두 세금과 수수료를 더한 어른 한 명의 편도 값입니다. 환불과 변경 조건은 운임에 대한 것이고, 타지 않은 편의 ${back.join('와 ')}는 특가라도 돌려드립니다. ${kept.join(', ')}는 돌려드리지 않습니다.`;
-  // 막대의 길이는 비행시간이다. 자의 너비에 맞춰 나중에 그린다.
-  ready.flatMap(leg => view[leg].flights).forEach((f, i) => {
-    const flight = document.querySelectorAll('#day .flight')[i];
-    find('i', flight).style.width = (place(minutes(f.arrivalAt)) - place(minutes(f.departureAt))) / 100 * flight.parentElement.clientWidth + 'px';
-  });
-}
-
-function row(leg, f, kinds) {
-  const [from, to] = [place(minutes(f.departureAt)), place(minutes(f.arrivalAt))];
-  const late = from > 62;
-  return make('div', { class: 'row' },
-    make('div', { class: 'track' }, make('div', { class: 'flight num' + (late ? ' late' : ''), style: late ? `right: ${100 - to}%` : `left: ${from}%` },
-      make('i'),
-      make('p', {}, make('span', {}, make('b', {}, clock(f.departureAt)), ` ${clock(f.arrivalAt)} 도착`)),
-      make('p', { class: 'soft small' }, make('span', {}, f.flightNo, f.delayMinutes > 0 && `, ${left(f.delayMinutes * 60)} 늦게 출발`)))),
-    kinds.map(k => fare(leg, f, k, f.classes.find(c => c.bookingClass === k.bookingClass))));
 }
 
 function fare(leg, flight, kind, open) {
-  if (!open) return make('div', { class: 'fare soft', style: 'cursor: default' }, make('span', { class: 'kind small' }, kind.name), '없음');
+  const name = make('span', { class: 'kind' }, kind.name);
+  if (!open) return make('div', { class: 'fare gone' }, name, make('b', {}, '없음'));
   const picked = chosen[leg]?.flight.flightId === flight.flightId && chosen[leg].kind.bookingClass === kind.bookingClass;
   const missed = leg === 'back' && chosen.out && early(flight, chosen.out.flight);
-  return make('button', { type: 'button', class: 'fare', 'data-key': `${leg}${flight.flightId}${kind.bookingClass}`, 'aria-pressed': String(picked), disabled: missed, title: missed ? '가는 편이 내리기 전에 떠나는 편입니다' : null, onclick: () => choose(leg, flight, kind, open) },
-    make('span', { class: 'kind small' }, kind.name),
-    make('b', {}, open.total.toLocaleString('ko-KR')),
-    make('span', { class: 'soft small' }, missed ? '시간이 안 맞음' : open.waitlist ? `${open.bookableSeats ? open.bookableSeats + '석뿐' : '매진'}, 대기 가능` : open.bookableSeats < 9 ? `${open.bookableSeats}석 남음` : '여유 있음'));
+  return make('button', { type: 'button', class: kind.name === '특가' ? 'fare deal' : 'fare', 'data-key': `${leg}${flight.flightId}${kind.bookingClass}`, 'aria-pressed': String(picked), disabled: missed, title: missed ? '가는 편이 내리기 전에 떠나는 편입니다' : null, onclick: () => choose(leg, flight, kind, open) },
+    name, make('b', {}, won(open.total)),
+    make('span', {}, missed ? '시간이 안 맞음' : open.waitlist ? `${open.bookableSeats ? open.bookableSeats + '석뿐' : '매진'}, 대기 가능` : open.bookableSeats < 9 ? `${open.bookableSeats}석 남음` : '여유 있음'));
 }
 
 // ---------- 고른 편과 탈 사람 ----------
@@ -237,19 +223,19 @@ async function summary() {
     return;
   }
   if (mine !== counted) return;
-  fill(box,
-    make('h2', {}, '고른 편'),
-    make('table', { class: 'picked' },
-      make('tbody', {}, picked.map(leg => {
-        const { flight, kind } = chosen[leg];
-        return make('tr', {},
-          make('td', { class: 'num' }, wanted.round && sub(LEG[leg].flight), `${dayName(flight.departureAt)} ${clock(flight.departureAt)}`),
-          make('td', {}, wanted.round && sub(route(leg)), `${wanted.round ? '' : `${route(leg)}, `}${flight.flightNo} ${kind.name}`),
-          make('td', { class: 'right' }, make('button', { type: 'button', class: 'link', onclick: () => { delete chosen[leg]; day(); summary(); } }, '빼기')));
-      }),
-      Object.entries(items(quote)).map(([code, sum]) => make('tr', {}, make('td', {}, ITEM[code] ?? '운임'), make('td'), make('td', { class: 'right' }, won(sum))))),
-      make('tfoot', {}, make('tr', {}, make('td', {}, missing ? `${LEG[picked[0]].flight}만` : wanted.round ? '왕복 모두' : '모두'), make('td'), make('td', { class: 'right' }, won(quote.total))))),
-    waiting && wanted.round ? alone(waiting) : missing ? half(missing) : travellers(segments, quote, Boolean(waiting)));
+  const line = leg => {
+    const { flight, kind } = chosen[leg];
+    return flightLine([make('b', {}, dayName(flight.departureAt)), sub(`${wanted.round ? `${LEG[leg].flight}, ` : ''}${kind.name}`), sub(kind.bagKg ? `위탁 수하물 ${kind.bagKg}kg까지 무료` : '무료 위탁 수하물 없음')], flight,
+      make('button', { type: 'button', class: 'link', onclick: () => { delete chosen[leg]; day(); summary(); } }, '빼기'));
+  };
+  const alone = waiting && wanted.round;   // 대기는 한 편씩 받는다
+  fill(box, make('div', { class: 'split' },
+    make('div', {}, make('h2', {}, '고른 편'), picked.map(line), !missing && !alone && travellers(segments, quote, Boolean(waiting))),
+    make('div', { class: 'panel' }, make('h2', {}, '요금'),
+      make('table', { style: 'margin-top: 12px' },
+        make('tbody', {}, Object.entries(items(quote)).map(([code, sum]) => make('tr', {}, make('td', {}, ITEM[code] ?? '운임'), make('td', { class: 'right' }, won(sum))))),
+        make('tfoot', {}, make('tr', {}, make('td', {}, missing ? `${LEG[picked[0]].flight}만` : wanted.round ? '왕복 모두' : '모두'), make('td', { class: 'right' }, won(quote.total))))),
+      alone ? wait(waiting) : missing ? half(missing) : hold(quote, Boolean(waiting)))));
 }
 
 /** 왕복인데 아직 한 편만 골랐을 때. */
@@ -260,9 +246,9 @@ function half(missing) {
     make('button', { type: 'button', class: 'link', onclick: () => oneWay(picked) }, `${LEG[picked].flight}만 편도로 예약하기`));
 }
 
-/** 왕복에서 좌석이 모자란 편을 골랐을 때. 대기는 한 편씩 받는다. */
-function alone(leg) {
-  return [make('p', { style: 'margin-top: 16px' }, `${LEG[leg].flight}은 지금 좌석이 모자랍니다. 대기는 한 편씩 신청할 수 있으니, 좌석이 남은 편으로 다시 고르거나 이 편만 따로 신청해 주세요.`),
+/** 왕복에서 좌석이 모자란 편을 골랐을 때. */
+function wait(leg) {
+  return [make('p', { class: 'small', style: 'margin-top: 16px' }, `${LEG[leg].flight}은 지금 좌석이 모자랍니다. 대기는 한 편씩 신청할 수 있으니, 좌석이 남은 편으로 다시 고르거나 이 편만 따로 신청해 주세요.`),
     make('div', { class: 'actions' }, make('button', { type: 'button', class: 'button quiet', onclick: () => oneWay(leg) }, `${LEG[leg].flight}만 대기하기`))];
 }
 
@@ -276,20 +262,21 @@ function oneWay(leg) {
 }
 
 function travellers(segments, quote, waiting) {
-  const message = make('p', { class: 'error', role: 'alert' });
-  const button = make('button', { class: 'button' }, waiting ? '대기 신청하기' : `${won(quote.total)}에 좌석 잡기`);
-  const form = make('form', { onsubmit: event => { event.preventDefault(); press(button, message, () => book(form, segments, quote.total, waiting)); } },
-    people().map(person),
-    make('div', { class: 'fields', style: 'max-width: 340px; margin-top: 20px' }, field('연락처', { name: 'phone', required: true, pattern: '[0-9+\\-]{8,20}', autocomplete: 'off', placeholder: '010-0000-0000' })),
-    make('div', { class: 'actions' }, button, message));
-  return [
-    make('p', { class: 'soft small', style: 'margin-top: 12px' }, waiting
-      ? '지금은 좌석이 모자란 편입니다. 좌석이 나면 먼저 신청한 순서로 확정하고, 확정된 뒤 2시간 안에 결제하면 됩니다.'
-      : `좌석을 잡은 뒤 ${left(quote.ticketingMinutes * 60)} 안에 결제하지 않으면 예약이 저절로 취소됩니다.`),
-    !waiting && !wanted.round && make('div', { class: 'actions' }, make('button', { type: 'button', class: 'button quiet', onclick: () => { wanted.round = true; pickDay('out', wanted.out); } }, '오는 편도 고르기')),
-    make('h2', { style: 'margin-top: 48px' }, '탈 사람'),
+  return make('section', {}, make('h2', {}, '탈 사람'),
     make('p', { class: 'soft small', style: 'margin: 8px 0' }, '지어낸 이름을 로마자로 적어 주세요. 진짜 이름이나 전화번호는 적지 않아도 됩니다.'),
-    form];
+    make('form', { id: 'travellers', onsubmit: event => { event.preventDefault(); press(find('#hold'), find('#held'), () => book(event.target, segments, quote.total, waiting)); } },
+      people().map(person),
+      make('div', { style: 'max-width: 340px; margin-top: 20px' }, field('연락처', { name: 'phone', required: true, pattern: '[0-9+\\-]{8,20}', autocomplete: 'off', placeholder: '010-0000-0000' }))));
+}
+
+/** 요금 아래의 단추. 탈 사람을 적는 칸은 왼쪽에 있으므로 어느 양식을 보낼지 이름으로 잇는다. */
+function hold(quote, waiting) {
+  return [make('div', { class: 'actions' }, make('button', { id: 'hold', class: 'button', form: 'travellers' }, waiting ? '대기 신청하기' : `${won(quote.total)}에 좌석 잡기`),
+    make('p', { id: 'held', class: 'error', role: 'alert' })),
+  make('p', { class: 'soft small', style: 'margin-top: 12px' }, waiting
+    ? '지금은 좌석이 모자란 편입니다. 좌석이 나면 먼저 신청한 순서로 확정하고, 확정된 뒤 2시간 안에 결제하면 됩니다.'
+    : `좌석을 잡은 뒤 ${left(quote.ticketingMinutes * 60)} 안에 결제하지 않으면 예약이 저절로 취소됩니다. 결제한 뒤에는 내 예약에서 수하물을 더하고 자리를 미리 고를 수 있습니다.`),
+  !waiting && !wanted.round && make('div', { class: 'actions' }, make('button', { type: 'button', class: 'button quiet', onclick: () => { wanted.round = true; pickDay('out', wanted.out); } }, '오는 편도 고르기'))];
 }
 
 function items(quote) {
@@ -343,6 +330,6 @@ async function book(form, segments, total, waiting) {
 /** 고르는 사이에 좌석이나 값이 달라졌다는 답. */
 const CHANGED = ['NO_SEATS', 'SEATS_AVAILABLE', 'PRICE_CHANGED', 'SALES_CLOSED'];
 
-find('#young').addEventListener('click', () => { young = true; sentence(); });
+find('#young').addEventListener('click', () => { young = true; search(); });
 
 api('GET', '/fare-rules').then(answer => { conditions = answer; return refresh(); });

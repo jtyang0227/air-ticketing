@@ -1,4 +1,5 @@
 // 찾기, 예약, 대기, 발권 시한. 진짜 서버의 flight와 pnr 패키지다.
+import { shown } from './extras.js';
 import { BRANDS, adultTotal, inOrder, quote, seated, sum } from './fares.js';
 import { CHECK_IN_CLOSES, CHECK_IN_OPENS, DAYS, MAX_SEATS, SALES_CLOSE, available, existing, flight, flightsOn, lands, leaves, locatorFrom, onSale } from './flights.js';
 import { conflict, invalid, notFound } from './refusal.js';
@@ -89,7 +90,7 @@ const price = p => store(p, quote(types(p), p.segments).items);
 export function newPnr(values) {
   let locator = values.locator;
   while (!locator || s.pnrs[locator]) locator = locatorFrom(Math.random);
-  const p = { no: next(), bookedAt: now(), cancelReason: null, ticketingOption: 'DELAY_TO_CANCEL', total: null, refunded: 0, items: [], priced: [], tickets: [], troubles: [], works: [], ...values, locator };
+  const p = { no: next(), bookedAt: now(), cancelReason: null, ticketingOption: 'DELAY_TO_CANCEL', total: null, refunded: 0, items: [], priced: [], tickets: [], extras: [], troubles: [], works: [], ...values, locator };
   return s.pnrs[locator] = p;
 }
 
@@ -296,6 +297,6 @@ export function view(p) {
   const troubled = p.cancelReason === 'DISRUPTION' || segments.some(x => x.waived || x.delayMinutes > 0);
   const { locator, status, cancelReason, contactPhone, ticketingOption, ticketingLimit, total, refunded } = p;
   return { locator, status, cancelReason, contactPhone, ticketingOption, ticketingLimit, total, refunded, segments,
-    passengers: p.passengers.map(({ birthDate, ...shown }) => shown), fare: p.items, tickets, troubles: troubled ? p.troubles : [] };
+    passengers: p.passengers.map(({ birthDate, ...shown }) => shown), fare: p.items, tickets, extras: shown(p), troubles: troubled ? p.troubles : [] };
 }
 

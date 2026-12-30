@@ -76,9 +76,9 @@ async function people() {
   fill(find('#people'), make('h2', {}, '승객 명단'), list.length ? [
     make('p', { class: 'soft' }, going.length ? `${types}입니다. ${seated ? `${seated}명이 탑승 수속을 했고 ${boarded}명이 탔습니다.` : '아직 탑승 수속을 한 손님은 없습니다.'}` : '대기하는 손님만 있습니다.'),
     make('div', { class: 'scroll' }, make('table', { style: 'margin-top: 12px' },
-      make('thead', {}, make('tr', {}, ['이름', '예약번호', '등급', '자리', '상태'].map(t => make('th', {}, t)))),
+      make('thead', {}, make('tr', {}, ['이름', '예약번호', '등급', '자리', '수하물', '상태'].map(t => make('th', {}, t)))),
       make('tbody', {}, list.map(p => make('tr', {}, make('td', {}, p.name, p.type !== 'ADULT' && sub(TYPE[p.type])), make('td', { class: 'num' }, make('a', { href: `desk-find.html?q=${p.locator}` }, p.locator), sub(make('span', { class: 'whole' }, p.phone))),
-        make('td', {}, p.bookingClass), make('td', { class: 'num' }, p.seatNo ?? ''), make('td', {}, state(p)))))))]
+        make('td', {}, p.bookingClass), make('td', { class: 'num' }, p.seatNo ?? p.boughtSeat ?? '', !p.seatNo && p.boughtSeat && sub('미리 삼')), make('td', { class: 'num' }, p.bagKg > 0 && `${p.bagKg}kg`), make('td', {}, state(p)))))))]
     : make('p', { class: 'soft' }, '아직 손님이 없습니다.'));
 }
 
