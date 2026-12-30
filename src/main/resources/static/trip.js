@@ -44,16 +44,22 @@ async function show(pnr) {
     onSale = new Set(products.filter(p => p.payWithinMinutes < 60).map(p => p.bookingClass));
     fixed = new Set(products.filter(p => p.change.every(line => !line.allowed)).map(p => p.bookingClass));
   }
-  const [first] = trip.segments;
   const rest = make('span', { class: 'num' });
   fill(box,
-    make('h1', { style: 'margin-top: 48px' }, `${AIRPORT[first.origin]}에서 ${AIRPORT[first.destination]}로, ${dayName(first.departureAt)} ${clock(first.departureAt)}`),
+    make('h1', { style: 'margin-top: 48px' }, heading(trip.segments)),
     make('p', { style: 'margin-top: 12px' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${notPaid ? '조금 전 결제는 되지 않았고 돈도 나가지 않았습니다. ' : ''}${STATE[trip.status]()} `, rest),
     trip.troubles.length > 0 && trouble(trip.troubles[0]),
     boarding(trip, owner, show),
     make('div', { class: 'split' }, make('div', {}, schedule(), people()), make('div', {}, await money())));
   if (trip.status === 'HELD') countDown(rest);
   if (trip.status === 'TICKETING') lookAgain(2000);
+}
+
+function heading([out, back]) {
+  const route = `${AIRPORT[out.origin]}에서 ${AIRPORT[out.destination]}로`;
+  const day = dayName(out.departureAt);
+  if (back?.destination !== out.origin) return `${route}, ${day} ${clock(out.departureAt)}`;
+  return `${route} 왕복, ${dayName(back.departureAt) === day ? day : `${day}부터 ${dayName(back.departureAt)}까지`}`;
 }
 
 /** 서버가 잠깐 끊겨도 묻기를 그만두지 않는다. */
@@ -220,14 +226,21 @@ async function giveBack() {
     const button = !answer.error && make('button', { type: 'button', class: 'button quiet', onclick: () => press(button, problem, async () => show(await work())) }, `${won(answer.total)} 돌려받기`);
     return make('tr', {}, make('td', {}, make('b', {}, name), sub(answer.error ?? what)), make('td', { class: 'right' }, button));
   };
-  const fee = refund.lines?.reduce((sum, l) => sum + l.fee, 0);
-  const lost = refund.lines?.some(l => !l.fareRefundable);
-  const waived = refund.lines?.every(l => l.waived);
-  const kept = [...new Set(trip.fare.filter(i => i.kind === 'FEE').map(i => ITEM[i.code]))];
-  if (fee) kept.unshift(`환불 수수료 ${won(fee)}`);
+  // 왕복은 편마다 조건이 다르다. 낸 돈에서 무엇을 빼는지 편 이름까지 적는다.
+  const lines = refund.lines ?? [];
+  const fee = lines.reduce((sum, l) => sum + l.fee, 0);
+  const kept = [
+    trip.segments.filter(s => !lines.some(l => l.segmentNo === s.segmentNo)).map(s => `이미 탄 ${s.flightNo}편의 값`),
+    trip.segments.filter(s => lines.some(l => l.segmentNo === s.segmentNo && !l.fareRefundable)).map(s => `${s.flightNo}편의 운임`),
+    fee ? `환불 수수료 ${won(fee)}` : [],
+    [...new Set(trip.fare.filter(i => i.kind === 'FEE').map(i => ITEM[i.code]))],
+  ].flat();
+  const what = lines.every(l => l.waived) ? '결항이나 지연 때문이라 수수료 없이 낸 돈을 모두 돌려받습니다.'
+    : lines.every(l => !l.fareRefundable) ? '운임은 돌려받지 못하고 공항시설사용료와 유류할증료만 돌려받습니다.'
+    : `낸 돈에서 ${kept.join(', ')}를 뺀 금액입니다.`;
   return make('section', {}, make('h2', {}, '타지 않게 됐다면'), make('table', {}, make('tbody', {},
     row('무효로 하기', '오늘 발권한 항공권이라 오늘 안에는 낸 돈을 모두 돌려받습니다.', none, () => api('POST', at('/void'), { lastName: owner })),
-    row('환불하기', waived ? '결항이나 지연 때문이라 수수료 없이 낸 돈을 모두 돌려받습니다.' : lost ? '운임은 돌려받지 못하고 공항시설사용료와 유류할증료만 돌려받습니다.' : `낸 돈에서 ${kept.join(', ')}를 뺀 금액입니다.`, refund, () => api('POST', at('/refund'), { lastName: owner, expectedRefund: refund.total })))), problem);
+    row('환불하기', what, refund, () => api('POST', at('/refund'), { lastName: owner, expectedRefund: refund.total })))), problem);
 }
 
 const last = remembered();

@@ -14,12 +14,12 @@ export function make(tag, values = {}, ...children) {
     else if (value === true) node.setAttribute(name, '');
     else if (value !== false && value != null) node.setAttribute(name, value);
   }
-  node.append(...children.flat().filter(child => child != null && child !== false));
+  node.append(...children.flat(Infinity).filter(child => child != null && child !== false));
   return node;
 }
 
 export function fill(target, ...children) {
-  target.replaceChildren(...children.flat().filter(child => child != null && child !== false));
+  target.replaceChildren(...children.flat(Infinity).filter(child => child != null && child !== false));
 }
 
 /** 표 칸 안에서 아래에 작게 덧붙이는 설명. */

@@ -58,20 +58,27 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 
 /* 문장으로 된 검색 */
 .sentence { font-size: 36px; line-height: 1.75; letter-spacing: -0.02em; font-weight: 400; }
+.sentence .part { display: inline-block; }   /* 한 마디가 줄 끝에서 갈라지지 않는다 */
 .sentence select, .sentence input { font-weight: 600; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: none; padding: 0 2px; appearance: none; field-sizing: content; cursor: pointer; max-width: 100%; line-height: 1.4; }
 .sentence select:hover, .sentence input:hover { border-color: var(--plum); color: var(--plum); }
 
-/* 31일 최저가 */
-.month { display: grid; grid-template-columns: repeat(31, 1fr); gap: 3px; height: 160px; align-items: end; }
-.month button { display: flex; flex-direction: column; justify-content: end; height: 100%; min-width: 0; border: 0; background: none; padding: 0; cursor: pointer; position: relative; }
-.month i { display: block; background: #c9bfd0; border-radius: 2px 2px 0 0; }
+/* 30일 최저가. 날짜 줄을 사이에 두고 가는 날의 값은 위로, 오는 날의 값은 아래로 자란다. */
+.legs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 24px; }
+.strip { overflow-x: auto; position: relative; margin: 0 -24px; padding: 0 24px; }   /* 양쪽 끝 막대의 값이 잘리지 않게 여백까지 쓴다 */
+.month { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); }
+.month button { display: flex; flex-direction: column; min-width: 0; border: 0; background: none; padding: 0; cursor: pointer; position: relative; }
+.month.out button { justify-content: end; }
+.month i { display: block; margin: 0 1.5px; background: #c9bfd0; border-radius: 2px 2px 0 0; }
+.month.back i { border-radius: 0 0 2px 2px; }
 .month button:hover i { background: #8d6f9b; }
 .month button[aria-pressed="true"] i { background: var(--plum); }
-.month span { font-size: 13px; line-height: 24px; text-align: center; color: var(--soft); border-top: 1px solid var(--line); }
+.month button:disabled { cursor: default; }
+.month button:disabled i { background: #ebe7ee; }
+.month span { font-size: 13px; line-height: 24px; text-align: center; white-space: nowrap; color: var(--soft); border: solid var(--line); border-width: 1px 0; }
 .month .rest span { color: var(--bad); }
-.month button[aria-pressed="true"] span { color: var(--ink); font-weight: 600; }
-.month em { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-style: normal; font-size: 13px; line-height: 1.5; }
-.month .first::before { content: attr(data-month); position: absolute; top: 100%; left: 0; right: 0; font-size: 13px; line-height: 20px; color: var(--soft); text-align: center; white-space: nowrap; }
+.month .within { background: var(--wash); }
+.month button[aria-pressed="true"] span, .month .end { color: var(--ink); font-weight: 600; }
+.month em { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-style: normal; font-size: 13px; line-height: 1.5; pointer-events: none; }
 
 /* 하루 시간 자 위의 항공편 */
 .day { border-top: 1px solid var(--ink); }
@@ -94,6 +101,7 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .day .fare:hover { background: var(--wash); }
 .day .fare[aria-pressed="true"] { background: var(--plum); color: #fff; }
 .day .fare[aria-pressed="true"] .soft { color: #e5dbea; }
+.day .fare:disabled { background: #fff; color: var(--soft); cursor: default; }
 .day .none { padding: 28px 0; }
 .terms { margin-top: 12px; max-width: 46em; }
 
@@ -119,16 +127,12 @@ tfoot td { border-bottom: 0; font-weight: 600; font-size: 18px; }
   .day .fare:nth-child(2) { border-left: 0; padding-left: 0; }
   .day .fare[aria-pressed="true"] { padding-left: 10px; }
   .day .fare .kind { display: block; }
-  .month { gap: 1px; }
-  .month button:not(.first):not([aria-pressed="true"]):not(:nth-child(7n + 1)) span { color: transparent; }
-  .month span { margin: 0 -10px; border: 0; white-space: nowrap; }
-  .month button::after { content: ""; position: absolute; left: 0; right: -1px; bottom: 24px; border-top: 1px solid var(--line); }
+  .month { width: 1020px; }
   .person { grid-template-columns: 1fr 1fr; }
   .person > b { grid-column: 1 / -1; padding: 0; }
 }
 .day .fare .kind { display: none; }
 @media (max-width: 860px) { .day .fare .kind { display: block; } }
-@media (prefers-reduced-motion: no-preference) { .month i { transition: height 0.25s ease-out; } }
 
 /* 내 예약 */
 .split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 0 72px; }
