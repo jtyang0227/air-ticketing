@@ -122,4 +122,7 @@ function stop() {
   camera.textContent = '카메라로 읽기';
 }
 
-read();
+// 편을 고르지 않고 주소만 열면 갈 곳을 알려 준다
+if (flightId) read();
+else fill(find('#head'), make('h1', {}, '탑승구'),
+  make('p', { class: 'lead' }, '어느 편의 탑승구인지 정해지지 않았습니다. ', make('a', { href: 'desk.html' }, '직원 화면'), '에서 편 번호를 누르면 열립니다.'));
