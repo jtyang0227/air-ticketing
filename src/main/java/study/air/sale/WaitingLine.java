@@ -26,6 +26,7 @@ public class WaitingLine {
     }};
 
     private static final RedisScript<Long> BOOK = RedisScript.of(new ClassPathResource("redis/book.lua"), Long.class);
+    private static final RedisScript<Long> WAITING = RedisScript.of(new ClassPathResource("redis/waiting.lua"), Long.class);
 
     private final StringRedisTemplate redis;
     private final SaleProperties settings;
@@ -76,6 +77,15 @@ public class WaitingLine {
             redis.delete(key(saleId, "booking:" + token));
         } catch (DataAccessException e) {
             log.warn("특가 {}에서 예약을 마친 자리를 비우지 못했습니다.", saleId, e);
+        }
+    }
+
+    /** 지금 기다리는 손님의 수. 성능 화면에 보이는 값이라, 줄을 볼 수 없으면 0이라고 하고 넘어간다. */
+    long waiting(long saleId) {
+        try {
+            return redis.execute(WAITING, List.of(key(saleId, "waiting"), key(saleId, "seen")), "" + settings.gone().toMillis());
+        } catch (DataAccessException e) {
+            return 0;
         }
     }
 

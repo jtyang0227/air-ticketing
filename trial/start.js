@@ -46,7 +46,13 @@ function questions() {
     make('details', { className: 'evidence' }, make('summary', {}, '물어볼 수 있는 규칙 모두 보기'), make('ul', { style: 'margin-top: 12px; columns: 2 280px' }, ...ANSWERS.map(({ asks: [question] }) => ask(question))))));
 }
 
+/** 브라우저 안에는 잴 서버가 없다. */
+function recorded() {
+  document.querySelector('#said').before(make('p', { className: 'state' }, '체험판에는 잴 서버가 없어서, 2026년 12월 30일에 진짜 서버를 켜고 5분 동안 연습용 손님을 보내며 남긴 기록을 보여 줍니다. 도중에 600석짜리 특가가 열려 4,000명이 줄을 섰습니다.'));
+}
+
 addEventListener('DOMContentLoaded', () => {
   notice();
   if (document.querySelector('#ask')) questions();
+  if (document.querySelector('#said')) recorded();
 });

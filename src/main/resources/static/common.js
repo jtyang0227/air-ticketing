@@ -165,7 +165,7 @@ const GUEST = [['book.html', '예약', 'M4 8.5h16M8 3.5v4m8-4v4M5.5 5.5h13A1.5 1
   ['trip.html', '내 예약', 'M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14.5 7v1.5m0 2.5v2m0 2.5V17'],
   ['status.html', '운항 조회', 'M12 3c1 0 1.5 1 1.5 2.5V9l7 4v2l-7-2v3.5l2 1.5v1.5L12 18.5 8.5 19.5V18l2-1.5V13l-7 2v-2l7-4V5.5C10.5 4 11 3 12 3z'],
   ['air.html', 'AIR에게 묻기', 'M5.5 5h13A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 3.5V16h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z']];
-const STAFF = [['desk.html', '운항'], ['desk-find.html', '예약 찾기'], ['desk-sale.html', '특가'], ['desk-news.html', '공지'], ['desk-money.html', '정산'], ['desk-air.html', 'AIR 메모리']];
+const STAFF = [['desk.html', '운항'], ['desk-find.html', '예약 찾기'], ['desk-sale.html', '특가'], ['desk-news.html', '공지'], ['desk-money.html', '정산'], ['desk-watch.html', '성능'], ['desk-air.html', 'AIR 메모리']];
 /** 메뉴에 없는 화면은 여기 적은 화면에서 들어온다. */
 const FROM = { 'receipt.html': 'trip.html', 'extra.html': 'trip.html', 'desk-flight.html': 'desk.html', 'gate.html': 'desk.html' };
 const file = location.pathname.split('/').pop() || 'index.html';
@@ -193,11 +193,12 @@ export function header() {
       make('nav', { 'aria-label': '화면' }, (staff ? STAFF : GUEST).map(link)),
       make('div', { class: 'side' }, [guide, other].map(link)))),
     make('div', { class: 'wrap notice' }, make('p', {}, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다. ', file !== 'tour.html' && make('a', { href: 'tour.html' }, '2분 둘러보기'))));
+  if (sessionStorage.getItem('tour') && file !== 'tour.html') import('./steps.js').then(({ steps }) => find('.notice').after(steps(file)));
   document.body.append(make('footer', {}, make('div', { class: 'wrap' },
     make('p', {}, 'ZX항공은 예약 시스템을 공부하려고 지어낸 항공사입니다. 실제 항공사나 여행사와 관계가 없고, 카드 결제와 문자도 실제로 나가지 않습니다.'),
     make('nav', { 'aria-label': '더 보기' }, [guide, ['news.html', '공지사항'], ['tour.html', '2분 둘러보기'], other, [CODE, '코드 보기']].map(([path, name]) => make('a', { href: path }, name))))));
 }
 
-/** 방금 만든 예약을 다음 화면에서 바로 열 수 있게 이 탭에만 적어 둔다. */
-export const remember = (locator, lastName) => sessionStorage.setItem('booking', JSON.stringify({ locator, lastName }));
+/** 방금 만든 예약을 다음 화면에서 바로 열 수 있게 이 탭에만 적어 둔다. first는 가장 먼저 탈 편이다. */
+export const remember = (locator, lastName, first) => sessionStorage.setItem('booking', JSON.stringify({ locator, lastName, flightNo: first?.flightNo, day: first?.departureAt.slice(0, 10) }));
 export const remembered = () => JSON.parse(sessionStorage.getItem('booking') ?? 'null');

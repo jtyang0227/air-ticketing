@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import study.air.common.BookingException;
+import study.air.common.Outside;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -20,6 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** 제미나이 무료 API를 부른다. 승객의 이름, 연락처, 생일은 이쪽으로 보내지 않는다. */
 @Component
+@Outside("제미나이")
 class Gemini {
     private static final Logger log = LoggerFactory.getLogger(Gemini.class);
     static final int DIMENSIONS = 768;

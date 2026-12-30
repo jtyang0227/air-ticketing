@@ -163,6 +163,17 @@ public class SaleService {
         seats.forget();
     }
 
+    /** 열려 있는 특가마다 줄 서서 기다리는 손님을 모두 더한다. 매진된 특가의 손님은 매진이라는 답을 받고 떠났으므로 세지 않는다. */
+    public long waiting() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        long all = 0;
+        for (Sale sale : notClosed()) {
+            long guests = now.isBefore(sale.opensAt()) ? 0 : line.waiting(sale.id());
+            all += guests == 0 || board(sale.id()).soldOut() ? 0 : guests;
+        }
+        return all;
+    }
+
     private SaleBoard open(long saleId) {
         SaleBoard board = board(saleId);
         LocalDateTime now = LocalDateTime.now(clock);

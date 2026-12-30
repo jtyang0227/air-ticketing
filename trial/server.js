@@ -15,6 +15,7 @@ import { seed } from './samples.js';
 import * as settlement from './settlement.js';
 import { catchUp, load, rollback, s, save } from './state.js';
 import * as tickets from './tickets.js';
+import { WATCH } from './watch.js';
 
 const { find, view } = bookings;
 const routes = [];
@@ -108,6 +109,7 @@ route('POST', '/desk/sales', ({ body }) => desk.openSale(body), 201);
 route('POST', '/desk/sales/:id/close', ({ id }) => desk.closeSale(id));
 
 route('GET', '/news', news.shown);
+route('GET', '/desk/watch', () => WATCH);   // 브라우저 안에는 잴 서버가 없으므로 진짜 서버에서 남긴 기록을 준다
 route('GET', '/desk/news', news.all);
 route('POST', '/desk/news', ({ body }) => news.add(body), 201);
 route('PUT', '/desk/news/:id', ({ id, body }) => news.change(Number(id), body));

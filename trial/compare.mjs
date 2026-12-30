@@ -132,6 +132,7 @@ async function home() {
   const post = { kind: 'GUIDE', title: ' 견주기 공지 ', body: ' 첫 문단\n\n둘째 문단 ', startsAt: kst(-60).slice(0, 16), endsAt: null, pinned: false };
   const written = { see: list => list.filter(n => n.title.startsWith('견주기')).slice(0, 1) };
   const change = (name, more, id = v => v.news) => step(name, 'PUT', v => `/desk/news/${id(v)}`, { body: () => ({ ...post, ...more }) });
+  await step('성능 화면의 모양', 'GET', '/desk/watch', { loose: true });
   await step('직원의 공지 목록', 'GET', '/desk/news', { see: list => list.filter(n => !n.title.startsWith('견주기')) });
   await step('내리는 때가 앞선 공지', 'POST', '/desk/news', { body: () => ({ ...post, endsAt: post.startsAt }) });
   await step('공지 쓰기', 'POST', '/desk/news', { body: () => post, keep: (v, r) => { v.news = r.id; } });

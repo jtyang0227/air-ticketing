@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, '..'), out = resolve(process.argv[2] ?
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'trial'), { recursive: true });
 cpSync(join(root, 'src/main/resources/static'), out, { recursive: true });
-readdirSync(import.meta.dirname).filter(name => name.endsWith('.js')).forEach(name => cpSync(join(import.meta.dirname, name), join(out, 'trial', name)));
+readdirSync(import.meta.dirname).filter(name => /\.(js|png)$/.test(name)).forEach(name => cpSync(join(import.meta.dirname, name), join(out, 'trial', name)));
 writeFileSync(join(out, 'trial/notes.js'), `// 규칙 메모리의 노트. build.mjs가 src/main/resources/knowledge에서 만든다.\nexport const NOTES = [\n${readNotes().map(note => `  ${JSON.stringify(note)},\n`).join('')}];\n`);
 
 // 진짜 항공권을 찾던 사람이 잘못 들어오지 않게 검색 결과에는 나오지 않게 하고, 링크를 보낸 곳에는 무엇인지 적어 준다.
@@ -18,6 +18,8 @@ const head = `<meta name="robots" content="noindex">
 <meta name="description" content="${about}">
 <meta property="og:title" content="ZX항공 예약 체험판">
 <meta property="og:description" content="${about}">
+<meta property="og:image" content="https://jtyang0227.github.io/air-ticketing/trial/cover.png">
+<meta name="twitter:card" content="summary_large_image">
 `;
 
 const pages = readdirSync(out).filter(name => name.endsWith('.html'));
