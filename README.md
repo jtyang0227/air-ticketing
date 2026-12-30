@@ -27,7 +27,7 @@ ZX항공은 지어낸 회사다. 실제 항공사나 예약 시스템 회사와 
 
 ![맨 처음 코드와 지금 코드에 8,000명을 보냈을 때, 다른 편을 사는 손님 100명이 기다린 시간](docs/images/crowd.png)
 
-![특가가 열리고 내 앞의 줄이 줄어드는 모습](docs/images/line.gif)
+![특가가 열려 줄을 서고, 기다리는 동안 이름을 적어 두었다가, 차례가 되자 편을 골라 좌석을 잡는 화면](docs/images/line.gif)
 
 ## 항공권 한 장이 지나가는 길
 
@@ -67,7 +67,7 @@ flowchart TB
 
 서버는 한 대로도 돌고, 두 대면 일을 나누며 한 대가 꺼져도 남은 한 대가 이어서 한다. 표가 어떻게 이어지고 무엇을 데이터베이스가 지키는지는 [표와 관계](docs/표와-관계.md)에 그려 두었다.
 
-Java 21, Spring Boot 4.1, Spring Security, MyBatis, Oracle AI Database 26ai Free, Redis 7.2를 썼고, 화면은 만드는 도구 없이 HTML, CSS, 자바스크립트(ES6 모듈)로 그렸다. 시험 263개는 흉내 낸 데이터베이스가 아니라 진짜 Oracle과 Redis에서 돈다.
+Java 21, Spring Boot 4.1, Spring Security, MyBatis, Oracle AI Database 26ai Free, Redis 7.2를 썼고, 화면은 만드는 도구 없이 HTML, CSS, 자바스크립트(ES6 모듈)로 그렸다. 시험 264개는 흉내 낸 데이터베이스가 아니라 진짜 Oracle과 Redis에서 돈다.
 
 항공 규칙은 지어내지 않고 공개된 예약 시스템 명세, 국토교통부 고시, 국내 항공사 약관에서 가져왔다. 규칙마다 원문 문장과 출처를 적은 [노트 79개](src/main/resources/knowledge)를 만들었고, 인용한 문장이 정말 원문에 있는지 시험이 확인한다.
 

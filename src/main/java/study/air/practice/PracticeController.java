@@ -175,7 +175,7 @@ class PracticeController {
         for (int i = 0; ids.size() < request.flights(); i++) {
             LocalDate day = LocalDate.now(clock).plusDays(14 + i / 960);
             LocalDateTime departure = day.atTime(6, 0).plusMinutes(i % 960);
-            String no = "ZX9" + String.format("%02d", ids.size() + 1);
+            String no = "ZX" + (9001 + i % 960);   // 같은 날 같은 번호로 두 번 뜨는 편은 없다
             if (flights.addFlight(no, "GMP", "CJU", departure, departure.plusMinutes(70), "32Q-194") == 1) {
                 long id = flights.findId(no, departure);
                 flights.addInventory(id, "K", request.seats(), 19_900);

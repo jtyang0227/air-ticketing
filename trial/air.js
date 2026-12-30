@@ -147,7 +147,7 @@ function trip(text, talk) {
   return {
     day, places, date: day ?? before?.date, from: from ?? (to && to === before?.to || !to ? before?.from : null), to: to ?? before?.to,
     hours: /아침|오전/.test(text) ? [0, 12] : /저녁|밤/.test(text) ? [17, 24] : /오후|낮/.test(text) ? [12, 24] : [0, 24],
-    seats: people ? COUNT[people] ?? Number(people) : 1, bookingClass: brand && CLASS[brand], flightNo: /ZX\d{3}/i.exec(text)?.[0].toUpperCase(),
+    seats: people ? COUNT[people] ?? Number(people) : 1, bookingClass: brand && CLASS[brand], flightNo: /ZX\d{3,4}/i.exec(text)?.[0].toUpperCase(),
   };
 }
 

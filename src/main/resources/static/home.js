@@ -23,11 +23,15 @@ const say = (big, small, href, name) => {
   fill(find('#go'), make('a', { class: 'button', href }, name));
 };
 
-/** 열려 있거나 가장 먼저 열릴 특가. 특가가 없으면 앞으로 30일에서 가장 싼 날을 알린다. */
+/** 좌석이 남은 특가 가운데 열려 있거나 가장 먼저 열릴 것. 그런 특가가 없으면 앞으로 30일에서 가장 싼 날을 알린다. */
 async function offer(cheapest) {
-  const [next] = await api('GET', '/sales');
-  if (!next) return say(...bargain(await cheapest));
-  const { sale, items, serverTime } = await api('GET', `/sales/${next.id}`);
+  let next;
+  for (const { id } of await api('GET', '/sales')) {
+    next = await api('GET', `/sales/${id}`);
+    if (!next.soldOut) break;
+  }
+  if (!next || next.soldOut) return say(...bargain(await cheapest));
+  const { sale, items, serverTime } = next;
   const ahead = time(serverTime) - Date.now(), opens = () => Math.ceil((time(sale.opensAt) - Date.now() - ahead) / 1000);
   const { origin, destination, total } = items.reduce((a, b) => b.total < a.total ? b : a);
   const big = `${AIRPORT[origin]}에서 ${AIRPORT[destination]}까지 ${won(total)}`, seats = `${items.length}편에 ${items.reduce((sum, i) => sum + i.available, 0)}석`;
