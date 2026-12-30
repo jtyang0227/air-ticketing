@@ -42,7 +42,7 @@ class SalePlanTest extends AirTest {
 
         for (long flight : List.of(morning, noon)) {
             FlightSheet sheet = control.sheet(flight);
-            assertThat(sheet.seats()).isEqualTo(10);
+            assertThat(sheet.classes().stream().mapToInt(FlightSheet.Line::capacity).sum()).isEqualTo(10);
             assertThat(sheet.classes()).extracting(FlightSheet.Line::bookingClass, FlightSheet.Line::left).containsExactly(tuple("Y", 2), tuple("M", 3), tuple("K", 5));
             assertThat(sheet.classes().getLast().amount()).isEqualTo(19_900);
         }

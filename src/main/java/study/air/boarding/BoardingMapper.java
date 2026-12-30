@@ -11,8 +11,6 @@ interface BoardingMapper {
     /** 이 예약에서 이 편에 탈 사람. 살아 있는 항공권만 본다. */
     List<Traveller> party(@Param("pnrId") long pnrId, @Param("flightId") long flightId);
 
-    int capacity(long flightId);
-
     /** 이미 앉은 자리와 미리 팔린 자리. */
     List<String> taken(long flightId);
 

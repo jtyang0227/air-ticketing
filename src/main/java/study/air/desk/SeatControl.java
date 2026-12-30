@@ -11,6 +11,8 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import study.air.cabin.Cabin;
+import study.air.cabin.Cabins;
 import study.air.common.BookingException;
 import study.air.flight.Flight;
 import study.air.flight.FlightMapper;
@@ -32,12 +34,14 @@ class SeatControl {
 
     private final DeskMapper desk;
     private final FlightMapper flights;
+    private final Cabins cabins;
     private final Waitlist waitlist;
     private final Clock clock;
 
-    SeatControl(DeskMapper desk, FlightMapper flights, Waitlist waitlist, Clock clock) {
+    SeatControl(DeskMapper desk, FlightMapper flights, Cabins cabins, Waitlist waitlist, Clock clock) {
         this.desk = desk;
         this.flights = flights;
+        this.cabins = cabins;
         this.waitlist = waitlist;
         this.clock = clock;
     }
@@ -61,8 +65,8 @@ class SeatControl {
             throw BookingException.invalid("CLASSES", "이 편에 있는 등급마다 한 줄씩 적어야 합니다.");
         }
         int seats = after.stream().mapToInt(Plan::capacity).sum();
-        if (seats != now.seats()) {
-            throw BookingException.invalid("SEAT_TOTAL", "등급마다 나눈 좌석을 모두 더하면 비행기 좌석 " + now.seats() + "석이어야 하는데 지금은 " + seats + "석입니다.");
+        if (seats > now.seats()) {
+            throw BookingException.invalid("SEAT_TOTAL", "비행기 좌석은 " + now.seats() + "석인데 등급마다 나눈 좌석이 모두 " + seats + "석입니다.");
         }
         for (FlightSheet.Line line : now.classes()) {
             Plan plan = wanted.get(line.bookingClass());
@@ -97,8 +101,8 @@ class SeatControl {
 
     private FlightSheet read(long flightId) {
         Flight flight = found(flightId);
-        List<FlightSheet.Line> classes = desk.classes(flightId);
-        return new FlightSheet(flight, classes.stream().mapToInt(FlightSheet.Line::capacity).sum(), classes);
+        Cabin cabin = cabins.of(flight.cabin());
+        return new FlightSheet(flight, cabin.aircraft(), cabin.capacity(), desk.classes(flightId));
     }
 
     private Flight found(long flightId) {

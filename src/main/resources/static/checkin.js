@@ -1,6 +1,6 @@
 import { AIRPORT, api, clock, dayName, fill, find, later, make, press } from './common.js';
 import { qrImage } from './qr.js';
-import { chooser, legend, sitting } from './seatmap.js';
+import { chooser, plane, sitting } from './seatmap.js';
 
 /** 이 구간에서 살아 있는 쿠폰. 승객 번호로 찾는다. */
 export function coupons(trip, segment) {
@@ -46,10 +46,9 @@ async function picker(box, trip, owner, segment, show) {
   const people = sitting(trip);
   const old = people.map(p => given[p.no]?.seatNo).filter(Boolean);
   const chosen = new Map(people.map(p => [p.no, bought.get(p.no) ?? given[p.no]?.seatNo ?? null]));
-  const rest = make('p', { class: 'small soft', style: 'margin-top: 12px' });
   const board = await chooser({
     name: `who-${segment.segmentNo}`, read: () => api('GET', `${path(trip, segment, 'seats')}?${mine(owner)}`), people, chosen, fixed: new Set(bought.keys()), ours: old,
-    changed: () => { rest.textContent = people.every(p => chosen.get(p.no)) ? '' : people.length > 1 ? '고르지 않은 사람은 가까이 앉게 정해 드립니다.' : '고르지 않으면 정해 드립니다.'; },
+    marks: kind => kind === 'WIDE' ? '넓은 자리\n미리 산 손님만' : null, hint: () => people.length > 1 ? '고르지 않은 사람은 가까이 앉게 정해 드립니다.' : '고르지 않으면 정해 드립니다.',
   });
   const problem = make('p', { class: 'error', role: 'alert' });
   const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, async () => {
@@ -60,10 +59,9 @@ async function picker(box, trip, owner, segment, show) {
       throw error;
     }
   }, title(segment)) }, old.length ? '이 자리로 바꾸기' : '탑승권 받기');
-  return [make('p', {}, `${dayName(segment.checkInUntil)} ${clock(segment.checkInUntil)}까지 할 수 있습니다. ${bought.size === people.length ? '미리 산 자리로 탑승권이 나옵니다.' : '앉을 자리를 고르면 탑승권이 나옵니다.'}`),
-    make('div', { class: 'seating' }, board.list, make('div', {}, board.map, legend(['free', '빈자리'], ['taken', '다른 손님'], ['mine', '고른 자리'])),
-      make('div', {}, board.consent, rest, make('div', { class: 'actions' }, button,
-        old.length > 0 && make('button', { type: 'button', class: 'link', onclick: event => press(event.currentTarget, problem, () => draw(box, trip, owner, segment, show)) }, '그대로 두기')), problem))];
+  return [make('p', {}, `${dayName(segment.checkInUntil)} ${clock(segment.checkInUntil)}까지 할 수 있습니다. ${bought.size === people.length ? '미리 산 자리로 탑승권이 나옵니다.' : '앉을 자리를 고르면 탑승권이 나옵니다.'} ${plane(segment.flightNo, board.cabin)}`),
+    board.panel(make('div', { class: 'actions' }, button,
+      old.length > 0 && make('button', { type: 'button', class: 'link', onclick: event => press(event.currentTarget, problem, () => draw(box, trip, owner, segment, show)) }, '그대로 두기')), problem)];
 }
 
 // ---------- 탑승권 ----------

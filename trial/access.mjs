@@ -107,7 +107,7 @@ const PATHS = {
   async 탑승(page, look) {
     await book(page, soon); await page.locator('.seats button:enabled').nth(20).click(); await look('탑승 수속');
     await button(page, '탑승권 받기').click(); await page.locator('.pass').waitFor(); await look('탑승권');
-    for (const [path, name] of [['status.html', '운항 조회'], ['news.html', '공지사항'], ['guide.html', '이용 안내'], ['tour.html', '2분 둘러보기'], ['air.html', 'AIR에게 묻기']]) { await page.goto(at(path)); await look(name); }
+    for (const [path, name] of [['status.html', '운항 조회'], ['news.html', '공지사항'], ['guide.html', '이용 안내'], ['planes.html', '비행기와 좌석'], ['tour.html', '2분 둘러보기'], ['air.html', 'AIR에게 묻기']]) { await page.goto(at(path)); await look(name); }
     await button(page, '일곱 살 아이').click(); await page.locator('.answer').waitFor(); await look('AIR의 답');
   },
   async 특가(page, look) {

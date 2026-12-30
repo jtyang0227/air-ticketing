@@ -5,7 +5,7 @@ import * as bookings from './bookings.js';
 import * as desk from './desk.js';
 import * as disruptions from './disruptions.js';
 import { conditions, quote } from './fares.js';
-import { flight, status } from './flights.js';
+import { flight, planes, status } from './flights.js';
 import { guide } from './guide.js';
 import * as news from './news.js';
 import * as practice from './practice.js';
@@ -37,6 +37,7 @@ const flightAt = (p, segmentNo) => bookings.segmentOf(p, Number(segmentNo)).flig
 route('GET', '/flights', ({ query }) => bookings.search(query));
 route('GET', '/fares/calendar', ({ query }) => bookings.calendar(query));
 route('GET', '/flights/status', ({ query }) => status(query.date));
+route('GET', '/planes', planes);
 route('GET', '/fare-rules', conditions);
 route('GET', '/guide', guide);
 route('POST', '/quotes', ({ body }) => quote(body.passengers, body.segments));

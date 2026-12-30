@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -28,6 +29,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import study.air.boarding.CheckIn;
 import study.air.boarding.Gate;
+import study.air.cabin.Cabin;
 import study.air.common.BookingException;
 import study.air.fare.PassengerType;
 import study.air.flight.FlightMapper;
@@ -45,7 +47,7 @@ import study.air.ticket.TicketService;
 class PracticeController {
     private static final BookingRequest.Passenger GUEST = new BookingRequest.Passenger(PassengerType.ADULT, "GUEST", "PRACTICE", null, null);
 
-    record NewSale(@Min(1) @Max(8) int flights, @Min(1) @Max(200) int seats, @Min(0) @Max(3600) int opensInSeconds,
+    record NewSale(@Min(1) @Max(8) int flights, @Min(1) @Max(194) int seats, @Min(0) @Max(3600) int opensInSeconds,
                    @Min(1) @Max(1440) int minutes, @Min(1) @Max(1000) int admitLimit) {
     }
 
@@ -154,14 +156,14 @@ class PracticeController {
         }
     }
 
-    /** 일행이 한 줄에 앉을 수 있는 줄을 아무 데나 골라 창가부터 앉는다. 그런 줄이 없으면 자리를 맡긴다. */
+    /** 일행이 한 줄에 앉을 수 있는 줄을 아무 데나 골라 창가부터 앉는다. 비상구 옆과 넓은 자리는 비켜 가고, 그런 줄이 없으면 자리를 맡긴다. */
     private static List<CheckIn.Wish> pick(CheckIn.SeatMap seats, int people) {
-        List<Integer> rows = new ArrayList<>(IntStream.rangeClosed(1, seats.capacity() / 6).filter(row -> row != seats.exitRow()).boxed().toList());
+        List<List<String>> rows = new ArrayList<>(seats.cabin().seats().stream()
+                .filter(s -> s.kind() != Cabin.Kind.EXIT && s.kind() != Cabin.Kind.WIDE && !seats.taken().contains(s.no()))
+                .collect(Collectors.groupingBy(s -> s.no().substring(0, s.no().length() - 1), Collectors.mapping(Cabin.Seat::no, Collectors.toList()))).values());
         Collections.shuffle(rows, ThreadLocalRandom.current());
-        String letters = ThreadLocalRandom.current().nextBoolean() ? "ABCDEF" : "FEDCBA";
-        List<String> together = rows.stream()
-                .map(row -> letters.chars().mapToObj(letter -> row + Character.toString(letter)).filter(seat -> !seats.taken().contains(seat)).toList())
-                .filter(free -> free.size() >= people).findFirst().orElse(Collections.nCopies(people, null));
+        List<String> row = rows.stream().filter(free -> free.size() >= people).findFirst().orElse(Collections.nCopies(people, null));
+        List<String> together = ThreadLocalRandom.current().nextBoolean() ? row : row.reversed();
         return IntStream.range(0, people).mapToObj(i -> new CheckIn.Wish(i + 1, together.get(i))).toList();
     }
 
@@ -174,7 +176,7 @@ class PracticeController {
             LocalDate day = LocalDate.now(clock).plusDays(14 + i / 960);
             LocalDateTime departure = day.atTime(6, 0).plusMinutes(i % 960);
             String no = "ZX9" + String.format("%02d", ids.size() + 1);
-            if (flights.addFlight(no, "GMP", "CJU", departure, departure.plusMinutes(70)) == 1) {
+            if (flights.addFlight(no, "GMP", "CJU", departure, departure.plusMinutes(70), "32Q-194") == 1) {
                 long id = flights.findId(no, departure);
                 flights.addInventory(id, "K", request.seats(), 19_900);
                 ids.add(id);

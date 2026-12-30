@@ -1,6 +1,7 @@
 // 연습용 손님. 진짜 서버의 practice 패키지와, 체험판에만 있는 "이미 타고 있던 손님"을 맡는다.
 import { book, flightOf, newPnr, store } from './bookings.js';
-import { checkIn, passes, scan, seatMap, seatsOf } from './boarding.js';
+import { checkIn, passes, scan, seatMap } from './boarding.js';
+import { seatsOf } from './cabins.js';
 import { price, sum } from './fares.js';
 import { SALES_CLOSE, firstFares, flight, guests, leaves } from './flights.js';
 import { conflict } from './refusal.js';
@@ -78,8 +79,8 @@ when('sit', ({ locator, flightId }) => {
   if (!segmentNo || p.tickets.some(t => t.status === 'ISSUED' && t.coupons.some(c => c.flightId === flightId && c.seat))) return;
   const map = seatMap(p, segmentNo);
   if (attempt(() => checkIn(p, segmentNo, pick(map, p.seats), false))) return;
-  const last = seatsOf(map.capacity).filter(no => !map.taken.includes(no));   // 비상구 옆자리만 남았으면 돕겠다고 하고 거기에 앉는다
-  attempt(() => checkIn(p, segmentNo, last.slice(0, p.seats).map((seatNo, i) => ({ passengerNo: i + 1, seatNo })), true));
+  const last = seatsOf(map.cabin).filter(x => x.kind === 'EXIT' && !map.taken.includes(x.no));   // 비상구 옆자리만 남았으면 돕겠다고 하고 거기에 앉는다
+  attempt(() => checkIn(p, segmentNo, last.slice(0, p.seats).map((x, i) => ({ passengerNo: i + 1, seatNo: x.no })), true));
 });
 
 when('board', ({ locator, flightId }) => {
@@ -92,12 +93,12 @@ when('board', ({ locator, flightId }) => {
   for (const pass of passes(p, segmentNo)) attempt(() => scan(flightId, pass.code));
 });
 
-/** 일행이 한 줄에 앉을 수 있는 줄을 아무 데나 골라 창가부터 앉는다. 그런 줄이 없으면 자리를 맡긴다. */
-function pick({ capacity, exitRow, taken }, people) {
-  const letters = Math.random() < 0.5 ? 'ABCDEF' : 'FEDCBA';
-  const rows = shuffled(Array.from({ length: capacity / 6 }, (_, i) => i + 1).filter(row => row !== exitRow));
-  const free = rows.map(row => [...letters].map(letter => row + letter).filter(no => !taken.includes(no))).find(seats => seats.length >= people) ?? [];
-  return Array.from({ length: people }, (_, i) => ({ passengerNo: i + 1, seatNo: free[i] ?? null }));
+/** 일행이 한 줄에 앉을 수 있는 줄을 아무 데나 골라 창가부터 앉는다. 비상구 옆과 넓은 자리는 비켜 가고, 그런 줄이 없으면 자리를 맡긴다. */
+function pick({ cabin, taken }, people) {
+  const free = seatsOf(cabin).filter(x => !['EXIT', 'WIDE'].includes(x.kind) && !taken.includes(x.no)).map(x => x.no);
+  const row = shuffled(Object.values(Object.groupBy(free, no => parseInt(no, 10)))).find(seats => seats.length >= people) ?? [];
+  const seats = Math.random() < 0.5 ? row : row.toReversed();
+  return Array.from({ length: people }, (_, i) => ({ passengerNo: i + 1, seatNo: seats[i] ?? null }));
 }
 
 export function shuffled(list) {

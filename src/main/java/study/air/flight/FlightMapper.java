@@ -48,7 +48,7 @@ public interface FlightMapper {
     void delay(@Param("id") long id, @Param("minutes") int minutes);
 
     int addFlight(@Param("flightNo") String flightNo, @Param("origin") String origin, @Param("destination") String destination,
-                  @Param("departureAt") LocalDateTime departureAt, @Param("arrivalAt") LocalDateTime arrivalAt);
+                  @Param("departureAt") LocalDateTime departureAt, @Param("arrivalAt") LocalDateTime arrivalAt, @Param("cabin") String cabin);
 
     long findId(@Param("flightNo") String flightNo, @Param("departureAt") LocalDateTime departureAt);
 

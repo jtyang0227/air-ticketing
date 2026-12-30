@@ -15,6 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import study.air.cabin.Cabin;
+import study.air.cabin.Cabins;
 import study.air.common.BookingException;
 import study.air.common.FlightLine;
 import study.air.flight.Flight;
@@ -34,7 +36,7 @@ public class CheckIn {
     }
 
     /** 이 편의 좌석표. 누가 앉는지는 알려 주지 않는다. */
-    public record SeatMap(int capacity, int exitRow, List<String> taken) {
+    public record SeatMap(Cabin cabin, List<String> taken) {
     }
 
     public record Pass(int passengerNo, String seatNo, int sequenceNo, String code) {
@@ -44,15 +46,17 @@ public class CheckIn {
     private final PnrService pnrs;
     private final PnrMapper pnrRows;
     private final FlightMapper flights;
+    private final Cabins cabins;
     private final FlightLine line;
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    CheckIn(BoardingMapper boarding, PnrService pnrs, PnrMapper pnrRows, FlightMapper flights, FlightLine line, TransactionTemplate tx, Clock clock) {
+    CheckIn(BoardingMapper boarding, PnrService pnrs, PnrMapper pnrRows, FlightMapper flights, Cabins cabins, FlightLine line, TransactionTemplate tx, Clock clock) {
         this.boarding = boarding;
         this.pnrs = pnrs;
         this.pnrRows = pnrRows;
         this.flights = flights;
+        this.cabins = cabins;
         this.line = line;
         this.tx = tx;
         this.clock = clock;
@@ -61,8 +65,11 @@ public class CheckIn {
     @Transactional(readOnly = true)
     public SeatMap seats(String locator, String lastName, int segmentNo) {
         long flightId = segment(pnrs.segments(locator, lastName), segmentNo).flightId();
-        int capacity = boarding.capacity(flightId);
-        return new SeatMap(capacity, new Cabin(capacity).exitRow(), boarding.taken(flightId));
+        return new SeatMap(cabin(flightId), boarding.taken(flightId));
+    }
+
+    private Cabin cabin(long flightId) {
+        return cabins.of(flights.find(flightId).cabin());
     }
 
     /** 고른 사람들이 함께 되거나 함께 안 된다. 이미 수속한 사람은 자리만 바뀐다. 안고 타는 유아는 어른을 따라간다. */
@@ -146,7 +153,7 @@ public class CheckIn {
 
     private Map<Traveller, String> choose(List<Traveller> party, List<Wish> wishes, Pnr.Segment segment, boolean helpsAtExit) {
         requireNotBoarded(party);
-        Seating seating = new Seating(new Cabin(boarding.capacity(segment.flightId())), new HashSet<>(boarding.taken(segment.flightId())), party,
+        Seating seating = new Seating(cabin(segment.flightId()), new HashSet<>(boarding.taken(segment.flightId())), party,
                 segment.departureAt().toLocalDate(), helpsAtExit);
         Map<Traveller, String> seats = new LinkedHashMap<>();
         for (Wish wish : wishes) {
@@ -162,8 +169,10 @@ public class CheckIn {
             seating.leave(who);
         }
         seats.forEach((who, seatNo) -> {
-            if (seatNo != null) {
-                seating.take(who, seatNo);
+            // 넓은 자리는 값을 치른 손님의 것이다. 다른 자리가 모자라 이미 거기에 앉은 일행은 그대로 있거나 서로 바꿔도 된다.
+            if (seatNo != null && seating.take(who, seatNo).kind() == Cabin.Kind.WIDE && !seatNo.equals(who.boughtSeat())
+                    && party.stream().noneMatch(p -> seatNo.equals(p.seatNo()))) {
+                throw BookingException.conflict("WIDE_SEAT", "넓은 자리는 미리 산 손님만 앉습니다. 다른 자리를 골라 주세요.");
             }
         });
         List<Traveller> anywhere = seats.keySet().stream().filter(who -> seats.get(who) == null).toList();

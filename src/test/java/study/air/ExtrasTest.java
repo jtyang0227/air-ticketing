@@ -34,7 +34,8 @@ import study.air.ticket.ReissueQuote;
 import study.air.ticket.TicketService;
 
 /**
- * 추가 수하물과 사전 좌석. 비행기는 94석이라 16줄이고 비상구 옆은 8번 줄이다. 자리 값은 앞 세 줄 7,000원, 비상구 옆 10,000원, 나머지 3,000원이다.
+ * 추가 수하물과 사전 좌석. 따로 적지 않은 비행기는 94석이라 16줄이고, 문 가까이는 앞 세 줄, 비상구 옆은 8번 줄이다.
+ * 자리 값은 넓은 자리 30,000원, 비상구 옆 10,000원, 문 가까이 7,000원, 나머지 3,000원이다.
  * 산 값이 항공권에 적힌 값과 같고 산 자리에 산 손님만 앉는지는 AirTest가 시험마다 끝에 확인한다.
  */
 class ExtrasTest extends AirTest {
@@ -118,6 +119,22 @@ class ExtrasTest extends AirTest {
 
         openCheckIn();
         assertThat(seat(checkIn.checkIn(paid.locator(), "HONG", 1, List.of(new CheckIn.Wish(4, null)), false), 4)).isEqualTo("8A");
+    }
+
+    @Test
+    void 자리_값은_비행기마다_다른_자리의_종류를_따른다() {
+        long wide = flight("ZX105", "GMP", "CJU", day.atTime(8, 0), "738-174", "Y", 9);
+        long small = flight("ZX301", "PUS", "CJU", day.atTime(8, 30), "AT7-70", "Y", 9);
+        Pnr three = ticketed(List.of(seg(wide, "Y")), adult(), adult(), adult());
+        Pnr two = ticketed(List.of(seg(small, "Y")), adult(), adult());
+
+        assertCode("NO_SUCH_SEAT", () -> buy(three, 7_000, new Wish(1, 1, null, "4A")));
+        buy(three, 30_000 + 7_000 + 3_000, new Wish(1, 1, null, "1A"), new Wish(2, 1, null, "6A"), new Wish(3, 1, null, "17A"));
+        buy(two, 7_000 + 3_000, new Wish(1, 1, null, "17A"), new Wish(2, 1, null, "2A"));   // 작은 비행기는 뒷문으로 탄다
+
+        openCheckIn();
+        Pnr seated = checkIn.checkIn(three.locator(), "HONG", 1, List.of(new CheckIn.Wish(1, null)), false);
+        assertThat(seat(seated, 1)).as("산 넓은 자리에는 그대로 앉는다").isEqualTo("1A");
     }
 
     /** 많은 손님이 한 자리에 몰리면 서버 안의 줄이 차례를 세워 주어 겹치는 순간이 드물다. 두 명씩 열두 자리를 다투게 해야 겹친다. */

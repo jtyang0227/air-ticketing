@@ -13,8 +13,6 @@
      ORDER BY p.passenger_no
   </select>
 
-  <select id="capacity" resultType="int">SELECT SUM(capacity) FROM inventory WHERE flight_id = #{flightId}</select>
-
   <!-- 조건을 인덱스(extra_seat_ux)와 똑같이 적어야 인덱스를 쓴다. -->
   <select id="taken" resultType="string">
     SELECT seat_no FROM boarding WHERE flight_id = #{flightId}

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -68,6 +69,12 @@ public class Shelf {
             }
         });
         return byFlight.values().stream().sorted(ORDER).toList();
+    }
+
+    /** 오늘부터 뜨는 모든 편. 등급마다 한 줄이다. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    Stream<Availability.Row> all() {
+        return goods.get().flights().values().stream().flatMap(List::stream);
     }
 
     /** 처음부터 다시 채운다. 지나간 날을 치우고, 누군가 표에서 직접 지운 줄처럼 바뀐 번호로는 알 수 없는 것까지 맞춘다. */

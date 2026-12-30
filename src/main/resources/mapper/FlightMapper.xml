@@ -8,7 +8,7 @@
        그러면 비교가 모두 거짓이 되어 한 줄도 나오지 않는다. 빈 표에서 처음 켤 때 그런 계획이 나온다. -->
   <select id="changed" resultType="study.air.flight.Availability$Row" fetchSize="1000">
     SELECT /*+ NO_ADAPTIVE_PLAN */ f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at, f.delay_minutes,
-           NVL2(f.cancelled_at, 1, 0) AS cancelled, i.booking_class, b.name AS brand, i.amount AS fare, i.amount + s.adult AS total,
+           NVL2(f.cancelled_at, 1, 0) AS cancelled, f.cabin, i.booking_class, b.name AS brand, i.amount AS fare, i.amount + s.adult AS total,
            i.available, GREATEST(f.ORA_ROWSCN, i.ORA_ROWSCN, b.ORA_ROWSCN, s.scn) AS scn
       FROM flight f
       JOIN inventory i ON i.flight_id = f.id
@@ -18,8 +18,9 @@
        AND GREATEST(f.ORA_ROWSCN, i.ORA_ROWSCN, b.ORA_ROWSCN, s.scn) &gt; #{scn}
   </select>
 
+  <!-- 좌석 배치(cabin)는 붙여 읽지 않는다. 붙이면 FOR UPDATE가 배치의 줄까지 잠가서, 같은 비행기를 쓰는 다른 편의 손님까지 줄을 선다. -->
   <sql id="flight">
-    SELECT id, flight_no, origin, destination, departure_at, arrival_at, delay_minutes, NVL2(cancelled_at, 1, 0) AS cancelled FROM flight
+    SELECT id, flight_no, origin, destination, departure_at, arrival_at, delay_minutes, NVL2(cancelled_at, 1, 0) AS cancelled, cabin FROM flight
   </sql>
 
   <select id="find" resultType="study.air.flight.Flight"><include refid="flight"/> WHERE id = #{id}</select>
@@ -52,8 +53,8 @@
   <update id="delay">UPDATE flight SET delay_minutes = #{minutes} WHERE id = #{id}</update>
 
   <insert id="addFlight">
-    INSERT INTO flight (flight_no, origin, destination, departure_at, arrival_at)
-    SELECT #{flightNo}, #{origin}, #{destination}, #{departureAt}, #{arrivalAt} FROM dual
+    INSERT INTO flight (flight_no, origin, destination, departure_at, arrival_at, cabin)
+    SELECT #{flightNo}, #{origin}, #{destination}, #{departureAt}, #{arrivalAt}, #{cabin} FROM dual
      WHERE NOT EXISTS (SELECT 1 FROM flight WHERE flight_no = #{flightNo} AND departure_at = #{departureAt})
   </insert>
 

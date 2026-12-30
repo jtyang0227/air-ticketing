@@ -1,18 +1,15 @@
 // 탑승 수속과 탑승구. 진짜 서버의 boarding 패키지다.
 import { age, flightOf, requireFlying, segmentOf } from './bookings.js';
-import { CHECK_IN_CLOSES, CHECK_IN_OPENS, capacity, existing, guests, leaves } from './flights.js';
+import { seatsOf } from './cabins.js';
+import { CHECK_IN_CLOSES, CHECK_IN_OPENS, cabinOf, existing, guests, leaves } from './flights.js';
 import { conflict, invalid } from './refusal.js';
 import { now, s, scheduleAt, when } from './state.js';
 import { live } from './tickets.js';
 import { dayOf, plus } from './time.js';
 
-const LETTERS = 'ABCDEF';
 export const EXIT_ROW_AGE = 15;
-/** 미리 파는 자리의 값. 앞의 몇 줄은 먼저 내리는 자리라 값이 다르다. */
-export const SEAT = { frontRows: 3, front: 7000, exit: 10000, other: 3000 };
-const rowOf = seatNo => parseInt(seatNo, 10);
-const exitRow = seats => Math.floor((Math.floor(seats / LETTERS.length) + 1) / 2);
-export const seatsOf = seats => Array.from({ length: seats }, (_, i) => `${Math.floor(i / LETTERS.length) + 1}${LETTERS[i % LETTERS.length]}`);
+/** 자리의 종류마다 미리 살 때의 값. */
+export const SEAT = { WIDE: 30000, NEAR_DOOR: 7000, EXIT: 10000, PLAIN: 3000 };
 
 /** 미리 산 자리. 결제하는 동안 잡아 둔 것까지 센다. */
 const boughtOn = flightId => Object.values(s.pnrs).flatMap(p => p.extras.filter(e => e.flightId === flightId && ['PENDING', 'ISSUED'].includes(e.status)));
@@ -29,8 +26,8 @@ const takenOn = flightId => [...new Set([...sitting(flightId).map(({ who }) => w
 // ---------- 탑승 수속 ----------
 
 export function seatMap(p, segmentNo) {
-  const f = flightOf(segmentOf(p, segmentNo)), seats = capacity(f);
-  return { capacity: seats, exitRow: exitRow(seats), taken: takenOn(f.flightId) };
+  const f = flightOf(segmentOf(p, segmentNo));
+  return { cabin: cabinOf(f), taken: takenOn(f.flightId) };
 }
 
 /** 지금 수속하거나 취소할 수 있는 구간의 항공편. */
@@ -73,7 +70,7 @@ function requireNotBoarded(people) {
 
 /** 한 편에서 자리를 고르는 규칙. 탑승 수속할 때와 미리 살 때 똑같이 본다. taken은 남이 앉거나 산 자리이고, 고를 때마다 늘어난다. */
 function seating(people, f, helps) {
-  const all = seatsOf(capacity(f)), exit = exitRow(all.length), taken = new Set(takenOn(f.flightId));
+  const all = seatsOf(cabinOf(f)), taken = new Set(takenOn(f.flightId));
   return {
     passenger(passengerNo) {
       const who = people.find(x => x.passengerNo === passengerNo && !adultNo(x));
@@ -83,17 +80,23 @@ function seating(people, f, helps) {
     /** 일행끼리 맞바꿀 수 있도록, 지금 자리에서 먼저 일어난다. */
     leave: who => [who.coupon.seat?.seatNo, who.boughtSeat].forEach(no => taken.delete(no)),
     take(who, seatNo) {
-      if (!all.includes(seatNo)) throw invalid('NO_SUCH_SEAT', `${seatNo}는 이 비행기에 없는 자리입니다.`);
+      const seat = all.find(x => x.no === seatNo);
+      if (!seat) throw invalid('NO_SUCH_SEAT', `${seatNo}는 이 비행기에 없는 자리입니다.`);
       if (taken.has(seatNo)) throw conflict('SEAT_TAKEN', `${seatNo}는 방금 다른 손님이 골랐습니다. 다른 자리를 골라 주세요.`);
       taken.add(seatNo);
-      if (rowOf(seatNo) === exit && seatNo !== who.boughtSeat) requireHelper(who, people, f, helps);   // 비상구 옆을 산 손님에게는 살 때 이미 물었다
+      if (seat.kind === 'EXIT' && seatNo !== who.boughtSeat) requireHelper(who, people, f, helps);   // 비상구 옆을 산 손님에게는 살 때 이미 물었다
+      return seat;
     },
-    anywhere: count => together(all.filter(no => !taken.has(no) && rowOf(no) !== exit), count),
+    /** 따로 고르지 않은 일행이 앉을 곳. 넓은 자리는 다른 자리가 모자랄 때만 준다. */
+    anywhere(count) {
+      const free = all.filter(x => x.kind !== 'EXIT' && !taken.has(x.no)), usual = free.filter(x => x.kind !== 'WIDE');
+      return together(usual.length < count ? free : usual, count);
+    },
   };
 }
 
 function choose(people, wishes, f, helps) {
-  const cabin = seating(people, f, helps), seats = new Map();
+  const cabin = seating(people, f, helps), seats = new Map(), now = people.map(x => x.coupon.seat?.seatNo);
   for (const { passengerNo, seatNo } of wishes) {
     const who = cabin.passenger(passengerNo), bought = who.boughtSeat;
     if (seats.has(who)) throw invalid('PASSENGER_TWICE', '한 승객에게 자리를 두 번 적었습니다.');
@@ -101,7 +104,9 @@ function choose(people, wishes, f, helps) {
     seats.set(who, bought ?? seatNo ?? who.coupon.seat?.seatNo ?? null);
     cabin.leave(who);
   }
-  seats.forEach((seatNo, who) => { if (seatNo) cabin.take(who, seatNo); });
+  seats.forEach((seatNo, who) => {   // 넓은 자리는 값을 치른 손님의 것이다. 다른 자리가 모자라 이미 거기에 앉은 일행은 그대로 있거나 서로 바꿔도 된다
+    if (seatNo && cabin.take(who, seatNo).kind === 'WIDE' && seatNo !== who.boughtSeat && !now.includes(seatNo)) throw conflict('WIDE_SEAT', '넓은 자리는 미리 산 손님만 앉습니다. 다른 자리를 골라 주세요.');
+  });
   const anywhere = [...seats.keys()].filter(who => !seats.get(who));
   if (anywhere.length) cabin.anywhere(anywhere.length).forEach((no, i) => seats.set(anywhere[i], no));
   return seats;
@@ -109,12 +114,11 @@ function choose(people, wishes, f, helps) {
 
 /** 탑승 수속이 열리기 전에 미리 파는 자리. 모두 팔 수 있는지 보고 저마다의 값을 준다. */
 export function sellSeats(p, f, wishes, helps) {
-  const cabin = seating(party(p, f.flightId), f, helps), exit = exitRow(capacity(f));
+  const cabin = seating(party(p, f.flightId), f, helps);
   return wishes.map(({ passengerNo, seatNo }) => {
-    const who = cabin.passenger(passengerNo), row = rowOf(seatNo);
+    const who = cabin.passenger(passengerNo);
     if (who.boughtSeat) throw conflict('SEAT_BOUGHT', `${who.boughtSeat} 자리를 이미 사셨습니다. 바꾸시려면 산 자리를 먼저 취소해 주세요.`);
-    cabin.take(who, seatNo);
-    return { passengerNo, seatNo, amount: row === exit ? SEAT.exit : row <= SEAT.frontRows ? SEAT.front : SEAT.other };
+    return { passengerNo, seatNo, amount: SEAT[cabin.take(who, seatNo).kind] };
   });
 }
 
@@ -124,18 +128,15 @@ function requireHelper(who, people, f, helps) {
   if (!helps) throw invalid('EXIT_ROW_CONSENT', '비상구 옆자리에 앉으려면 비상시에 승무원을 돕겠다고 확인해 주셔야 합니다.');
 }
 
-/** 자리를 한 줄로 늘어놓은 것. 통로는 한 자리, 줄이 바뀌면 여러 자리만큼 떨어진 것으로 본다. */
-const place = seatNo => { const column = LETTERS.indexOf(seatNo.at(-1)); return rowOf(seatNo) * 10 + column + Math.floor(column / 3); };
-
 /** 빈자리 가운데 일행이 가장 가까이 앉는 곳. 그런 곳이 여럿이면 앞쪽을 고른다. */
 function together(free, people) {
   let best = null, least = Infinity;
   for (let i = 0; i + people <= free.length; i++) {
-    const width = place(free[i + people - 1]) - place(free[i]);
+    const width = free[i + people - 1].place - free[i].place;
     if (width < least) [best, least] = [free.slice(i, i + people), width];
   }
   if (!best) throw conflict('ONLY_EXIT_ROW', '비상구 옆자리만 남았습니다. 앉을 수 있는지 확인하고 좌석표에서 직접 골라 주세요.');
-  return best;
+  return best.map(x => x.no);
 }
 
 // ---------- 탑승권 ----------
@@ -163,10 +164,10 @@ const infants = (p, who) => p.passengers.filter(x => adultNo(x) === who.passenge
 const seatOf = (p, who) => ({ seatNo: who.coupon.seat.seatNo, sequenceNo: who.coupon.seat.sequenceNo, name: `${who.lastName} ${who.firstName}`, infants: infants(p, who), boardedAt: who.coupon.seat.boardedAt });
 
 export function gate(flightId) {
-  const f = existing(flightId), seats = capacity(f);
+  const f = existing(flightId);
   const { flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled } = f;
   const ticketed = Object.values(s.pnrs).filter(p => p.status === 'TICKETED').reduce((sum, p) => sum + p.segments.filter(x => x.flightId === flightId).length * p.seats, 0);
-  return { flight: { id: flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled }, capacity: seats, exitRow: exitRow(seats), ticketed,
+  return { flight: { id: flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled, cabin: f.cabin }, cabin: cabinOf(f), ticketed,
     seats: sitting(flightId).map(({ p, who }) => seatOf(p, who)).sort((a, b) => a.sequenceNo - b.sequenceNo) };
 }
 

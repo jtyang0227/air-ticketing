@@ -169,7 +169,11 @@ public abstract class AirTest {
     }
 
     protected long flight(String no, String from, String to, LocalDateTime departure, String bookingClass, int seats) {
-        flights.addFlight(no, from, to, departure, departure.plusMinutes(70));
+        return flight(no, from, to, departure, "OLD-94", bookingClass, seats);
+    }
+
+    protected long flight(String no, String from, String to, LocalDateTime departure, String cabin, String bookingClass, int seats) {
+        flights.addFlight(no, from, to, departure, departure.plusMinutes(70), cabin);
         long id = flights.findId(no, departure);
         flights.addInventory(id, bookingClass, seats, FARE.getOrDefault(bookingClass, 50_000L));
         return id;

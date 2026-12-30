@@ -8,7 +8,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,12 +23,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
  * 탑승 수속이 몰리는 순간을 만든다. 한 편의 손님이 모두 같은 때에 좌석표를 열고, 비어 보이는 자리 가운데 가장 앞쪽 창가를 누른다.
- * 그 자리를 놓치면 화면이 하는 대로 좌석표를 다시 읽고 다시 고른다. 그동안 다른 손님 넷은 항공편을 찾는다. 끝나면 겹친 자리와 빠진 순번이 없는지 확인한다.
- * 실행: java load/CheckInRush.java [편 수] [편마다 손님] [서버 주소]
+ * 그 자리를 놓치면 화면이 하는 대로 좌석표를 다시 읽고 다시 고른다. 고를 자리가 없으면 항공사에 맡긴다. 그동안 다른 손님 넷은 항공편을 찾는다. 끝나면 겹친 자리와 빠진 순번이 없는지 확인한다.
+ * 실행: java load/CheckInRush.java [편 수] [편마다 손님] [서버 주소]    손님 수를 적지 않거나 비행기보다 크게 적으면 비행기를 가득 채운다.
  * 지금 수속할 수 있고(출발 24시간 전부터 30분 전) 아직 살 수 있는 편을 고른다.
  */
 public class CheckInRush {
@@ -47,9 +47,12 @@ public class CheckInRush {
     record Done(long flight, String seat, long ms) {
     }
 
+    /** 비행기의 좌석 배치에서 모양이 같은 줄들. 자리 글자는 왼쪽 창가부터이고 빈칸과 점은 자리가 아니다. */
+    static final Pattern ROWS = Pattern.compile("\"first\":(\\d+),\"last\":(\\d+),\"seats\":\"([A-F. ]+)\",\"kind\":\"(\\w+)\"");
+
     public static void main(String[] a) throws Exception {
         int flights = a.length > 0 ? Integer.parseInt(a[0]) : 1;
-        int people = a.length > 1 ? Integer.parseInt(a[1]) : 90;
+        int people = a.length > 1 ? Integer.parseInt(a[1]) : 1000;
         server = a.length > 2 ? a[2] : "http://127.0.0.1:8080";
         desk = enter();
         List<Long> open = open().stream().limit(flights).toList();
@@ -112,19 +115,16 @@ public class CheckInRush {
         System.out.println("겹친 자리 0, 빠지거나 겹친 순번 0");
     }
 
-    /** 좌석표를 읽고, 남은 창가 가운데 가장 앞쪽 다섯 자리에서 하나를 고른다. 창가가 없으면 통로, 가운데, 비상구 옆의 차례다. */
+    /** 좌석표를 읽고, 남은 창가 가운데 가장 앞쪽 다섯 자리에서 하나를 고른다. */
     static Done checkIn(Guest guest, ConcurrentLinkedQueue<Long> posts) throws InterruptedException {
         long from = System.nanoTime();
         String path = "/api/pnrs/" + guest.locator() + "/segments/1/";
         while (true) {
             String map = ask("GET", path + "seats?lastName=HONG", null).body();
-            String exit = text(map, "exitRow");
-            Set<String> taken = new HashSet<>(Pattern.compile("\"(\\d+[A-F])\"").matcher(map).results().map(r -> r.group(1)).toList());
-            List<String> free = IntStream.range(0, Integer.parseInt(text(map, "capacity"))).mapToObj(i -> (i / 6 + 1) + "ABCDEF".substring(i % 6, i % 6 + 1))
-                    .filter(seat -> !taken.contains(seat)).sorted(Comparator.comparingInt(seat -> seat.matches(exit + "[A-F]") ? 3 : seat.matches(".*[AF]") ? 0 : seat.matches(".*[CD]") ? 1 : 2)).toList();
-            String seat = free.get(ThreadLocalRandom.current().nextInt(Math.min(5, free.size())));
+            List<String> free = free(map);
+            String seat = free.isEmpty() ? null : free.get(ThreadLocalRandom.current().nextInt(Math.min(5, free.size())));
             long sent = System.nanoTime();
-            Answer answer = ask("POST", path + "check-in", "{\"lastName\":\"HONG\",\"helpsAtExit\":true,\"seats\":[{\"passengerNo\":1,\"seatNo\":\"%s\"}]}".formatted(seat));
+            Answer answer = ask("POST", path + "check-in", "{\"lastName\":\"HONG\",\"helpsAtExit\":true,\"seats\":[{\"passengerNo\":1,\"seatNo\":%s}]}".formatted(seat == null ? "null" : "\"" + seat + "\""));
             posts.add(ms(sent));
             if (answer.status() == 200) {
                 return new Done(guest.flight(), seat, ms(from));
@@ -134,6 +134,23 @@ public class CheckInRush {
             }
             LOST.incrementAndGet();
         }
+    }
+
+    /** 고를 수 있는 자리. 창가, 통로, 가운데, 비상구 옆의 차례이고 같은 종류에서는 앞자리부터다. 넓은 자리는 미리 산 손님의 것이라 뺀다. */
+    static List<String> free(String map) {
+        Set<String> taken = new HashSet<>(Pattern.compile("\"(\\d+[A-F])\"").matcher(map).results().map(r -> r.group(1)).toList());
+        List<List<String>> wanted = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        for (Matcher m = ROWS.matcher(map); m.find(); ) {
+            for (int row = Integer.parseInt(m.group(1)); row <= Integer.parseInt(m.group(2)); row++) {
+                for (char letter : m.group(3).replaceAll("[ .]", "").toCharArray()) {
+                    String seat = row + String.valueOf(letter);
+                    if (!m.group(4).equals("WIDE") && !taken.contains(seat)) {
+                        wanted.get(m.group(4).equals("EXIT") ? 3 : "AF".indexOf(letter) >= 0 ? 0 : "CD".indexOf(letter) >= 0 ? 1 : 2).add(seat);
+                    }
+                }
+            }
+        }
+        return wanted.stream().flatMap(List::stream).toList();
     }
 
     /** 직원 주소는 로그인해야 열린다. 연습용 당직 책임자로 들어가서, 직원의 요청에 붙일 쿠키와 표를 돌려준다. */
@@ -173,18 +190,25 @@ public class CheckInRush {
         return found;
     }
 
+    /** 팔 좌석마다 등급을 한 글자씩 늘어놓는다. */
+    static String classes(long flight) throws InterruptedException {
+        String sheet = ask("GET", "/api/desk/flights/" + flight, null, desk).body();
+        return Pattern.compile("\"bookingClass\":\"(\\w)\"[^}]*\"left\":(\\d+)").matcher(sheet).results().map(r -> r.group(1).repeat(Integer.parseInt(r.group(2)))).collect(Collectors.joining());
+    }
+
     static List<Guest> buy(List<Long> flights, int people) throws Exception {
         Semaphore room = new Semaphore(16);
         List<Future<Guest>> buying = new ArrayList<>();
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             for (long flight : flights) {
-                for (int i = 0; i < people; i++) {
-                    String first = i < 60 ? "Y" : i < 90 ? "M" : "K";
+                String classes = classes(flight);
+                for (int i = 0; i < Math.min(people, classes.length()); i++) {
+                    String one = classes.substring(i, i + 1);
                     buying.add(pool.submit(() -> {
                         room.acquire();
                         try {
                             Answer held = ask("POST", "/api/pnrs", ("{\"segments\":[{\"flightId\":%d,\"bookingClass\":\"%s\"}],\"passengers\":[{\"type\":\"ADULT\",\"lastName\":\"HONG\","
-                                    + "\"firstName\":\"GILDONG\"}],\"contactPhone\":\"010-0000-0000\"}").formatted(flight, first), "Idempotency-Key", UUID.randomUUID().toString());
+                                    + "\"firstName\":\"GILDONG\"}],\"contactPhone\":\"010-0000-0000\"}").formatted(flight, one), "Idempotency-Key", UUID.randomUUID().toString());
                             String locator = text(held.body(), "locator");
                             Answer paid = ask("POST", "/api/pnrs/" + locator + "/payment", "{\"lastName\":\"HONG\",\"total\":%s,\"cardToken\":\"practice-card-1111\"}"
                                     .formatted(text(held.body(), "total")), "Idempotency-Key", UUID.randomUUID().toString());

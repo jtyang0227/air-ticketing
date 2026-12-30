@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import study.air.cabin.Cabin;
+import study.air.cabin.Cabins;
 import study.air.common.BookingException;
 import study.air.flight.Flight;
 import study.air.flight.FlightMapper;
@@ -25,7 +27,7 @@ public class Gate {
     }
 
     /** ticketed는 이 편의 항공권을 가진 손님이다. 유아는 세지 않는다. */
-    public record View(Flight flight, int capacity, int exitRow, int ticketed, List<Seat> seats) {
+    public record View(Flight flight, Cabin cabin, int ticketed, List<Seat> seats) {
     }
 
     private static final Logger log = LoggerFactory.getLogger(Gate.class);
@@ -33,13 +35,15 @@ public class Gate {
     private final BoardingMapper boarding;
     private final FlightMapper flights;
     private final PnrMapper pnrs;
+    private final Cabins cabins;
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    Gate(BoardingMapper boarding, FlightMapper flights, PnrMapper pnrs, TransactionTemplate tx, Clock clock) {
+    Gate(BoardingMapper boarding, FlightMapper flights, PnrMapper pnrs, Cabins cabins, TransactionTemplate tx, Clock clock) {
         this.boarding = boarding;
         this.flights = flights;
         this.pnrs = pnrs;
+        this.cabins = cabins;
         this.tx = tx;
         this.clock = clock;
     }
@@ -47,8 +51,7 @@ public class Gate {
     @Transactional(readOnly = true)
     public View view(long flightId) {
         Flight flight = found(flights.find(flightId));
-        int capacity = boarding.capacity(flightId);
-        return new View(flight, capacity, new Cabin(capacity).exitRow(), boarding.ticketed(flightId), boarding.seats(flightId));
+        return new View(flight, cabins.of(flight.cabin()), boarding.ticketed(flightId), boarding.seats(flightId));
     }
 
     /** 탑승권 하나를 찍고 앉을 자리를 돌려준다. 안고 타는 유아도 함께 탄 것으로 적는다. 같은 탑승권을 두 곳에서 동시에 찍어도 한 번만 탄다. */

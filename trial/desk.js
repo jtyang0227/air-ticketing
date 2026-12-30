@@ -2,7 +2,7 @@
 import { byTime, offer, view } from './bookings.js';
 import { named, sorted } from './extras.js';
 import { BRANDS } from './fares.js';
-import { SALES_CLOSE, available, existing, flight, flightsOn, guestAt, guests, leaves } from './flights.js';
+import { SALES_CLOSE, available, cabinOf, existing, flight, flightsOn, guestAt, guests, leaves } from './flights.js';
 import { PHONE } from './practice.js';
 import { conflict, invalid, notFound } from './refusal.js';
 import { newSale } from './sales.js';
@@ -109,7 +109,7 @@ function linesOf(f) {
 
 export function sheet(flightId) {
   const f = existing(flightId), classes = linesOf(f), { flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled } = f;
-  return { flight: { id: flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled }, seats: add(classes, c => c.capacity), classes };
+  return { flight: { id: flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, cancelled, cabin: f.cabin }, aircraft: cabinOf(f).aircraft, seats: cabinOf(f).capacity, classes };
 }
 
 function setClass(flightId, bookingClass, capacity, amount) {
@@ -136,7 +136,7 @@ export function change(flightId, { before, after }) {
   if (written(now.classes) !== written(before)) throw conflict('SHEET_CHANGED', '그사이 다른 직원이 이 편을 고쳤습니다. 지금 값을 다시 보고 고쳐 주세요.');
   if (after.length !== now.classes.length || now.classes.some(line => !wanted[line.bookingClass])) throw invalid('CLASSES', '이 편에 있는 등급마다 한 줄씩 적어야 합니다.');
   const seats = add(after, x => x.capacity);
-  if (seats !== now.seats) throw invalid('SEAT_TOTAL', `등급마다 나눈 좌석을 모두 더하면 비행기 좌석 ${now.seats}석이어야 하는데 지금은 ${seats}석입니다.`);
+  if (seats > now.seats) throw invalid('SEAT_TOTAL', `비행기 좌석은 ${now.seats}석인데 등급마다 나눈 좌석이 모두 ${seats}석입니다.`);
   for (const line of now.classes) {
     if (wanted[line.bookingClass].capacity < line.booked) throw conflict('SEATS_SOLD', `${line.brand} 등급은 이미 ${line.booked}석이 나가서 그보다 줄일 수 없습니다.`);
     checkAmount(wanted[line.bookingClass].amount);

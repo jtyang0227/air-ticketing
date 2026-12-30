@@ -267,7 +267,7 @@ class AgentExam extends AirTest {
     }
 
     private void add(String no, String from, String to, LocalDateTime departure, long fare) {
-        flights.addFlight(no, from, to, departure, departure.plusMinutes(70));
+        flights.addFlight(no, from, to, departure, departure.plusMinutes(70), "OLD-94");
         long id = flights.findId(no, departure);
         flights.addInventory(id, "Y", 60, fare);
         flights.addInventory(id, "M", 30, fare * 7 / 10 / 100 * 100);

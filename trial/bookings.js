@@ -1,7 +1,7 @@
 // 찾기, 예약, 대기, 발권 시한. 진짜 서버의 flight와 pnr 패키지다.
 import { shown } from './extras.js';
 import { BRANDS, adultTotal, inOrder, quote, seated, sum } from './fares.js';
-import { CHECK_IN_CLOSES, CHECK_IN_OPENS, DAYS, MAX_SEATS, SALES_CLOSE, available, existing, flight, flightsOn, lands, leaves, locatorFrom, onSale, saleOf } from './flights.js';
+import { CHECK_IN_CLOSES, CHECK_IN_OPENS, DAYS, MAX_SEATS, SALES_CLOSE, available, cabinOf, existing, flight, flightsOn, lands, leaves, locatorFrom, onSale, saleOf } from './flights.js';
 import { conflict, invalid, notFound } from './refusal.js';
 import { next, now, s, schedule, when } from './state.js';
 import { addDays, comma, dayOf, earlier, ms, plus, words } from './time.js';
@@ -22,7 +22,7 @@ export function search({ origin, destination, date, seats = 1 }) {
       return { bookingClass, brand: BRANDS[bookingClass].name, fare: amount, total: adultTotal(amount), bookableSeats: Math.min(left, MAX_SEATS), waitlist: left < count,
         ...(sale && { sale: { saleId: sale.id, opensAt: sale.opensAt } }) };
     });
-    return { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, classes };
+    return { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, aircraft: cabinOf(f).aircraft, classes };
   });
 }
 

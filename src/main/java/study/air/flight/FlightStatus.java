@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 
 /** 운항 조회의 한 줄. departureAt과 arrivalAt은 예정 시각이고, 지연은 delayMinutes에 따로 있다. */
 public record FlightStatus(long flightId, String flightNo, String origin, String destination,
-                           LocalDateTime departureAt, LocalDateTime arrivalAt, int delayMinutes, State state) {
+                           LocalDateTime departureAt, LocalDateTime arrivalAt, int delayMinutes, String aircraft, State state) {
     /** 예정, 탑승 수속 중, 탑승 중, 운항 중, 도착, 결항. */
     public enum State {
         SCHEDULED, CHECK_IN, BOARDING, FLYING, ARRIVED, CANCELLED;
@@ -28,8 +28,8 @@ public record FlightStatus(long flightId, String flightNo, String origin, String
         }
     }
 
-    static FlightStatus of(Availability.Row r, LocalDateTime now) {
-        return new FlightStatus(r.flightId(), r.flightNo(), r.origin(), r.destination(), r.departureAt(), r.arrivalAt(), r.delayMinutes(),
+    static FlightStatus of(Availability.Row r, String aircraft, LocalDateTime now) {
+        return new FlightStatus(r.flightId(), r.flightNo(), r.origin(), r.destination(), r.departureAt(), r.arrivalAt(), r.delayMinutes(), aircraft,
                 State.of(r.departureAt(), r.arrivalAt(), r.delayMinutes(), r.cancelled(), now));
     }
 }

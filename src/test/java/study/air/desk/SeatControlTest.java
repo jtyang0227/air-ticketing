@@ -20,7 +20,7 @@ import study.air.pnr.BookingRequest;
 import study.air.pnr.Pnr;
 import study.air.pnr.PnrService;
 
-/** 등급마다 몇 석을 얼마에 팔지 고친다. 정원 = 남은 좌석 + 잡힌 좌석인지는 AirTest가 시험마다 끝에 확인한다. */
+/** 94석인 비행기에서 열 석만 팔면서, 등급마다 몇 석을 얼마에 팔지 고친다. 정원 = 남은 좌석 + 잡힌 좌석인지는 AirTest가 시험마다 끝에 확인한다. */
 class SeatControlTest extends AirTest {
     @Autowired SeatControl control;
     @Autowired PnrService pnrs;
@@ -42,7 +42,7 @@ class SeatControlTest extends AirTest {
 
         FlightSheet sheet = control.change(plane, plan(6, 3, 1), List.of(new Plan("Y", 4, 95_000), new Plan("M", 2, 62_000), new Plan("K", 4, 19_900)));
 
-        assertThat(sheet.seats()).isEqualTo(10);
+        assertThat(sheet.seats()).isEqualTo(94);
         assertThat(sheet.classes()).extracting(FlightSheet.Line::bookingClass, FlightSheet.Line::capacity, FlightSheet.Line::booked, FlightSheet.Line::left, FlightSheet.Line::amount)
                 .containsExactly(tuple("Y", 4, 2, 2, 95_000L), tuple("M", 2, 0, 2, 62_000L), tuple("K", 4, 1, 3, 19_900L));
         assertThat(search.search("GMP", "CJU", day, 1).getFirst().classes()).extracting(Availability.ClassSeats::fare, Availability.ClassSeats::bookableSeats)
@@ -56,13 +56,14 @@ class SeatControlTest extends AirTest {
         pnrs.book(request(List.of(seg(plane, "Y")), adult(), adult()));
 
         assertCode("SEATS_SOLD", () -> control.change(plane, plan(6, 3, 1), plan(1, 8, 1)));
-        assertCode("SEAT_TOTAL", () -> control.change(plane, plan(6, 3, 1), plan(6, 3, 2)));
+        assertCode("SEAT_TOTAL", () -> control.change(plane, plan(6, 3, 1), plan(6, 3, 86)));
         assertCode("CLASSES", () -> control.change(plane, plan(6, 3, 1), plan(6, 3, 1).subList(0, 2)));
         assertCode("CLASSES", () -> control.change(plane, plan(6, 3, 1), List.of(new Plan("Y", 5, 89_000), new Plan("Y", 4, 89_000), new Plan("K", 1, 29_700))));
         for (long amount : new long[] {0, 900, 19_950, 1_000_100}) {
             assertCode("AMOUNT", () -> control.change(plane, plan(6, 3, 1), List.of(new Plan("Y", 6, amount), new Plan("M", 3, 62_000), new Plan("K", 1, 29_700))));
         }
         assertThat(control.sheet(plane).classes()).extracting(Plan::of).containsExactlyElementsOf(plan(6, 3, 1));
+        assertThat(control.change(plane, plan(6, 3, 1), plan(6, 3, 85)).classes()).as("비행기 좌석만큼은 다 팔 수 있다").extracting(Plan::of).containsExactlyElementsOf(plan(6, 3, 85));
     }
 
     @Test
@@ -84,7 +85,7 @@ class SeatControlTest extends AirTest {
         });
 
         FlightSheet sheet = control.sheet(plane);
-        assertThat(sheet.seats()).isEqualTo(10);
+        assertThat(sheet.classes().stream().mapToInt(FlightSheet.Line::capacity).sum()).isEqualTo(10);
         assertThat(sheet.classes()).allMatch(line -> line.booked() + line.left() == line.capacity());
         // 일반석이 넉 석 넘게 나간 뒤에 고치면 거절된다. 어느 쪽이든 손님이 산 좌석과 화면의 좌석은 맞아야 한다.
         assertThat(outcome.get(20)).isIn("OK", "SEATS_SOLD");

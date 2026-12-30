@@ -109,7 +109,7 @@ class StaffTest extends AirTest {
     /** 새 주소를 만들면 손님 것이라고 여기에 적거나, StaffSecurity에서 맡을 일을 정해야 한다. 잊으면 이 시험이 알려 준다. */
     @Test
     void 손님_것이_아닌_주소에는_모두_맡을_직원이_있다() throws Exception {
-        List<String> guest = List.of("/api/pnrs", "/api/quotes", "/api/flights", "/api/fares", "/api/fare-rules", "/api/news", "/api/guide", "/api/sales", "/api/agent/conversations", "/api/practice", "/error");
+        List<String> guest = List.of("/api/pnrs", "/api/quotes", "/api/flights", "/api/planes", "/api/fares", "/api/fare-rules", "/api/news", "/api/guide", "/api/sales", "/api/agent/conversations", "/api/practice", "/error");
         Set<String> rest = new TreeSet<>();
         addresses.getHandlerMethods().keySet().forEach(info -> rest.addAll(info.getPatternValues()));
         rest.removeIf(path -> guest.stream().anyMatch(open -> path.equals(open) || path.startsWith(open + "/")));

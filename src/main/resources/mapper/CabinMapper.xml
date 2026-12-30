@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.cabin.CabinMapper">
+  <select id="cabins" resultType="study.air.cabin.CabinMapper$Head">SELECT code, aircraft, front, rear FROM cabin</select>
+
+  <select id="rows" resultType="study.air.cabin.Cabin$Rows">
+    SELECT first_row, last_row, seats, kind, fixed, no_window FROM cabin_rows WHERE cabin = #{cabin} ORDER BY first_row
+  </select>
+</mapper>

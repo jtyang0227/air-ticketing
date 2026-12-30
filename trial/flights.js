@@ -1,15 +1,20 @@
 // 시간표, 이미 타고 있던 손님, 남은 좌석
+import { CABINS } from './cabins.js';
 import { notFound } from './refusal.js';
 import { now, s, today } from './state.js';
 import { addDays, dayFrom, dayNumber, dayOf, daysBetween, earlier, iso, ms, plus } from './time.js';
 
-/** 진짜 서버의 SampleSchedule과 같은 시간표. 편명, 출발, 도착, 시각, 걸리는 분, 평일 낮의 일반 운임. */
+/** 진짜 서버의 SampleSchedule과 같은 시간표. 편명, 출발, 도착, 시각, 걸리는 분, 평일 낮의 일반 운임, 비행기. */
 const ROUTES = [
-  ['ZX101', 'GMP', 'CJU', '07:10', 70, 89000], ['ZX105', 'GMP', 'CJU', '12:30', 70, 89000], ['ZX109', 'GMP', 'CJU', '18:40', 70, 89000],
-  ['ZX102', 'CJU', 'GMP', '09:05', 70, 89000], ['ZX106', 'CJU', 'GMP', '14:20', 70, 89000], ['ZX110', 'CJU', 'GMP', '20:30', 70, 89000],
-  ['ZX301', 'PUS', 'CJU', '10:00', 55, 71000], ['ZX302', 'CJU', 'PUS', '16:10', 55, 71000],
+  ['ZX101', 'GMP', 'CJU', '07:10', 70, 89000, '738-189'], ['ZX105', 'GMP', 'CJU', '12:30', 70, 89000, '738-174'], ['ZX109', 'GMP', 'CJU', '18:40', 70, 89000, '32Q-194'],
+  ['ZX102', 'CJU', 'GMP', '09:05', 70, 89000, '738-189'], ['ZX106', 'CJU', 'GMP', '14:20', 70, 89000, '738-174'], ['ZX110', 'CJU', 'GMP', '20:30', 70, 89000, '32Q-194'],
+  ['ZX301', 'PUS', 'CJU', '10:00', 55, 71000, 'AT7-70'], ['ZX302', 'CJU', 'PUS', '16:10', 55, 71000, 'AT7-70'],
 ];
-const SEATS = { Y: 60, M: 30, K: 4 };
+/** 비행기의 좌석을 등급마다 나눈 것. 특가가 네 석이고, 나머지의 3분의 1이 실속이다. */
+function split(cabin) {
+  const seats = CABINS[cabin].capacity, K = 4, M = Math.floor((seats - K) / 3);
+  return { Y: seats - M - K, M, K };
+}
 export const DAYS = 30;            // 시간표는 30일 치만 연다
 const HISTORY = 14;                // 체험판을 열기 전에 떠난 편은 두 주 치
 export const SALES_CLOSE = 60;     // 출발 한 시간 전에 판매를 닫는다
@@ -31,10 +36,10 @@ function fares(base, day, time) {
 function onTimetable(id) {
   const route = ROUTES[id % 10 - 1], day = dayFrom(Math.floor(id / 10));
   if (!route || day < firstDay() || day >= addDays(today(), DAYS)) return null;
-  const [flightNo, origin, destination, time, minutes, base] = route;
+  const [flightNo, origin, destination, time, minutes, base, cabin] = route;
   const departureAt = `${day}T${time}:00`, price = fares(base, day, time);
-  const classes = Object.fromEntries(Object.entries(SEATS).map(([c, capacity]) => [c, { capacity, amount: price[c] }]));
-  return { flightId: id, flightNo, origin, destination, departureAt, arrivalAt: plus(departureAt, minutes), classes };
+  const classes = Object.fromEntries(Object.entries(split(cabin)).map(([c, capacity]) => [c, { capacity, amount: price[c] }]));
+  return { flightId: id, flightNo, origin, destination, departureAt, arrivalAt: plus(departureAt, minutes), cabin, classes };
 }
 
 /** 처음 정해 둔 등급별 운임. 체험판을 열기 전에 산 손님은 직원이 운임을 고쳐도 이 값에 산 그대로다. */
@@ -53,7 +58,9 @@ export function existing(id) {
 
 export const leaves = f => plus(f.departureAt, f.delayMinutes);
 export const lands = f => plus(f.arrivalAt, f.delayMinutes);
+/** 등급마다 나누어 파는 좌석을 모두 더한 수. */
 export const capacity = f => Object.values(f.classes).reduce((sum, c) => sum + c.capacity, 0);
+export const cabinOf = f => CABINS[f.cabin];
 
 /** 그날 뜨는 편을 출발이 이른 것부터. */
 export function flightsOn(day) {
@@ -103,15 +110,15 @@ export function guestAt(locator) {
 }
 
 function arrive(f) {
-  const roll = dice(f.flightId * 7919), departure = ms(f.departureAt), left = { ...SEATS };
-  const last = iso(departure - 90 * 60000), wanted = Math.min(94, Math.round(94 * (0.72 + roll() * 0.3)));
+  const roll = dice(f.flightId * 7919), departure = ms(f.departureAt), left = split(f.cabin), seats = cabinOf(f).capacity;
+  const last = iso(departure - 90 * 60000), wanted = Math.min(seats, Math.round(seats * (0.72 + roll() * 0.3)));
   const parties = [];
   for (let sum = 0; sum < wanted;) {
-    const seats = Math.min(wanted - sum, [1, 1, 1, 2, 2, 2, 3, 4][Math.floor(roll() * 8)]);
+    const people = Math.min(wanted - sum, [1, 1, 1, 2, 2, 2, 3, 4][Math.floor(roll() * 8)]);
     const day = dayOf(iso(departure + Math.log(1 - roll() * 0.96) * 9 * 86400000));   // 사는 날은 평균 아흐레 전, 이를수록 드물다
     const at = `${day}T${String(7 + Math.floor(roll() * 17)).padStart(2, '0')}:${String(Math.floor(roll() * 60)).padStart(2, '0')}:00`;
-    parties.push({ seats, boughtAt: earlier(at, last) });
-    sum += seats;
+    parties.push({ seats: people, boughtAt: earlier(at, last) });
+    sum += people;
   }
   parties.sort((a, b) => a.boughtAt < b.boughtAt ? -1 : 1);
   return parties.map(party => {
@@ -146,9 +153,17 @@ export const onSale = f => !f.cancelled && f.departureAt >= plus(now(), SALES_CL
 export function status(day) {
   return day < today() ? [] : flightsOn(day).map(f => {
     const { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes } = f;
-    return { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, state: stateOf(f) };
+    return { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, aircraft: cabinOf(f).aircraft, state: stateOf(f) };
   });
 }
+
+/** 오늘부터 뜨는 비행기들과 그 비행기로 뜨는 편들. 좌석이 많은 것부터. */
+export function planes() {
+  const all = [...ROUTES.map(([flightNo, , , , , , cabin]) => ({ flightNo, cabin })), ...Object.values(s.extra).filter(f => f.departureAt >= today())];
+  return Object.values(CABINS).map(cabin => ({ cabin, flightNos: [...new Set(all.filter(f => f.cabin === cabin.code).map(f => f.flightNo))].sort() }))
+    .filter(x => x.flightNos.length).sort((a, b) => b.cabin.capacity - a.cabin.capacity);
+}
+
 function stateOf(f) {
   if (f.cancelled) return 'CANCELLED';
   if (now() >= lands(f)) return 'ARRIVED';

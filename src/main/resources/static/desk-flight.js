@@ -16,11 +16,11 @@ function head() {
   const late = !f.cancelled && f.delayMinutes > 0 && `${left(f.delayMinutes * 60)} 늦게 ${clock(later(f.departureAt, f.delayMinutes))}에 떠납니다. `;
   document.title = `${f.flightNo} 좌석과 승객 - ZX항공 직원`;
   fill(find('#head'), make('h1', { class: 'num' }, `${dayName(f.departureAt)} ${clock(f.departureAt)} ${f.flightNo}`),
-    make('p', { class: 'lead' }, `${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}로 가는 편입니다. `, late, f.cancelled ? '결항됐습니다. ' : `${sheet.seats}석 가운데 ${booked}석이 나갔습니다. `,
+    make('p', { class: 'lead' }, `${AIRPORT[f.origin]}에서 ${AIRPORT[f.destination]}로 가는 편입니다. `, late, `비행기는 ${sheet.aircraft}, ${sheet.seats}석입니다. `, f.cancelled ? '결항됐습니다. ' : `${booked}석이 나갔습니다. `,
       flies && make('a', { href: `gate.html?flight=${flightId}` }, '탑승구 열기')));
 }
 
-/** 등급마다 몇 석을 얼마에 팔지. 모두 더해 비행기 좌석과 같을 때만 누를 수 있다. */
+/** 등급마다 몇 석을 얼마에 팔지. 모두 더해 비행기 좌석보다 많으면 누를 수 없다. */
 function classes(said = '') {
   const f = sheet.flight;
   const fixed = !sells || f.cancelled || gone(f);
@@ -30,7 +30,7 @@ function classes(said = '') {
   const button = make('button', { class: 'button' }, '이대로 바꾸기');
   const box = (name, c, value, more) => make('input', { type: 'number', name: name + c.bookingClass, value, required: true, 'aria-label': `${c.brand} ${name === 'amount' ? '운임' : '좌석'}`, ...more });
   const left = Object.fromEntries(sheet.classes.map(c => [c.bookingClass, make('td', { class: 'right' }, `${c.left}석`)]));
-  const total = make('td', { class: 'right' }, `${sheet.seats}석`);
+  const total = make('td', { class: 'right' }, `${sum(sheet.classes, c => c.capacity)}석`);
   const line = c => make('tr', {}, make('td', {}, c.brand, sub(c.bookingClass)),
     make('td', { class: 'right' }, fixed ? `${c.capacity}석` : box('capacity', c, c.capacity, { min: c.booked, max: sheet.seats })),
     make('td', { class: 'right' }, `${c.booked}석`, c.waiting > 0 && sub(`대기 ${c.waiting}석`)), left[c.bookingClass],
@@ -56,8 +56,8 @@ function classes(said = '') {
     const now = wanted(), seats = sum(now, c => c.capacity);
     now.forEach((c, i) => { left[c.bookingClass].textContent = `${Math.max(0, c.capacity - sheet.classes[i].booked)}석`; });
     total.textContent = `${seats}석`;
-    button.disabled = seats !== sheet.seats;
-    note.textContent = seats === sheet.seats ? '' : `비행기 좌석은 ${sheet.seats}석입니다. ${seats > sheet.seats ? `${seats - sheet.seats}석을 줄여` : `${sheet.seats - seats}석을 더 나누어`} 주세요.`;
+    button.disabled = seats > sheet.seats;
+    note.textContent = seats === sheet.seats ? '' : `비행기 좌석은 ${sheet.seats}석입니다. ${seats > sheet.seats ? `${seats - sheet.seats}석을 줄여 주세요.` : `${sheet.seats - seats}석은 팔지 않습니다.`}`;
   };
   form.addEventListener('input', count);
   form.append(make('div', { class: 'scroll' }, make('table', { class: 'plan' },

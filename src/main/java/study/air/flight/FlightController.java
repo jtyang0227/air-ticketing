@@ -30,6 +30,11 @@ class FlightController {
         return service.search(origin, destination, date, seats);
     }
 
+    @GetMapping("/api/planes")
+    List<FlightService.Plane> planes() {
+        return service.planes();
+    }
+
     /** 운항 조회. 떠났거나 결항한 편도 나온다. */
     @GetMapping("/api/flights/status")
     List<FlightStatus> status(@RequestParam LocalDate date) {

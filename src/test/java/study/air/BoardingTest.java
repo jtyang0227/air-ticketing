@@ -29,7 +29,7 @@ import study.air.pnr.Pnr;
 import study.air.pnr.PnrService;
 import study.air.ticket.TicketService;
 
-/** 탑승 수속과 탑승. 비행기는 94석이라 16줄이고, 비상구 옆은 8번 줄이다. */
+/** 탑승 수속과 탑승. 따로 적지 않은 비행기는 94석이라 16줄이고, 비상구 옆은 8번 줄이다. */
 class BoardingTest extends AirTest {
     @Autowired PnrService pnrs;
     @Autowired TicketService tickets;
@@ -140,11 +140,50 @@ class BoardingTest extends AirTest {
         assertCode("EXIT_ROW_CONSENT", () -> checkIn.checkIn(family.locator(), "HONG", 1, List.of(new Wish(2, "8A")), false));
         assertThat(seat(checkIn.checkIn(family.locator(), "HONG", 1, List.of(new Wish(2, "8A")), true), 2)).isEqualTo("8A");
 
-        long small = flight("ZX103", departure, "Y", 18);
-        for (int i = 0; i < 12; i++) {
-            assertThat(seat(anywhere(ticketed(small, adult()), 1), 1)).doesNotStartWith("2");
-        }
+        long small = flight("ZX301", "PUS", "CJU", departure, "AT7-70", "Y", 70);   // 비상구 옆은 1번 줄 네 석이다
+        fill(small, 66);
+        assertThat(seats(small)).hasSize(66).doesNotContain("1A", "1C", "1D", "1F");
         assertCode("ONLY_EXIT_ROW", () -> anywhere(ticketed(small, adult()), 1));
+    }
+
+    @Test
+    void 비행기마다_자리가_다르고_그_비행기에_없는_자리에는_앉지_못한다() {
+        Map.of("738-189", List.of("1C", "1D"), "738-174", List.of("6A", "4A"), "32Q-194", List.of("10B", "10A"), "AT7-70", List.of("9C", "9B")).forEach((cabin, seat) -> {
+            long plane = flight("ZX105", "GMP", "CJU", departure.plusMinutes(cabin.hashCode() % 60), cabin, "Y", 9);
+            Pnr guest = ticketed(plane, adult());
+            assertThat(checkIn.seats(guest.locator(), "HONG", 1).cabin().code()).isEqualTo(cabin);
+            assertCode("NO_SUCH_SEAT", () -> sit(guest, seat.get(1)));
+            assertThat(seat(sit(guest, seat.getFirst()), 1)).isEqualTo(seat.getFirst());
+            assertThat(gate.view(plane).cabin().code()).isEqualTo(cabin);
+        });
+    }
+
+    @Test
+    void 두_자리씩_앉는_비행기에서도_일행은_통로를_덜_건너_앉는다() {
+        long small = flight("ZX301", "PUS", "CJU", departure, "AT7-70", "Y", 70);
+        anywhere(ticketed(small, adult()), 1);
+        assertThat(seats(small)).containsExactly("2A");
+
+        Pnr couple = anywhere(ticketed(small, adult(), adult()), 1, 2);
+        assertThat(List.of(seat(couple, 1), seat(couple, 2))).as("2C와 2D는 통로를 사이에 둔다").containsExactly("2D", "2F");
+        Pnr four = anywhere(ticketed(small, adult(), adult(), adult(), child()), 1, 2, 3, 4);
+        assertThat(IntStream.rangeClosed(1, 4).mapToObj(no -> seat(four, no))).containsExactly("3A", "3C", "3D", "3F");
+    }
+
+    @Test
+    void 넓은_자리는_산_손님의_것이라_고르지_못하고_다른_자리가_모자랄_때만_배정한다() {
+        long wide = flight("ZX105", "GMP", "CJU", departure, "738-174", "Y", 174);
+        Pnr guest = ticketed(wide, adult());
+        assertCode("WIDE_SEAT", () -> sit(guest, "1A"));
+        assertThat(seat(anywhere(guest, 1), 1)).isEqualTo("6A");
+        fill(wide, 149);   // 174석에서 넓은 12석과 비상구 옆 12석을 빼면 150석이다
+        assertThat(seats(wide)).hasSize(150).noneMatch(no -> no.matches("([123]|15|16)[A-F]"));
+
+        Pnr couple = anywhere(ticketed(wide, adult(), adult()), 1, 2);
+        assertThat(seat(couple, 1) + seat(couple, 2)).isEqualTo("1A1C");
+        Pnr swapped = sit(couple, "1C", "1A");
+        assertThat(seat(swapped, 1) + seat(swapped, 2)).as("배정받은 넓은 자리는 일행끼리 바꿔도 된다").isEqualTo("1C1A");
+        assertCode("WIDE_SEAT", () -> sit(couple, "1C", "1D"));
     }
 
     @Test
@@ -285,6 +324,18 @@ class BoardingTest extends AirTest {
         checkIn.checkIn(trip.locator(), "HONG", 2, List.of(new Wish(1, "2C")), false);
         assertThat(retrieve(trip).tickets().getFirst().coupons()).extracting(c -> c.status() + c.seatNo()).containsExactly("FLWN1A", "CKIN2C");
         assertCode("CHECK_IN_CLOSED", () -> checkIn.undo(trip.locator(), "HONG", 1));
+    }
+
+    /** 아홉 명씩 자리를 맡겨 이만큼 채운다. */
+    private void fill(long flight, int people) {
+        for (int left = people; left > 0; left -= 9) {
+            int party = Math.min(left, 9);
+            anywhere(ticketed(flight, IntStream.range(0, party).mapToObj(i -> adult()).toArray(BookingRequest.Passenger[]::new)), IntStream.rangeClosed(1, party).boxed().toArray(Integer[]::new));
+        }
+    }
+
+    private List<String> seats(long flight) {
+        return jdbc.queryForList("SELECT seat_no FROM boarding WHERE flight_id = ?", String.class, flight);
     }
 
     private Pnr ticketed(long flight, BookingRequest.Passenger... passengers) {
