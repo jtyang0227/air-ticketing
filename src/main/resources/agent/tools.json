@@ -32,7 +32,7 @@
   },
   {
     "name": "price_position",
-    "description": "그날의 값이 앞뒤 두 주 가운데 싼 편인지 비싼 편인지 알려 준다. rank는 싼 순서로 몇 번째 날인지다. 등급을 적지 않으면 그날 가장 싼 등급으로 견준다.",
+    "description": "그날의 값이 앞뒤 두 주 가운데 싼 편인지 비싼 편인지 알려 준다. rank는 싼 순서로 몇 번째 날인지이고 comparedDays는 견준 날의 수다. 싼 편인지 아닌지를 먼저 말하고, 며칠 가운데 몇 번째인지와 더 싼 날(cheapestDays)을 함께 알려 준다. 등급을 적지 않으면 그날 가장 싼 등급으로 견준다.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -46,17 +46,17 @@
   },
   {
     "name": "fare_rules",
-    "description": "일반, 할인, 특가마다 환불과 변경의 조건과 수수료, 결제까지 주는 시간, 무료로 맡기는 수하물의 무게(bagKg), 그리고 운임에 더해 받는 세금과 수수료를 알려 준다.",
+    "description": "일반, 할인, 특가마다 환불과 변경의 조건과 수수료, 결제까지 주는 시간, 무료로 맡기는 수하물의 무게(bagKg), 그리고 운임에 더해 받는 세금과 수수료를 알려 준다. 환불의 allowed가 거짓이면 운임만 돌려주지 않는다는 뜻이고, 공항시설사용료와 유류할증료는 돌려준다. 수수료가 얼마인지 물으면 기억에 금액이 없어도 이 도구로 찾아 운임마다 금액으로 답한다.",
     "parameters": {"type": "object", "properties": {}}
   },
   {
     "name": "read_booking",
-    "description": "손님이 화면에서 연 예약의 지금 상태를 읽는다. troubles는 결항이나 지연 때문에 손님에게 보낸 문자이고 맨 앞이 새 소식이다. 구간의 waived가 참이면 결항이나 지연 때문에 앞뒤 7일 안의 편으로 한 번 수수료 없이 바꾸거나 낸 돈을 모두 돌려받을 수 있다. 탑승 수속은 checkInFrom부터 checkInUntil까지 손님이 내 예약 화면에서 직접 한다. 쿠폰에 seatNo가 있으면 수속을 마친 자리다. extras는 항공권과 따로 더 산 위탁 수하물(bagKg)과 미리 산 자리(seatNo)이고, 출발 24시간 전까지 손님이 내 예약 화면에서 직접 사고 취소한다.",
+    "description": "손님이 화면에서 연 예약의 지금 상태를 읽는다. amounts는 낸 돈이나 낼 돈의 내역이고, 구간의 fare는 산 운임, freeBagKg는 그 운임으로 한 사람이 무료로 맡기는 짐의 무게, refundRule과 changeRule은 그 운임의 환불과 변경 규정이다. 수수료는 한 사람의 한 구간마다 받고, 예매수수료는 환불할 때 돌려주지 않는다. 이 예약의 규정을 물으면 기억에 적힌 일반 이야기 대신 이것으로 답한다. troubles는 결항이나 지연 때문에 손님에게 보낸 문자이고 맨 앞이 새 소식이다. 구간의 waived가 참이면 결항이나 지연 때문에 앞뒤 7일 안의 편으로 한 번 수수료 없이 바꾸거나 낸 돈을 모두 돌려받을 수 있다. 탑승 수속은 checkInFrom부터 checkInUntil까지 손님이 내 예약 화면에서 직접 한다. 쿠폰에 seatNo가 있으면 수속을 마친 자리다. extras는 항공권과 따로 더 산 위탁 수하물(bagKg)과 미리 산 자리(seatNo)이고, 출발 24시간 전까지 손님이 내 예약 화면에서 직접 사고 취소한다.",
     "parameters": {"type": "object", "properties": {"locator": {"type": "string", "description": "예약번호 여섯 자리"}}, "required": ["locator"]}
   },
   {
     "name": "quote_refund",
-    "description": "항공권이 나온 예약을 지금 없던 일로 하면 얼마를 돌려받는지 알려 준다. tell을 먼저 읽는다. voidNow는 무효로 할 때, refund는 환불로 할 때 돌려받는 돈이다.",
+    "description": "항공권이 나온 예약을 지금 없던 일로 하면 얼마를 돌려받는지 알려 준다. tell을 먼저 읽는다. back은 지금 돌려받는 돈이고, refund는 환불로 할 때의 계산이다.",
     "parameters": {"type": "object", "properties": {"locator": {"type": "string"}}, "required": ["locator"]}
   },
   {
@@ -91,7 +91,7 @@
   },
   {
     "name": "propose",
-    "description": "돈이 움직이는 일을 손님에게 제안한다. 손님 화면에 금액과 확인 단추가 나온다. 이 도구는 아무것도 실행하지 않고, 손님이 단추를 눌러야 실행된다. ISSUE는 결제와 발권, CANCEL은 결제 전 예약의 취소, VOID는 발권한 날의 무효, REFUND는 환불, REISSUE는 편 변경이다. REISSUE에는 바꿀 구간과 새 편도 적는다. 한 번에 하나만 제안한다.",
+    "description": "돈이 움직이는 일의 금액과 확인 단추를 손님 화면에 띄운다. 손님이 해 달라고 했을 때만 쓴다. 이 도구는 아무것도 실행하지 않고, 손님이 단추를 눌러야 실행된다. ISSUE는 결제와 발권, CANCEL은 결제 전 예약의 취소, VOID는 발권한 날의 무효, REFUND는 환불, REISSUE는 편 변경이다. REISSUE에는 바꿀 구간과 새 편도 적는다. 한 번에 하나만 띄운다.",
     "parameters": {
       "type": "object",
       "properties": {

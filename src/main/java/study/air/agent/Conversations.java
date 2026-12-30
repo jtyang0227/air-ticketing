@@ -35,7 +35,7 @@ class Conversations {
         String lastName(String locator) {
             String name = locator == null ? null : bookings.get(locator.toUpperCase());
             if (name == null) {
-                throw BookingException.notFound("BOOKING_NOT_OPEN", "이 대화에서 열지 않은 예약입니다. 손님이 화면에서 예약번호와 성을 적어 열어야 합니다.");
+                throw BookingException.notFound("BOOKING_NOT_OPEN", "이 대화에서 열지 않은 예약입니다. 손님이 화면의 '예약을 함께 보기' 칸에 예약번호와 성을 적어야 열립니다.");
             }
             return name;
         }

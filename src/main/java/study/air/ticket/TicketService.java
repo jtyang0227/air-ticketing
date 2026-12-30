@@ -133,7 +133,12 @@ public class TicketService {
     }
 
     public RefundQuote refundQuote(String locator, String lastName) {
-        return tx.execute(s -> desk.refundQuote(ticketed(pnrs.lock(locator, lastName)), now()));
+        return refundQuote(locator, lastName, now());
+    }
+
+    /** 그때 환불하면 돌려받는 돈. 수수료는 출발까지 남은 날에 따라 달라진다. */
+    public RefundQuote refundQuote(String locator, String lastName, LocalDateTime at) {
+        return tx.execute(s -> desk.refundQuote(ticketed(pnrs.lock(locator, lastName)), at));
     }
 
     /** expected는 손님이 화면에서 확인한 환불 금액이다. 그사이 규정 날짜가 바뀌었으면 멈춘다. */

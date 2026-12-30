@@ -3,7 +3,7 @@
 // 값이나 환불처럼 예약에 달린 일은 이 체험판의 셈으로 답한다. 돈이 움직이는 일은 진짜와 똑같이 제안만 하고, 손님이 단추를 눌러야 한다.
 import { ANSWERS } from './answers.js';
 import { calendar, cancel, find, flightOf, requireHeld, search, view } from './bookings.js';
-import { quote, seated } from './fares.js';
+import { conditions, quote, seated } from './fares.js';
 import { DAYS } from './flights.js';
 import { Refusal, conflict, invalid, notFound } from './refusal.js';
 import { bookInLine } from './sales.js';
@@ -51,8 +51,8 @@ export function ask(id, text) {
 /** 받아 둔 질문과 거의 같으면 그 답을, 아니면 예약과 값에 관한 말인지 보고, 그것도 아니면 가장 비슷한 질문의 답을 준다. */
 function answerTo(text, talk) {
   if (/^(안녕|반가|고마|감사)/.test(text)) return { text: '안녕하세요. 규칙이나 값을 물어보셔도 되고, 예약을 함께 보면서 결제와 변경, 환불을 맡기셔도 됩니다.' };
-  const known = nearest(text);
-  return known.score > 0.7 ? recall(known, text) : allowed(() => work(text, talk)) ?? (known.score > 0.35 ? recall(known, text) : vague(text) ?? unknown(text));
+  const known = nearest(text), mine = aboutShown(text, talk);
+  return known.score > 0.7 && !mine ? recall(known, text) : allowed(() => work(text, talk)) ?? (known.score > 0.35 ? recall(known, text) : vague(text) ?? unknown(text));
 }
 
 /** 규칙이 막는 일이면 그 까닭이 답이다. */
@@ -108,13 +108,17 @@ function addGap(question) {
 
 // ---------- 예약과 값에 관한 말 ----------
 
-const JOBS = [[moneyBack, /환불|무효|취소(?!표)|물러|물려|물리|돌려받/], [change, /바꾸|바꿔|바꿀|변경/], [checkout, /결제/]];
+const JOBS = [[moneyBack, /환불|무효|취소(?!표)|물러|물려|물리|돌려받/, 'refund'], [change, /바꾸|바꿔|바꿀|변경/, 'change'], [checkout, /결제/]];
+const ABOUT_RULE = /규정|규칙|조건|(?<!예매)수수료|위약금|출발(한|하고)|떠난/;
+/** 보여 준 표를 두고 한 말인지. 운임의 이름을 대지 않고 수수료를 물으면 그 표의 수수료로 듣는다. */
+const aboutShown = (text, talk) => booking(text, talk) && (/(이|제|내) ?(표|예약|항공권)/.test(text)
+  || ABOUT_RULE.test(text) && !/일반|할인|특가|오늘|당일/.test(text) && JOBS.some(([, words, kind]) => kind && words.test(text)));
 const needBooking = { text: '어느 예약인지 알아야 합니다. 예약번호와 성을 화면의 "예약을 함께 보기" 칸에 적어 주시면 그 예약을 보고 도와드리겠습니다.' };
 
 function work(text, talk) {
   const p = booking(text, talk), about = trip(text, talk), told = about.day || about.places.length, asked = /주세요|줘|주십시오|게요|래요|부탁|싶/.test(text);
-  const [job] = JOBS.find(([, words]) => words.test(text)) ?? [];
-  if (job && p) return job(p, talk, about, asked);
+  const [job, , kind] = JOBS.find(([, words]) => words.test(text)) ?? [];
+  if (job && p) return (kind && !asked && ABOUT_RULE.test(text) && !/오늘|당일|지금/.test(text) && ticketRule(p, kind)) || job(p, talk, about, asked);
   if (asked && /예약|잡아/.test(text) && (!job || told)) return hold(talk, about);
   if (job) return asked ? needBooking : null;
   if (/언제.*(싸|싼|저렴)|(싼|저렴한) 날/.test(text) && about.from && about.to) return cheapestDays(about);
@@ -133,7 +137,7 @@ function booking(text, talk) {
 }
 
 const CITY = { 김포: 'GMP', 서울: 'GMP', 부산: 'PUS', 김해: 'PUS', 제주: 'CJU' }, NAME = { GMP: '김포', PUS: '부산', CJU: '제주' };
-const COUNT = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6 }, CLASS = { 일반: 'Y', 할인: 'M', 특가: 'K' }, BRAND = { Y: '일반', M: '할인', K: '특가' };
+const COUNT = { 한: 1, 하나: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6 }, CLASS = { 일반: 'Y', 할인: 'M', 특가: 'K' }, BRAND = { Y: '일반', M: '할인', K: '특가' };
 const shortDay = day => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일`;
 
 /** 말에서 날짜, 가는 곳, 시간대, 사람 수, 등급을 읽는다. 날짜와 가는 곳을 적지 않았으면 앞에서 말한 것을 이어 쓴다. */
@@ -143,11 +147,13 @@ function trip(text, talk) {
   const day = month ? (thisYear < today() ? nextYear : thisYear) : near < 0 ? null : addDays(today(), near);
   const places = [...text.matchAll(/김포|서울|부산|김해|제주/g)].map(m => CITY[m[0]]), start = CITY[/(김포|서울|부산|김해|제주)\S{0,2}(에서|발)/.exec(text)?.[1]];
   const from = start ?? (places.length > 1 ? places[0] : null), to = places.find(city => city !== from), before = talk.seen;
-  const [, people] = /(\d+|한|두|세|네|다섯|여섯) ?(명|사람|석)/.exec(text) ?? [], [brand] = /일반|할인|특가/.exec(text) ?? [];
+  const number = pattern => { const said = pattern.exec(text)?.groups.n; return said ? COUNT[said] ?? Number(said) : 0; };
+  const children = number(/(아이|어린이)[는은가이도]? ?(?<n>\d+|하나|한|둘|두|셋|세|넷|네)/), adults = number(/(어른|성인)[은이]? ?(?<n>\d+|하나|한|둘|두|셋|세|넷|네|다섯|여섯)/) || number(/(?<!(아이|어린이)[는은가이도]? ?)(?<n>\d+|한|두|세|네|다섯|여섯) ?(명|사람|석)/) || 1;
+  const [brand] = /일반|할인|특가/.exec(text) ?? [];
   return {
     day, places, date: day ?? before?.date, from: from ?? (to && to === before?.to || !to ? before?.from : null), to: to ?? before?.to,
     hours: /아침|오전/.test(text) ? [0, 12] : /저녁|밤/.test(text) ? [17, 24] : /오후|낮/.test(text) ? [12, 24] : [0, 24],
-    seats: people ? COUNT[people] ?? Number(people) : 1, bookingClass: brand && CLASS[brand], flightNo: /ZX\d{3,4}/i.exec(text)?.[0].toUpperCase(),
+    seats: adults + children, children, bookingClass: brand && CLASS[brand], flightNo: /ZX\d{3,4}/i.exec(text)?.[0].toUpperCase(),
   };
 }
 
@@ -159,7 +165,7 @@ function open({ date, from, to, hours, bookingClass, flightNo }, seats) {
 }
 
 function flights(about, talk) {
-  const { date, from, to, seats, hours } = about, route = `${shortDay(date)} ${NAME[from]}에서 ${NAME[to]}로 가는`;
+  const { date, from, to, seats, children, hours } = about, route = `${shortDay(date)} ${NAME[from]}에서 ${NAME[to]}로 가는`;
   const looked = [{ tool: 'search_flights', arguments: { origin: from, destination: to, date, seats } }];
   talk.seen = { date, from, to };
   const inTime = open(about, seats), found = inTime.length ? inTime : open({ ...about, hours: [0, 24] }, seats), [best, ...rest] = found;
@@ -167,9 +173,11 @@ function flights(about, talk) {
   Object.assign(talk.seen, { flightId: best.flight.flightId, bookingClass: best.bookingClass });
   const others = rest.slice(0, 2).map(x => `${x.flight.departureAt.slice(11, 16)}에 떠나는 ${x.flight.flightNo}편은 ${BRAND[x.bookingClass]} 운임 ${comma(x.total)}원`);
   return { looked, text: (found === inTime ? '' : `${hours[0] ? hours[0] === 17 ? '저녁' : '오후' : '오전'}에는 살 수 있는 편이 없어 그날 전체에서 찾았습니다.\n`)
-    + `${route} 가장 싼 편은 ${best.flight.departureAt.slice(11, 16)}에 떠나는 ${best.flight.flightNo}편이고, ${BRAND[best.bookingClass]} 운임으로 어른 한 명이 세금과 수수료까지 ${comma(best.total)}원입니다.${seats > 1 ? ` 어른 ${seats}명이면 모두 ${comma(best.total * seats)}원입니다.` : ''}`
+    + `${route} 가장 싼 편은 ${best.flight.departureAt.slice(11, 16)}에 떠나는 ${best.flight.flightNo}편이고, ${BRAND[best.bookingClass]} 운임으로 어른 한 명이 세금과 수수료까지 ${comma(best.total)}원입니다.${seats > 1 ? ` 어른 ${seats - children}명${children ? `과 어린이 ${children}명` : ''}이면 모두 ${comma(together(best, seats, children))}원입니다.` : ''}`
     + (others.length ? `\n${others.join(', ')}입니다.` : '') + (talk.travellers ? '\n이 편으로 예약해 달라고 하시면 좌석을 잡아 두겠습니다.' : '\n탈 사람을 화면의 칸에 적으시면 좌석을 잡아 드릴 수 있습니다.') };
 }
+
+const together = (seat, seats, children) => quote(Array.from({ length: seats }, (_, i) => i < children ? 'CHILD' : 'ADULT'), [{ flightId: seat.flight.flightId, bookingClass: seat.bookingClass }]).total;
 
 function none({ date, from, to }, route, looked) {
   if (date < today() || date >= addDays(today(), DAYS)) return { looked, text: `${route} 편은 아직 팔지 않습니다. 오늘부터 30일 안의 날짜로 다시 말씀해 주세요.` };
@@ -212,15 +220,41 @@ function checkout(p, talk) {
     text: `예약 ${p.locator}의 결제 금액은 ${comma(p.total)}원입니다. 아래에서 카드를 고르고 단추를 누르셔야 결제되고 항공권이 나옵니다.` };
 }
 
+/** 금액이 아니라 그 표의 규정을 물었을 때. 결항이나 지연을 겪은 예약에는 이 규정이 쓰이지 않는다. */
+const NEVER = { refund: ['환불', '운임을 돌려드리지 않습니다', '언제 환불하셔도 운임을 돌려드리지 않습니다'], change: ['변경', '바꿀 수 없습니다', '다른 편으로 바꿀 수 없습니다'] };
+function ticketRule(p, kind) {
+  if (p.status !== 'TICKETED' || p.segments.some(x => x.waived)) return null;
+  const [name, late, never] = NEVER[kind], all = kind === 'refund' && voidable(p);
+  const products = conditions().products.filter(x => p.items.some(i => i.kind === 'FARE' && i.code[0] === x.bookingClass));
+  const rules = products.flatMap(x => {
+    const fees = x[kind].filter(l => l.allowed), no = x[kind].find(l => !l.allowed);
+    return fees.length ? [`${x.name} 운임의 ${name} 수수료는 한 사람의 한 구간마다 ${fees.map(l => `${l.when} ${comma(l.fee)}원`).join(', ')}입니다`, ...(no ? [`${no.when}에는 ${late}`] : [])] : [`${x.name}는 ${never}`];
+  });
+  return { looked: [{ tool: 'read_booking', arguments: { locator: p.locator } }], text: `${rules.join('. ')} [FARE-08].`
+    + (kind === 'refund' ? ' 공항시설사용료와 유류할증료는 돌려드리고, 예매수수료는 돌려드리지 않습니다 [FARE-06].' : products.some(x => x.change[0].allowed) ? ' 새 편의 운임이 더 비싸면 그 차액도 내셔야 합니다 [CHG-02].' : '')
+    + (all ? ` 오늘 발권한 항공권이라 오늘 안에 무효로 하시면 낸 돈 ${comma(all)}원을 모두 돌려받으십니다 [TKT-07].` : '') };
+}
+
+/** 무효로 할 수 있으면 돌려받을 돈, 아니면 null. */
+function voidable(p) {
+  try {
+    return voidQuote(p);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    return null;
+  }
+}
+
 /** 발권한 날이면 무효가 낫다. 환불로 제안하면 손님이 예매수수료를 잃는다. */
 function moneyBack(p, talk, about, asked) {
   if (p.status === 'HELD' || p.status === 'WAITLISTED') return { proposal: propose(talk, p, 'CANCEL', 0), text: `예약 ${p.locator}은 아직 결제하지 않으셔서 나간 돈이 없습니다. 아래 단추를 누르시면 예약이 취소됩니다.` };
-  const back = refundQuote(p).total, looked = [{ tool: 'quote_refund', arguments: { locator: p.locator } }];
-  let all = null;
-  try { all = voidQuote(p); } catch (error) { if (!(error instanceof Refusal)) throw error; }
+  const { total: back, lines } = refundQuote(p), looked = [{ tool: 'quote_refund', arguments: { locator: p.locator } }];
+  const all = voidable(p), later = refundQuote(p, `${addDays(today(), 1)}T00:00:00`).total;
   const [action, amount] = all === null ? ['REFUND', back] : ['VOID', all];
-  const text = action === 'VOID' ? `오늘 발권한 항공권이라 무효로 하면 낸 돈 ${comma(all)}원을 모두 돌려받으실 수 있습니다 [TKT-07].` : `예약 ${p.locator}을 지금 환불하면 ${comma(back)}원을 돌려받으십니다.`;
-  return asked ? { looked, proposal: propose(talk, p, action, amount), text: `${text}\n아래 단추를 누르셔야 끝납니다.` } : { looked, text: `${text} 해 달라고 하시면 확인 단추를 보여 드리겠습니다.` };
+  const text = action === 'VOID' ? `오늘 발권한 항공권이라 무효로 하면 낸 돈 ${comma(all)}원을 모두 돌려받으실 수 있습니다 [TKT-07].`
+    : lines.every(l => l.waived) ? `결항이나 지연을 겪으신 예약이라 수수료 없이 낸 돈 ${comma(back)}원을 모두 돌려받으실 수 있습니다 [IRR-04].`
+    : `예약 ${p.locator}을 지금 환불하면 ${comma(back)}원을 돌려받으십니다.`;
+  return asked ? { looked, proposal: propose(talk, p, action, amount), text: `${text}\n아래 단추를 누르셔야 끝납니다.` } : { looked, text: `${text}${later < all ? ` 내일 환불하시면 ${comma(later)}원입니다.` : ''} 해 달라고 하시면 확인 단추를 보여 드리겠습니다.` };
 }
 
 /** 날짜나 시간대만 말하면 그때 뜨는 편으로, 등급만 말하면 같은 편의 다른 등급으로 바꾼다. */
@@ -228,7 +262,8 @@ function change(p, talk, { day, hours, bookingClass, flightNo }) {
   const segmentNo = 1 + Math.max(0, p.segments.findIndex(x => flightOf(x).departureAt > now())), old = p.segments[segmentNo - 1], f = flightOf(old);
   const moved = day || flightNo || hours[0] || hours[1] < 24;
   if (p.status !== 'TICKETED') return { text: `예약 ${p.locator}은 아직 결제 전이라 수수료 없이 바꿀 수 있습니다. 내 예약 화면에서 편을 고르시면 됩니다.` };
-  if (!moved && !bookingClass) return { text: `예약 ${p.locator}의 ${words(f.departureAt)} ${f.flightNo}편을 며칠 편으로 바꿀지 말씀해 주세요.` };
+  if (!moved && !bookingClass) return { text: `${old.waived ? '결항이나 지연을 겪으신 예약이라 앞뒤 7일 안의 편으로 한 번은 더 내실 돈 없이 바꿀 수 있습니다 [IRR-03]. ' : ''}예약 ${p.locator}의 ${words(f.departureAt)} ${f.flightNo}편을 며칠 편으로 바꿀지 말씀해 주세요.` };
+  if (bookingClass === 'K') return { text: '산 표를 특가로는 바꿀 수 없습니다 [CHG-02].' };
   const about = { date: day ?? dayOf(f.departureAt), from: f.origin, to: f.destination, hours, flightNo: moved ? flightNo : f.flightNo };
   const other = wish => open({ ...about, bookingClass: wish }, p.seats).find(x => x.bookingClass !== 'K' && (x.flight.flightId !== old.flightId || x.bookingClass !== old.bookingClass));
   const best = other(bookingClass ?? old.bookingClass) ?? other();
