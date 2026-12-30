@@ -50,16 +50,21 @@ class Tools {
 
     /** 모델에게 보여 주는 예약. 보여 줄 것만 골라 담는다. */
     record Booking(String locator, Pnr.Status status, Pnr.Closing closedBecause, LocalDateTime payBy, Long total, Map<String, Long> amounts,
-                   List<Pnr.Segment> segments, List<Pnr.Trouble> troubles, List<PassengerType> travellers, List<Paper> tickets) {
+                   List<Pnr.Segment> segments, List<Pnr.Trouble> troubles, List<PassengerType> travellers, List<Paper> tickets, List<Added> extras) {
         /** 항공권 한 장. 번호는 화면에서만 보여 준다. */
         record Paper(int traveller, String status, LocalDateTime issuedAt, boolean reissued, List<Pnr.Coupon> coupons) {
+        }
+
+        /** 항공권과 따로 산 위탁 수하물이나 자리. */
+        record Added(int traveller, int segmentNo, Integer bagKg, String seatNo, long amount) {
         }
 
         static Booking of(Pnr p) {
             return new Booking(p.locator(), p.status(), p.cancelReason(), p.status() == Pnr.Status.HELD ? p.ticketingLimit() : null, p.total(),
                     p.fare().stream().collect(Collectors.groupingBy(FareItem::code, LinkedHashMap::new, Collectors.summingLong(FareItem::amount))),
                     p.segments(), p.troubles(), p.passengers().stream().map(Pnr.Passenger::type).toList(),
-                    p.tickets().stream().map(t -> new Paper(t.passengerNo(), t.status(), t.issuedAt(), t.originalNo() != null, t.coupons())).toList());
+                    p.tickets().stream().map(t -> new Paper(t.passengerNo(), t.status(), t.issuedAt(), t.originalNo() != null, t.coupons())).toList(),
+                    p.extras().stream().map(e -> new Added(e.passengerNo(), e.segmentNo(), e.kg(), e.seatNo(), e.amount())).toList());
         }
     }
 
@@ -76,7 +81,7 @@ class Tools {
     record WaysBack(String tell, Long voidNow, RefundQuote refund) {
     }
 
-    record Change(long charge, long changeFee, long newTotal, boolean waived) {
+    record Change(long charge, long changeFee, long seatRefund, long newTotal, boolean waived) {
     }
 
     private record Refused(String error, String message) {
@@ -194,7 +199,7 @@ class Tools {
     private Change change(JsonNode args, Conversation talk) {
         String locator = text(args, "locator");
         ReissueQuote quote = tickets.reissueQuote(locator, talk.lastName(locator), args.path("segmentNo").asInt(0), seat(args));
-        return new Change(quote.charge(), quote.changeFee(), quote.newTotal(), quote.waived());
+        return new Change(quote.charge(), quote.changeFee(), quote.seatRefund(), quote.newTotal(), quote.waived());
     }
 
     private Booking hold(JsonNode args, Conversation talk) {

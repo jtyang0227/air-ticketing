@@ -33,6 +33,7 @@ import study.air.fare.PassengerType;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.Pnr;
 import study.air.pnr.PnrService;
+import study.air.ticket.Extras;
 import study.air.ticket.TicketService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -223,6 +224,21 @@ class AgentTest extends AirTest {
 
         String sent = gemini.requests.stream().map(JsonNode::toString).collect(Collectors.joining());
         assertThat(sent).contains(locator, "CHILD").doesNotContainIgnoringCase("hong", "gildong", "1234-5678", "9876", "3456", birth.toString());
+    }
+
+    @Test
+    void 더_산_수하물과_자리도_보고_편을_바꾸면_자리_값을_돌려준다는_것도_안다() {
+        Pnr sold = sold("Y", day.atTime(9, 0));
+        long other = flight("ZX105", day.atTime(13, 0), "Y", 9);
+        Pnr.Extra bag = tickets.buyExtras(sold.locator(), "HONG", List.of(new Extras.Wish(1, 1, 5, "2A")), false, 15_000,
+                new TicketService.Card("card-0000-1111", "test-extra")).extras().getFirst();
+        agent.open(talk, sold.locator(), "HONG");
+        gemini.calls("read_booking", "{\"locator\":\"" + sold.locator() + "\"}")
+                .calls("quote_reissue", "{\"locator\":\"" + sold.locator() + "\",\"segmentNo\":1,\"flightId\":" + other + ",\"bookingClass\":\"Y\"}")
+                .says("미리 산 자리 값 7,000원을 돌려받습니다.");
+
+        assertThat(agent.ask(talk, "오후 편으로 바꾸면 자리는 어떻게 돼요?").text()).contains("7,000원");
+        assertThat(gemini.requests.getLast().toString()).contains("\"bagKg\":5", "\"seatNo\":\"2A\"", "\"seatRefund\":7000", "\"charge\":-7000").doesNotContain(bag.docNo());
     }
 
     @Test
