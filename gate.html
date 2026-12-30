@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>탑승구 - ZX항공</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<meta property="og:title" content="ZX항공 예약 체험판">
+<meta property="og:description" content="지어낸 항공사 ZX항공에서 항공권을 예약해 보는 체험판입니다. 공부하려고 만들었고 실제 항공권은 발권되지 않습니다.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main class="wrap">
+  <div id="head"></div>
+  <form id="scan" class="scan" hidden>
+    <label class="field"><span>탑승권 찍기</span><input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <button class="button">태우기</button>
+    <div class="small soft">기계가 없으면 내 예약의 탑승권에서 글자를 복사해 붙여 넣습니다. <button type="button" class="link" id="camera" hidden>카메라로 읽기</button></div>
+    <video id="video" playsinline muted hidden></video>
+    <p id="last" role="status"></p>
+  </form>
+  <div id="plane"></div>
+  <section id="missing"></section>
+</main>
+<script type="module" src="trial/start.js"></script>
+<script type="module" src="gate.js"></script>
+</body>
+</html>
