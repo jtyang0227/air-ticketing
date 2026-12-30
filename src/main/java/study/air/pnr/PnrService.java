@@ -29,7 +29,7 @@ import study.air.flight.SeatClass;
 @Service
 public class PnrService {
     /** 이 인원부터는 단체로 보고, 시한이 지나도 바로 취소하지 않고 직원에게 먼저 알린다. */
-    static final int GROUP = 7;
+    public static final int GROUP = 7;
 
     private final PnrMapper pnrs;
     private final FlightMapper flights;
@@ -138,6 +138,12 @@ public class PnrService {
     @Transactional(readOnly = true)
     public List<Pnr.Segment> segments(String locator, String lastName) {
         return pnrs.segments(authorize(pnrs.find(locator.toUpperCase()), lastName).id());
+    }
+
+    /** 예약에 딸린 다른 기록을 읽기 전에 이름을 확인하고 예약의 번호만 준다. */
+    @Transactional(readOnly = true)
+    public long idOf(String locator, String lastName) {
+        return authorize(pnrs.find(locator.toUpperCase()), lastName).id();
     }
 
     /** 이미 취소한 예약을 다시 취소해도 좌석은 한 번만 돌아간다. 발권한 예약은 항공권부터 정리해야 한다. */

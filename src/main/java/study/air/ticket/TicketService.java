@@ -84,6 +84,10 @@ public class TicketService {
         return finish(opened, card);
     }
 
+    public List<Payment.Line> payments(String locator, String lastName) {
+        return payments.lines(pnrs.idOf(locator, lastName));
+    }
+
     /** 이미 무효로 한 예약을 다시 불러도 돈은 한 번만 돌아간다. */
     public Pnr voidTickets(String locator, String lastName) {
         return giveBack(locator, lastName, Pnr.Closing.VOID, row -> desk.voidAll(row, now()));

@@ -181,7 +181,7 @@ class PracticeController {
             }
         }
         LocalDateTime opensAt = now.plusSeconds(request.opensInSeconds());
-        long sale = sales.create("연습 특가", opensAt, opensAt.plusMinutes(request.minutes()), request.admitLimit(), "K", ids);
+        long sale = sales.create("연습 특가", opensAt, opensAt.plusMinutes(request.minutes()), request.admitLimit(), SaleService.SEAT_CLASS, ids);
         sales.forgetSeats();
         return sales.board(sale);
     }

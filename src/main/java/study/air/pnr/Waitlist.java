@@ -18,9 +18,9 @@ import study.air.flight.SeatClass;
 @Component
 public class Waitlist {
     /** 대기에서 확정되면 손님이 화면을 보고 있지 않으므로, 운임의 시한 대신 두 시간을 준다. */
-    static final Duration HOLD = Duration.ofHours(2);
+    public static final Duration HOLD = Duration.ofHours(2);
     /** 출발이 이만큼 남을 때까지 확정되지 않으면 대기를 거둔다. */
-    static final Duration CLOSE = Duration.ofHours(3);
+    public static final Duration CLOSE = Duration.ofHours(3);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
 
     private final PnrMapper pnrs;

@@ -11,7 +11,7 @@
 
   <select id="items" resultType="study.air.sale.SaleBoard$Item">
     SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at,
-           i.booking_class, i.available
+           i.booking_class, i.available, i.amount
       FROM sale_item s
       JOIN flight f ON f.id = s.flight_id
       JOIN inventory i ON i.flight_id = s.flight_id AND i.booking_class = s.booking_class
@@ -23,6 +23,11 @@
     SELECT i.sale_id, i.flight_id, i.booking_class
       FROM sale s JOIN sale_item i ON i.sale_id = s.id
      WHERE s.closes_at &gt; #{now}
+  </select>
+
+  <select id="seatNotClosed" resultType="boolean">
+    SELECT COUNT(*) FROM sale_item i JOIN sale s ON s.id = i.sale_id
+     WHERE i.flight_id = #{seat.flightId} AND i.booking_class = #{seat.bookingClass} AND s.closes_at &gt; #{now} AND ROWNUM = 1
   </select>
 
   <insert id="insert" useGeneratedKeys="true" keyProperty="key.id" keyColumn="ID">

@@ -254,6 +254,18 @@ h2.sentence { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; line-h
   .flying .acts button + button { margin: 8px 0 0 auto; }
   .flying .under td:first-child { white-space: normal; }
 }
+.search { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; margin-top: 24px; max-width: 860px; }
+@media (max-width: 860px) { .search { grid-template-columns: minmax(0, 1fr); } }
+td .line { display: block; }
+.history { margin-top: 8px; }
+.history li { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 16px; padding: 6px 0; align-items: baseline; }
+.plan input { width: 110px; text-align: right; border: 1px solid #948a9c; border-radius: 4px; background: #fff; padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.plan td { vertical-align: baseline; }
+@media (max-width: 860px) { .plan input { width: 84px; } }
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px 32px; margin-top: 16px; }
+.days fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 0; }
+.days legend { font-weight: 600; padding: 0 12px 0 0; }
+.days .check { margin-top: 10px; }
 .check { display: flex; gap: 10px; align-items: baseline; margin-top: 16px; cursor: pointer; }
 .check input { accent-color: var(--plum); width: 16px; height: 16px; flex: none; transform: translateY(2px); }
 @media (max-width: 860px) { .scroll table { font-size: 14px; } .scroll th, .scroll td { padding-right: 10px; } .scroll td:first-child { white-space: nowrap; } .scroll .sub { font-size: 12px; white-space: normal; } }
@@ -262,3 +274,45 @@ h2.sentence { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; line-h
 @media (min-width: 861px) { #notes .list { columns: 2; column-gap: 56px; } }
 .note { break-inside: avoid; border-bottom: 1px solid var(--line); padding: 10px 0; }
 .note p { margin: 8px 0 4px; max-width: 46em; }
+
+/* 운항 조회. 하루 시간 자 위에 편을 놓고, 오늘이면 지금 시각에 금을 긋는다. */
+.board td { vertical-align: middle; }
+.board .axis { position: relative; width: 44%; padding: 0; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: 12.5% 100%; }
+.board thead .axis { background: none; }
+.board .axis span { position: absolute; bottom: 10px; transform: translateX(-50%); font-weight: 400; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.board .axis i { position: absolute; top: calc(50% - 5px); height: 10px; border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--come), #c9bfd0 var(--come)); }
+.board .axis .lost { background: none; border: 1px dashed var(--soft); }
+.board .axis u { position: absolute; top: 0; bottom: -1px; width: 2px; margin-left: -1px; background: var(--plum); }
+.board .axis + * { padding-left: 24px; }
+@media (max-width: 860px) { .board .axis { display: none; } .board .axis + * { padding-left: 0; } }
+
+/* 이용 안내. 넓은 화면에서는 제목을 왼쪽에 두어 훑어 내려가며 찾게 한다. */
+.rule { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px 40px; border-top: 1px solid var(--line); padding-top: 24px; margin-top: 32px; }
+.rule > h2 + * { margin-top: 0; }
+.rule p { max-width: 44em; }
+.rule p + *, .rule .scroll + p { margin-top: 12px; }
+.compare { table-layout: fixed; }
+.compare tbody th { font-weight: 400; color: var(--soft); }
+.compare .line + .line { margin-top: 6px; }
+@media (max-width: 860px) { .rule { grid-template-columns: minmax(0, 1fr); } }
+
+/* e-티켓 확인증 */
+.receipt h2 { margin: 40px 0 8px; }
+.receipt + .receipt { margin-top: 72px; border-top: 1px solid var(--ink); padding-top: 48px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 24px; border: solid var(--ink); border-width: 1px 0; padding: 16px 0; margin-top: 28px; }
+.facts dt { font-size: 14px; color: var(--soft); }
+.facts dd { font-size: 18px; }
+@media print {
+  .notice, .top, .no-print { display: none !important; }
+  body { font-size: 10pt; }
+  .sub, .small, thead th { font-size: 9pt; }
+  .facts dd, tfoot td { font-size: 11pt; }
+  th, td { padding-top: 6px; padding-bottom: 6px; }
+  main { padding: 0; }
+  .wrap { max-width: none; padding: 0; }
+  .receipt + .receipt { break-before: page; margin-top: 0; border-top: 0; padding-top: 0; }
+  .split { grid-template-columns: 1fr 1fr; gap: 0 32px; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 16px; }
+  .receipt h2 { margin-top: 24px; }
+}

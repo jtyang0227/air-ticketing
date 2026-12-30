@@ -1,4 +1,4 @@
-import { AIRPORT, api, clock, dayName, fill, find, header, keys, left, make, press, remember, won } from './common.js';
+import { AIRPORT, api, clock, dayName, fill, find, header, keys, left, make, moment, press, remember, won } from './common.js';
 
 header();
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });   // 뒤로 눌러 돌아오면 좌석과 값이 낡았다
@@ -15,16 +15,26 @@ const time = iso => new Date(iso + '+09:00').getTime();
 
 async function load() {
   clearTimeout(timer);
-  const id = Number(new URLSearchParams(location.search).get('id')) || (await api('GET', '/sales'))[0]?.id;
+  const sales = await api('GET', '/sales');
+  const id = Number(new URLSearchParams(location.search).get('id')) || sales[0]?.id;
   if (!id) {
     now.textContent = '지금 열린 특가가 없습니다';
     detail.textContent = '아래에서 연습 특가를 직접 열어 볼 수 있습니다.';
     return;
   }
   await look(id);
+  others(sales.filter(s => s.id !== id));
   place = saved(id);
   find('#practice').hidden = time(view.sale.closesAt) > serverNow() && !view.soldOut;
   step();
+}
+
+/** 아직 끝나지 않은 다른 특가. */
+function others(sales) {
+  const box = find('#others');
+  box.hidden = !sales.length;
+  fill(box, make('h2', {}, '다른 특가'), make('table', {}, make('tbody', {}, sales.map(s => make('tr', {}, make('td', {}, make('a', { href: `sale.html?id=${s.id}` }, s.name)),
+    make('td', { class: 'right num' }, time(s.opensAt) > serverNow() ? `${moment(s.opensAt)}에 열립니다` : `열려 있음, ${moment(s.closesAt)}까지`))))));
 }
 
 async function look(id = view.sale.id) {
@@ -43,7 +53,7 @@ function drawSeats() {
     const picked = chosen?.flightId === item.flightId;
     return make('div', { class: 'marks' },
       make('p', {}, make('b', { class: 'num' }, `${dayName(item.departureAt)} ${clock(item.departureAt)}`), ` ${AIRPORT[item.origin]}에서 ${AIRPORT[item.destination]}`,
-        make('span', { class: 'soft num' }, item.available ? ` ${item.available}석 남음` : ' 매진')),
+        ` ${won(item.amount)} `, make('span', { class: 'soft num' }, item.available ? `${item.available}석 남음` : '매진')),
       make('p', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: most[item.flightId] }, (_, i) => make('i', { class: i < item.available ? null : 'sold' }))),
       place?.status === 'READY' && item.available > 0 && make('button', { type: 'button', class: 'button' + (picked ? '' : ' quiet'), onclick: () => choose(item) }, picked ? '고른 편' : '이 편 고르기'));
   }));

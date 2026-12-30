@@ -43,6 +43,32 @@ class ApiTest {
                 .andExpect(jsonPath("$.code").value("PNR_NOT_FOUND"));
     }
 
+    @Test
+    void 이용_안내의_숫자는_코드가_쓰는_값이다() throws Exception {
+        mvc.perform(get("/api/guide")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxSeats").value(9)).andExpect(jsonPath("$.groupFrom").value(7))
+                .andExpect(jsonPath("$.salesCloseMinutes").value(60))
+                .andExpect(jsonPath("$.checkInOpensMinutes").value(24 * 60)).andExpect(jsonPath("$.checkInClosesMinutes").value(30))
+                .andExpect(jsonPath("$.exitRowAge").value(15)).andExpect(jsonPath("$.infantBelow").value(2)).andExpect(jsonPath("$.childBelow").value(12))
+                .andExpect(jsonPath("$.waitlistPayMinutes").value(120)).andExpect(jsonPath("$.waitlistCloseMinutes").value(180))
+                .andExpect(jsonPath("$.toldDelayMinutes").value(30)).andExpect(jsonPath("$.waivedDelayMinutes").value(60)).andExpect(jsonPath("$.waivedDays").value(7));
+    }
+
+    @Test
+    void 직원_화면이_보내는_요청도_형식을_확인한다() throws Exception {
+        String sale = "{\"name\":\"%s\",\"opensAt\":\"2027-01-05T10:00\",\"closesAt\":\"2027-01-06T10:00\",\"admitLimit\":%s,\"seats\":%s,\"amount\":19900,\"flightIds\":[%s]}";
+        for (String body : new String[] {"{}", sale.formatted(" ", 10, 5, "1"), sale.formatted("특가", 0, 5, "1"), sale.formatted("특가", 10, 0, "1"), sale.formatted("특가", 10, 5, ""), sale.formatted("특가", 10, 5, "null")}) {
+            mvc.perform(post("/api/desk/sales").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+        }
+        for (String body : new String[] {"{\"before\":[],\"after\":[]}", "{\"before\":[{\"bookingClass\":\"Y\",\"capacity\":-1,\"amount\":89000}],\"after\":[{\"bookingClass\":\"Y\",\"capacity\":1,\"amount\":89000}]}"}) {
+            mvc.perform(post("/api/desk/flights/1/classes").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/desk/pnrs?q=&date=2027-01-05")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/desk/pnrs?q=kim")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/desk/flights/-1")).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("FLIGHT_NOT_FOUND"));
+        mvc.perform(post("/api/desk/sales/-1/close")).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SALE_NOT_FOUND"));
+    }
+
     private static RequestBuilder checkIn(String seat) {
         return post("/api/pnrs/ZZZZZZ/segments/1/check-in").contentType(MediaType.APPLICATION_JSON).content("{\"lastName\":\"HONG\",\"seats\":[%s]}".formatted(seat));
     }

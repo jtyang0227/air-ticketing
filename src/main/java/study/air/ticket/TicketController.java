@@ -1,5 +1,7 @@
 package study.air.ticket;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +19,7 @@ import jakarta.validation.constraints.Pattern;
 import study.air.fare.FareConditions;
 import study.air.fare.Fares;
 import study.air.flight.SeatClass;
+import study.air.payment.Payment;
 import study.air.pnr.Pnr;
 
 @RestController
@@ -58,6 +61,12 @@ class TicketController {
     ResponseEntity<Pnr> pay(@PathVariable String locator, @RequestHeader("Idempotency-Key") @Pattern(regexp = TOKEN) String key,
                             @Valid @RequestBody Pay request) {
         return answer(tickets.pay(locator, request.lastName(), request.total(), new TicketService.Card(request.cardToken(), key)));
+    }
+
+    /** 확인증에 적을 결제 내역. */
+    @GetMapping("/pnrs/{locator}/payments")
+    List<Payment.Line> payments(@PathVariable String locator, @RequestParam String lastName) {
+        return tickets.payments(locator, lastName);
     }
 
     @GetMapping("/pnrs/{locator}/void")

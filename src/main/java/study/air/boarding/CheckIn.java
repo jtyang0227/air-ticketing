@@ -28,6 +28,9 @@ import study.air.pnr.PnrService;
 /** 손님이 스스로 하는 탑승 수속. 자리를 고르고 탑승권을 받는다. 돈은 움직이지 않는다. */
 @Service
 public class CheckIn {
+    /** 비상구 옆에 앉을 수 있는 나이. */
+    public static final int EXIT_ROW_AGE = 15;
+
     /** 한 사람이 앉을 자리. 자리를 비우면 가장 가까이 모여 앉을 곳으로 정해 준다. */
     public record Wish(@NotNull Integer passengerNo, @Pattern(regexp = "[1-9]\\d?[A-F]") String seatNo) {
     }
@@ -185,7 +188,7 @@ public class CheckIn {
     private static void requireHelper(Traveller who, List<Traveller> party, Pnr.Segment segment, boolean helps) {
         boolean holdsInfant = party.stream().anyMatch(p -> p.adultNo() != null && p.adultNo() == who.passengerNo());
         if (!who.fitForExit(holdsInfant, segment.departureAt().toLocalDate())) {
-            throw BookingException.conflict("EXIT_ROW", "비상구 옆자리에는 유아를 안지 않은 15세 이상만 앉을 수 있습니다.");
+            throw BookingException.conflict("EXIT_ROW", "비상구 옆자리에는 유아를 안지 않은 " + EXIT_ROW_AGE + "세 이상만 앉을 수 있습니다.");
         }
         if (!helps) {
             throw BookingException.invalid("EXIT_ROW_CONSENT", "비상구 옆자리에 앉으려면 비상시에 승무원을 돕겠다고 확인해 주셔야 합니다.");

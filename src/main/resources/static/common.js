@@ -2,6 +2,9 @@
 
 export const AIRPORT = { GMP: '김포', PUS: '부산', CJU: '제주' };
 export const TYPE = { ADULT: '어른', CHILD: '어린이', HELD_INFANT: '유아' };
+export const STATUS = { HELD: '결제 전', TICKETING: '결제 확인 중', TICKETED: '항공권 나옴', WAITLISTED: '대기', CANCELLED: '취소됨' };
+export const TICKET = { ISSUED: '쓸 수 있음', EXCHANGED: '새 항공권으로 바꿈', VOID: '무효', REFUNDED: '환불함' };
+export const COUPON = { OPEN: '타기 전', CKIN: '탑승 수속함', LFTD: '탑승함', FLWN: '탑승함', VOID: '무효', RFND: '환불함', EXCH: '바꿈' };
 export const ITEM = { BP: '공항시설사용료', YQ: '유류할증료', OB: '예매수수료', CP: '변경 수수료' };
 
 export const find = (selector, root = document) => root.querySelector(selector);
@@ -24,6 +27,9 @@ export function fill(target, ...children) {
 
 /** 표 칸 안에서 아래에 작게 덧붙이는 설명. */
 export const sub = (...text) => make('span', { class: 'sub' }, ...text);
+
+/** 환불과 변경 조건을 표 칸 하나에 적는다. 금액을 먼저 보이고 언제의 금액인지는 아래에 작게 붙인다. */
+export const fees = lines => make('td', {}, lines.map(l => make('span', { class: 'line' }, l.allowed ? l.fee ? won(l.fee) : '무료' : '안 됨', l.when !== '언제나' && sub(l.when))));
 
 /** 닿지 않거나, 서버가 바뀌는 사이에 앞의 균형기가 JSON이 아닌 글을 주면 OFFLINE이다. */
 async function send(method, path, body, headers) {
@@ -56,6 +62,9 @@ export async function api(method, path, body, headers = {}) {
   }
 }
 
+/** 항공권 번호는 앞의 세 자리가 항공사다. */
+export const ticketNumber = no => make('span', { class: 'whole' }, `${no.slice(0, 3)}-${no.slice(3)}`);
+
 /** 두 번 보내도 한 번만 처리되게 하는 키. */
 export const newKey = () => 'web-' + crypto.randomUUID();
 
@@ -75,6 +84,11 @@ const date = iso => new Date(iso.slice(0, 10) + 'T00:00:00');
 export const dayName = iso => date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
 export const shortDay = iso => date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
 export const moment = iso => `${shortDay(iso)} ${clock(iso)}`;
+
+/** 하루 시간 자. 아침 6시부터 밤 10시까지에서 그 시각이 왼쪽에서 몇 %인지 준다. */
+export const HOURS = [8, 10, 12, 14, 16, 18, 20];
+export const place = minutes => Math.min(100, Math.max(0, (minutes - 360) / 960 * 100));
+export const minutes = iso => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
 
 /** 한국 날짜로 오늘에서 며칠 뒤. */
 export function dayAfter(days) {
@@ -113,16 +127,21 @@ export async function press(button, message, work) {
 }
 
 // 주소는 모두 상대 주소로 적는다. 서버가 아니라 정적 파일로 올린 체험판(trial/)에서도 같은 화면을 쓴다.
-const PAGES = [['index.html', '예약'], ['sale.html', '특가'], ['trip.html', '내 예약'], ['air.html', 'AIR에게 묻기'], ['desk.html', '직원']];
-const here = location.pathname.split('/').pop() || 'index.html';
+const GUEST = [['index.html', '예약'], ['sale.html', '특가'], ['trip.html', '내 예약'], ['status.html', '운항 조회'], ['guide.html', '이용 안내'], ['air.html', 'AIR에게 묻기'], ['desk.html', '직원 화면']];
+const STAFF = [['desk.html', '운항'], ['desk-find.html', '예약 찾기'], ['desk-sale.html', '특가'], ['desk-money.html', '정산'], ['desk-air.html', 'AIR 메모리'], ['index.html', '손님 화면']];
+/** 메뉴에 없는 화면은 여기 적은 화면에서 들어온다. */
+const FROM = { 'receipt.html': 'trip.html', 'desk-flight.html': 'desk.html', 'gate.html': 'desk.html' };
+const file = location.pathname.split('/').pop() || 'index.html';
+const here = FROM[file] ?? file;
 
-/** 모든 화면의 위쪽. */
+/** 모든 화면의 위쪽. 직원 화면의 파일 이름은 desk나 gate로 시작하고, 메뉴가 따로 있다. */
 export function header() {
+  const staff = /^(desk|gate)/.test(file);
   document.body.prepend(
     make('p', { class: 'notice' }, make('span', { class: 'wrap', style: 'display:block' }, '공부하려고 만든 연습용 사이트입니다. 실제 항공권은 발권되지 않습니다.')),
     make('header', { class: 'wrap top' },
-      make('a', { class: 'name', href: 'index.html' }, 'ZX항공'),
-      make('nav', { 'aria-label': '화면' }, PAGES.map(([path, name]) =>
+      make('a', { class: 'name', href: staff ? 'desk.html' : 'index.html' }, staff ? 'ZX항공 직원' : 'ZX항공'),
+      make('nav', { 'aria-label': '화면' }, (staff ? STAFF : GUEST).map(([path, name]) =>
         make('a', { href: path, 'aria-current': path === here ? 'page' : null }, name)))));
 }
 

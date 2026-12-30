@@ -6,7 +6,7 @@ import java.util.List;
 /** 특가 화면에 보여 줄 내용. */
 public record SaleBoard(Sale sale, List<Item> items) {
     public record Item(long flightId, String flightNo, String origin, String destination,
-                       LocalDateTime departureAt, LocalDateTime arrivalAt, String bookingClass, int available) {
+                       LocalDateTime departureAt, LocalDateTime arrivalAt, String bookingClass, int available, long amount) {
     }
 
     public boolean soldOut() {

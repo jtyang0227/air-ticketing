@@ -39,6 +39,11 @@
      ORDER BY a.id DESC
   </select>
 
+  <select id="lines" resultType="study.air.payment.Payment$Line">
+    SELECT id AS order_no, type, purpose, amount, status, card_last4, NVL(finished_at, requested_at) AS done_at
+      FROM payment WHERE pnr_id = #{pnrId} AND status &lt;&gt; 'FAILED' ORDER BY id
+  </select>
+
   <!-- 조건도 순서도 인덱스(payment_open_ix)와 똑같이 적는다. 번호 순서로 달라고 하면 기본 키를 처음부터 훑으며 200건을 모으려 하고,
        끝나지 않은 결제가 없는 보통 때에는 결제 표를 끝까지 읽는다(docs/느린-쿼리.md). -->
   <select id="open" resultType="study.air.payment.Payment">

@@ -5,10 +5,10 @@
     INSERT INTO disruption (flight_id, kind, reason, delay_minutes, announced_at) VALUES (#{flightId}, #{kind}, #{reason}, #{minutes}, #{now})
   </insert>
 
-  <!-- 결항이나 지연 d가 손대야 하는 예약 p. 30분 넘게 늦어지면 알리고, 전에 알린 손님에게는 작은 변경도 알린다. -->
+  <!-- 결항이나 지연 d가 손대야 하는 예약 p. 30분(TOLD_DELAY) 넘게 늦어지면 알리고, 전에 알린 손님에게는 작은 변경도 알린다. -->
   <sql id="untouched">
     NOT EXISTS (SELECT 1 FROM disruption_pnr h WHERE h.disruption_id = d.id AND h.pnr_id = p.id)
-    AND (d.kind = 'CANCEL' OR d.delay_minutes &gt;= 30
+    AND (d.kind = 'CANCEL' OR d.delay_minutes &gt;= ${@study.air.disruption.Rebooking@TOLD_DELAY}
          OR EXISTS (SELECT 1 FROM disruption_pnr h JOIN disruption o ON o.id = h.disruption_id WHERE o.flight_id = d.flight_id AND h.pnr_id = p.id))
   </sql>
 

@@ -1,10 +1,9 @@
-import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, keys, later, left, make, press, remember, sub, won } from './common.js';
+import { AIRPORT, HOURS, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, keys, later, left, make, minutes, place, press, remember, sub, won } from './common.js';
 
 header();
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });   // 뒤로 눌러 돌아오면 좌석과 값이 낡았다
 
 const DAYS = 30;                       // 시간표는 30일 치만 연다
-const OPENS = 6 * 60, CLOSES = 22 * 60;  // 시간 자의 양쪽 끝
 const [first, last] = [dayAfter(0), dayAfter(DAYS - 1)];
 const LEG = { out: { day: '가는 날', flight: '가는 편' }, back: { day: '오는 날', flight: '오는 편' } };
 const wanted = { origin: 'GMP', destination: 'CJU', round: true, out: dayAfter(7), back: dayAfter(9), ADULT: 1, CHILD: 0, HELD_INFANT: 0 };
@@ -164,8 +163,6 @@ const WIDE = 1020;   // 좁은 화면에서 막대 줄의 너비. style.css의 .
 
 // ---------- 고른 날의 항공편 ----------
 
-const minutes = iso => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
-const place = m => Math.min(100, Math.max(0, (m - OPENS) / (CLOSES - OPENS) * 100));
 /** 가는 편이 내리기 전에 뜨는 편은 오는 편으로 고를 수 없다. */
 const early = (back, out) => later(back.departureAt, back.delayMinutes) <= later(out.arrivalAt, out.delayMinutes);
 
@@ -173,7 +170,7 @@ function day() {
   const kinds = conditions.products;
   const rule = lines => lines.every(l => !l.allowed) ? '안 됨' : lines[0].fee ? `${won(lines[0].fee)}부터` : '무료';
   const head = full => make('div', { class: 'row head' },
-    make('div', { class: 'ruler' }, [8, 10, 12, 14, 16, 18, 20].map(h => make('span', { style: `left: ${place(h * 60)}%` }, h + '시'))),
+    make('div', { class: 'ruler' }, HOURS.map(h => make('span', { style: `left: ${place(h * 60)}%` }, h + '시'))),
     kinds.map(k => make('div', {}, make('b', {}, k.name), full && make('span', { class: 'soft small' }, `환불 ${rule(k.refund)}`, make('br'), `변경 ${rule(k.change)}`))));
   const ready = legs().filter(leg => view[leg]);   // 편도를 왕복으로 막 바꿨으면 오는 편은 아직 읽는 중이다
   redraw(find('#day'), ready.map(leg => make('section', { 'aria-labelledby': `${leg}-title` },

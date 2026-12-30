@@ -33,6 +33,9 @@ public interface PaymentMapper {
     /** 나중에 받은 결제부터. */
     List<Refundable> refundable(long pnrId);
 
+    /** 이 예약으로 오간 돈. 거절된 결제는 돈이 움직이지 않았으므로 뺀다. */
+    List<Payment.Line> lines(long pnrId);
+
     /** 이 시각보다 먼저 시작했는데 아직 결과를 모르는 결제. */
     List<Payment> open(@Param("before") LocalDateTime before);
 }

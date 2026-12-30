@@ -48,4 +48,10 @@ public class FlightService {
         }
         return List.copyOf(byFlight.values());
     }
+
+    /** 그날의 모든 편이 지금 어떤지. 오늘부터 앞으로의 날만 있다. */
+    public List<FlightStatus> status(LocalDate date) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        return shelf.day(date).stream().map(r -> FlightStatus.of(r, now)).toList();
+    }
 }

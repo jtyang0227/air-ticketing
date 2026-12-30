@@ -24,6 +24,8 @@ import study.air.pnr.PnrService;
 
 @Service
 public class SaleService {
+    /** 특가로 파는 등급. */
+    public static final String SEAT_CLASS = "K";
     private static final DateTimeFormatter OPENS = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
 
     private final SaleMapper sales;
@@ -86,8 +88,8 @@ public class SaleService {
     private Pnr bookInLine(BookingRequest request, String token, String key) {
         // 좌석을 보기 전에 찾는다. 마지막 좌석을 잡고 답만 잃은 손님에게 매진이라고 하지 않기 위해서다.
         Pnr before = pnrs.booked(request, key);
-        Map<SeatClass, Sale> onSale = seatsOnSale.get();
         LocalDateTime now = LocalDateTime.now(clock);
+        Map<SeatClass, Sale> onSale = onSale(request, now);
         List<Sale> wanted = request.segments().stream().map(s -> onSale.get(s.seat()))
                 .filter(s -> s != null && now.isBefore(s.closesAt())).distinct().toList();
         if (before != null) {
@@ -121,6 +123,19 @@ public class SaleService {
         } finally {
             line.endBooking(sale.id(), token, booked);
         }
+    }
+
+    /**
+     * 다른 서버에서 직원이 방금 연 특가는 이 서버가 10초까지 모른다. 그사이 줄을 서지 않고 특가 좌석을 사 가지 못하게,
+     * 특가로 파는 등급인데 특가라고 알고 있지 않으면 데이터베이스에 한 번 더 물어본다.
+     */
+    private Map<SeatClass, Sale> onSale(BookingRequest request, LocalDateTime now) {
+        Map<SeatClass, Sale> known = seatsOnSale.get();
+        if (request.segments().stream().map(BookingRequest.Segment::seat)
+                .anyMatch(seat -> seat.bookingClass().equals(SEAT_CLASS) && !known.containsKey(seat) && sales.seatNotClosed(seat, now))) {
+            forgetSeats();
+        }
+        return seatsOnSale.get();
     }
 
     /** 같은 키가 두 서버에 동시에 왔으면, 늦은 쪽은 키가 겹쳤든 그사이 매진됐든 먼저 잡힌 예약을 돌려준다. */

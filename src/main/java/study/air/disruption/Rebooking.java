@@ -30,8 +30,10 @@ import study.air.ticket.TicketDesk;
  */
 @Component
 public class Rebooking {
+    /** 이만큼 늦어지면 손님에게 알린다. 찾는 SQL(DisruptionMapper.xml)도 이 숫자를 쓴다. */
+    public static final int TOLD_DELAY = 30;
     /** 이만큼 늦어지면 수수료 없이 바꾸거나 모두 돌려받을 수 있다(이 가상 항공사의 규칙). */
-    static final int WAIVED_DELAY = 60;
+    public static final int WAIVED_DELAY = 60;
     /** 원래 시각에서 이 안에 뜨는 편으로만 옮긴다. 더 늦은 편으로는 마음대로 옮기지 않고 손님이 고르게 한다. */
     private static final Duration WITHIN = Duration.ofHours(24);
     /** 알린 지 이만큼 지나지 않은 것은 3초마다 살피고, 나머지는 1분마다 살핀다. */

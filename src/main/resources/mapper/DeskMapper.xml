@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.desk.DeskMapper">
+  <!-- ==================== 예약 찾기 ==================== -->
+  <select id="byTicket" resultType="long">SELECT pnr_id FROM ticket WHERE ticket_no = #{ticketNo}</select>
+
+  <!-- 조건을 인덱스(pnr_phone_ix)와 똑같이 적어야 인덱스를 쓴다. -->
+  <select id="byPhone" resultType="long">
+    SELECT id FROM pnr WHERE REPLACE(contact_phone, '-') = #{digits} ORDER BY id DESC FETCH FIRST #{most} ROWS ONLY
+  </select>
+
+  <!-- 이름에는 인덱스를 두지 않았다. 하루에 떠나는 편의 예약만 읽으므로, 예약이 몇 해 치 쌓여도 읽는 양은 하루치다. -->
+  <select id="onDay" resultType="long">
+    SELECT DISTINCT p.id
+      FROM flight f
+      JOIN pnr_segment s ON s.flight_id = f.id
+      JOIN pnr p ON p.id = s.pnr_id
+     WHERE f.departure_at &gt;= #{from} AND f.departure_at &lt; #{to}
+       <if test="lastDigits != null">AND p.contact_phone LIKE '%' || #{lastDigits}</if>
+       <if test="name != null">AND EXISTS (SELECT 1 FROM passenger x WHERE x.pnr_id = p.id AND x.last_name || ' ' || x.first_name LIKE #{name} || '%')</if>
+     ORDER BY p.id DESC FETCH FIRST #{most} ROWS ONLY
+  </select>
+
+  <select id="rows" resultType="study.air.desk.DeskMapper$Row">
+    SELECT p.locator, p.status, x.last_name || ' ' || x.first_name AS name,
+           (SELECT COUNT(*) FROM passenger a WHERE a.pnr_id = p.id) AS people, p.contact_phone AS phone,
+           f.flight_no, f.origin, f.destination, f.departure_at, f.delay_minutes, NVL2(f.cancelled_at, 1, 0) AS cancelled
+      FROM pnr p
+      JOIN passenger x ON x.pnr_id = p.id AND x.passenger_no = 1
+      JOIN pnr_segment s ON s.pnr_id = p.id
+      JOIN flight f ON f.id = s.flight_id
+     WHERE p.id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+     ORDER BY p.id DESC, s.segment_no
+  </select>
+
+  <!-- 표마다 남은 기록을 한 줄씩 쌓아 시간 순서로 놓는다. 시각을 초까지만 적은 표가 있어서 모두 초로 맞춰 견주고, 같은 초에 생긴 일은 turn의 순서로 놓는다. -->
+  <select id="traces" resultType="study.air.desk.DeskMapper$Trace">
+    SELECT happened_at, what, kind, state, amount, note FROM (
+      SELECT CAST(created_at AS TIMESTAMP(0)) AS happened_at, 1 AS turn, 0 AS no, 'BOOKED' AS what, NULL AS kind, NULL AS state, NULL AS amount, NULL AS note
+        FROM pnr WHERE id = #{pnrId}
+       UNION ALL
+      SELECT priced_at, 2, id, 'PRICED', NULL, NULL, total, NULL FROM stored_fare WHERE pnr_id = #{pnrId}
+       UNION ALL
+      SELECT CAST(NVL(finished_at, requested_at) AS TIMESTAMP(0)), DECODE(type, 'APPROVE', 3, 8), id, DECODE(type, 'APPROVE', 'PAID', 'RETURNED'), purpose, status, amount,
+             CASE status WHEN 'FAILED' THEN reason ELSE TO_CHAR(card_last4) END
+        FROM payment WHERE pnr_id = #{pnrId}
+       UNION ALL
+      SELECT issued_at, 4, 0, 'TICKETS', NVL2(original_no, 'AGAIN', 'NEW'), NULL, COUNT(*), NULL
+        FROM ticket WHERE pnr_id = #{pnrId} GROUP BY issued_at, NVL2(original_no, 'AGAIN', 'NEW')
+       UNION ALL
+      SELECT CAST(created_at AS TIMESTAMP(0)), 5, id, 'NOTICE', NULL, CASE WHEN sent_at IS NOT NULL THEN 'SENT' WHEN try_at IS NOT NULL THEN 'WAITING' ELSE 'DROPPED' END, NULL, TO_CHAR(body)
+        FROM notice WHERE pnr_id = #{pnrId}
+       UNION ALL
+      SELECT CAST(MAX(b.checked_in_at) AS TIMESTAMP(0)), 6, 0, 'CHECKED_IN', NULL, NULL, COUNT(*), f.flight_no
+        FROM ticket t JOIN boarding b ON b.ticket_no = t.ticket_no JOIN flight f ON f.id = b.flight_id
+       WHERE t.pnr_id = #{pnrId} GROUP BY b.flight_id, f.flight_no
+       UNION ALL
+      SELECT CAST(MAX(b.boarded_at) AS TIMESTAMP(0)), 7, 0, 'BOARDED', NULL, NULL, COUNT(*), f.flight_no
+        FROM ticket t JOIN boarding b ON b.ticket_no = t.ticket_no JOIN flight f ON f.id = b.flight_id
+       WHERE t.pnr_id = #{pnrId} AND b.boarded_at IS NOT NULL GROUP BY b.flight_id, f.flight_no
+       UNION ALL
+      SELECT CAST(cancelled_at AS TIMESTAMP(0)), 7, 0, 'CLOSED', cancel_reason, NULL, NULL, NULL FROM pnr WHERE id = #{pnrId} AND cancelled_at IS NOT NULL
+       UNION ALL
+      SELECT created_at, 9, id, 'WORK', kind, NULL, NULL, TO_CHAR(note) FROM work_queue WHERE pnr_id = #{pnrId})
+     ORDER BY happened_at, turn, no
+  </select>
+
+  <!-- ==================== 편 하나 ==================== -->
+  <!-- 안고 타는 유아는 자리가 없어 boarding에 줄이 없으므로, 탔는지는 쿠폰으로 본다. 이 편을 타고 남은 구간만 환불한 예약은 취소됐어도 넣는다. -->
+  <select id="boarders" resultType="study.air.desk.Lookup$Boarder">
+    SELECT r.locator, r.status, p.type, p.last_name || ' ' || p.first_name AS name, s.booking_class, b.seat_no,
+           CASE WHEN c.status IN ('LFTD', 'FLWN') THEN 1 ELSE 0 END AS boarded, r.contact_phone AS phone
+      FROM pnr_segment s
+      JOIN pnr r ON r.id = s.pnr_id
+      JOIN passenger p ON p.pnr_id = r.id
+      LEFT JOIN (ticket t JOIN coupon c ON c.ticket_no = t.ticket_no AND c.status IN ('OPEN', 'CKIN', 'LFTD', 'FLWN'))
+        ON t.pnr_id = p.pnr_id AND t.passenger_no = p.passenger_no AND c.segment_no = s.segment_no
+      LEFT JOIN boarding b ON b.ticket_no = c.ticket_no AND b.coupon_no = c.coupon_no
+     WHERE s.flight_id = #{flightId} AND (r.status &lt;&gt; 'CANCELLED' OR c.status = 'FLWN')
+     ORDER BY p.last_name, p.first_name, r.id, p.passenger_no
+  </select>
+
+  <!-- 비싼 등급부터. 결항한 편은 남은 좌석을 0으로 만들어 두었으므로, 나간 좌석을 정원에서 빼지 않고 예약에서 센다. -->
+  <select id="classes" resultType="study.air.desk.FlightSheet$Line">
+    SELECT i.booking_class, b.name AS brand, i.capacity, CASE i.closed WHEN 0 THEN i.capacity - i.available ELSE w.booked END AS booked, i.available AS left,
+           w.waiting, i.amount
+      FROM inventory i
+      JOIN fare_brand b ON b.booking_class = i.booking_class
+     OUTER APPLY (SELECT NVL(SUM(CASE WHEN p.status IN ('HELD', 'TICKETING', 'TICKETED') THEN s.seats END), 0) AS booked,
+                         NVL(SUM(CASE p.status WHEN 'WAITLISTED' THEN s.seats END), 0) AS waiting
+                    FROM pnr_segment s JOIN pnr p ON p.id = s.pnr_id
+                   WHERE s.flight_id = i.flight_id AND s.booking_class = i.booking_class) w
+     WHERE i.flight_id = #{flightId}
+     ORDER BY b.ticketing_minutes DESC, i.booking_class
+  </select>
+
+  <update id="setClass">
+    UPDATE inventory SET available = available + #{capacity} - capacity, capacity = #{capacity}, amount = #{amount}
+     WHERE flight_id = #{flightId} AND booking_class = #{bookingClass} AND closed = 0
+  </update>
+
+  <!-- ==================== 특가 ==================== -->
+  <select id="candidates" resultType="study.air.desk.SalePlan$Candidate">
+    SELECT f.id AS flight_id, f.flight_no, f.departure_at, (SELECT SUM(i.available) FROM inventory i WHERE i.flight_id = f.id) AS left,
+           (SELECT MIN(s.name) FROM sale_item i JOIN sale s ON s.id = i.sale_id WHERE i.flight_id = f.id AND s.closes_at &gt; #{now}) AS on_sale
+      FROM flight f
+     WHERE f.origin = #{origin} AND f.destination = #{destination} AND f.departure_at &gt;= #{from} AND f.departure_at &lt; #{to}
+       AND f.cancelled_at IS NULL
+     ORDER BY f.departure_at, f.id
+  </select>
+
+  <select id="onSale" resultType="long">
+    SELECT i.flight_id FROM sale_item i JOIN sale s ON s.id = i.sale_id
+     WHERE i.booking_class = #{bookingClass} AND s.closes_at &gt; #{now}
+       AND i.flight_id IN <foreach collection="flightIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
+  <!-- 특가가 열려 있는 동안 잡혀 지금도 살아 있는 좌석만 판 것으로 센다. 닫은 시각은 초 아래를 버리고 적으므로 1초 여유를 둔다. -->
+  <select id="sales" resultType="study.air.desk.SalePlan$Row">
+    SELECT s.id, s.name, s.opens_at, s.closes_at, s.admit_limit, n.flights, n.sold, n.left
+      FROM (SELECT * FROM sale ORDER BY id DESC FETCH FIRST #{most} ROWS ONLY) s
+     OUTER APPLY (SELECT COUNT(*) AS flights, NVL(SUM(v.available), 0) AS left,
+                         NVL(SUM((SELECT SUM(g.seats) FROM pnr_segment g JOIN pnr p ON p.id = g.pnr_id
+                                   WHERE g.flight_id = i.flight_id AND g.booking_class = i.booking_class AND p.status IN ('HELD', 'TICKETING', 'TICKETED')
+                                     AND p.created_at &gt;= s.opens_at AND p.created_at &lt;= s.closes_at + INTERVAL '1' SECOND)), 0) AS sold
+                    FROM sale_item i JOIN inventory v ON v.flight_id = i.flight_id AND v.booking_class = i.booking_class
+                   WHERE i.sale_id = s.id) n
+     ORDER BY s.id DESC
+  </select>
+
+  <!-- 연 지 1초도 지나지 않아 닫아도 여는 시각보다는 뒤여야 한다. -->
+  <update id="closeSale">
+    UPDATE sale SET closes_at = GREATEST(#{now}, opens_at + INTERVAL '1' SECOND) WHERE id = #{id}
+  </update>
+
+  <delete id="dropSaleItems">DELETE FROM sale_item WHERE sale_id = #{id}</delete>
+
+  <delete id="dropSale">DELETE FROM sale WHERE id = #{id}</delete>
+</mapper>

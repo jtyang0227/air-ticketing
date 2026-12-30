@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>예약 찾기 - ZX항공 직원</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main class="wrap">
+  <h1>예약 찾기</h1>
+  <form id="search" class="fields search">
+    <label class="field"><span>예약번호, 항공권 번호, 연락처, 영문 이름</span><input name="q" required maxlength="90" autocomplete="off" spellcheck="false"></label>
+    <label class="field"><span>떠나는 날</span><select name="date"></select></label>
+    <div><button class="button">찾기</button></div>
+  </form>
+  <p class="soft small" style="margin-top: 8px">이름과 연락처 끝 네 자리는 고른 날에 떠나는 편에서만 찾습니다. 다른 번호는 모든 날에서 찾습니다.</p>
+  <p id="message" class="error" role="alert"></p>
+  <div id="found" aria-live="polite"></div>
+  <div id="booking" aria-live="polite"></div>
+</main>
+<script type="module" src="desk-find.js"></script>
+</body>
+</html>

@@ -2,6 +2,7 @@ package study.air;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
@@ -21,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import study.air.common.WorkQueue;
 import study.air.flight.SeatClass;
+import study.air.payment.Payment;
 import study.air.payment.PaymentCompany;
 import study.air.pnr.BookingRequest;
 import study.air.pnr.Pnr;
@@ -378,6 +380,23 @@ class TicketTest extends AirTest {
 
         assertThat(outcome).containsOnly("OK");
         assertThat(available(a, "Y")).isEqualTo(25);
+    }
+
+    @Test
+    void 확인증의_결제_내역에는_실제로_오간_돈만_나오고_이름이_맞아야_준다() {
+        Pnr held = book("Y", 9);
+        assertCode("PAYMENT_FAILED", () -> pay(held, DECLINED, "key-00000001"));
+        pay(held, GOOD, "key-00000002");
+        clock.forward(Duration.ofDays(1));
+        long back = held.total() - 1_000;   // 발권 수수료는 돌려주지 않는다
+        tickets.refund(held.locator(), "HONG", back);
+
+        assertThat(tickets.payments(held.locator().toLowerCase(), "hong"))
+                .extracting(Payment.Line::type, Payment.Line::purpose, Payment.Line::amount, Payment.Line::status, Payment.Line::cardLast4)
+                .containsExactly(tuple(Payment.Type.APPROVE, Payment.Purpose.ISSUE, held.total(), Payment.Status.DONE, "0001"),
+                        tuple(Payment.Type.CANCEL, Payment.Purpose.REFUND, back, Payment.Status.DONE, "0001"));
+        assertCode("PNR_NOT_FOUND", () -> tickets.payments(held.locator(), "KIM"));
+        assertCode("PNR_NOT_FOUND", () -> tickets.payments("ZZZZZZ", "HONG"));
     }
 
     // ---------- 도구 ----------

@@ -21,6 +21,11 @@ public enum PassengerType {
         return seated;
     }
 
+    /** 이 나이가 되기 전까지다. */
+    public int below() {
+        return below;
+    }
+
     /** 나이는 예약하는 날이 아니라 출발하는 날로 따진다. */
     public boolean fits(LocalDate birthDate, LocalDate departure) {
         int age = Period.between(birthDate, departure).getYears();

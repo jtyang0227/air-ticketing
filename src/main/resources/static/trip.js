@@ -1,5 +1,5 @@
 import { boarding, coupons, opened } from './checkin.js';
-import { AIRPORT, ITEM, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, shortDay, sub, won } from './common.js';
+import { AIRPORT, COUPON, ITEM, TICKET, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, shortDay, sub, ticketNumber, won } from './common.js';
 import { cards, cardToken } from './pay.js';
 
 header();
@@ -159,11 +159,6 @@ async function reissue(segment, f, c) {
 
 // ---------- 탈 사람과 항공권 ----------
 
-const TICKET = { ISSUED: '쓸 수 있음', EXCHANGED: '새 항공권으로 바꿈', VOID: '무효', REFUNDED: '환불함' };
-const COUPON = { OPEN: '타기 전', CKIN: '탑승 수속함', LFTD: '탑승함', FLWN: '탑승함', VOID: '무효', RFND: '환불함', EXCH: '바꿈' };
-
-const number = no => make('span', { class: 'whole' }, `${no.slice(0, 3)}-${no.slice(3)}`);
-
 function people() {
   const ticketed = trip.tickets.length > 0;
   return make('section', {}, make('h2', {}, ticketed ? '항공권' : '탈 사람'), make('table', {},
@@ -172,9 +167,9 @@ function people() {
       const name = make('td', {}, `${p.lastName} ${p.firstName}`, sub(TYPE[p.type]));
       const tickets = trip.tickets.filter(t => t.passengerNo === p.passengerNo);
       return tickets.length ? tickets.map((t, i) => make('tr', { class: t.status === 'ISSUED' ? null : 'old' }, i ? make('td') : name,
-        make('td', { class: 'num' }, number(t.ticketNo), t.originalNo && sub('처음 번호 ', number(t.originalNo))),
+        make('td', { class: 'num' }, ticketNumber(t.ticketNo), t.originalNo && sub('처음 번호 ', ticketNumber(t.originalNo))),
         make('td', {}, TICKET[t.status] ?? t.status, t.status === 'ISSUED' && sub(t.coupons.map(c => `${c.flightNo} ${COUPON[c.status] ?? c.status}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', '))))) : make('tr', {}, name);
-    }))));
+    }))), trip.tickets.some(t => t.status === 'ISSUED') && make('p', { style: 'margin-top: 16px' }, make('a', { href: 'receipt.html' }, 'e-티켓 확인증 보기')));
 }
 
 // ---------- 돈 ----------
