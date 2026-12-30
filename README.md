@@ -2,7 +2,7 @@
 
 특가가 열려 손님이 한꺼번에 몰려도 좌석을 두 번 팔지 않고, 결제 회사의 답이 사라져도 돈과 항공권이 어긋나지 않는 예약 시스템을 만들어 보았다. 항공권 한 장이 검색에서 발권, 탑승, 환불, 하루 정산까지 어떻게 이어지는지 알고 싶어서 시작한 개인 공부 프로젝트다.
 
-**[체험판 열기](https://jtyang0227.github.io/air-ticketing/)** 설치하지 않고 브라우저에서 왕복 예약, 결제와 환불, 특가 줄서기, 탑승권을 손님으로, 예약 찾기와 특가 만들기, 결항 처리, 하루 정산을 직원으로 눌러 볼 수 있다.
+**[체험판 열기](https://jtyang0227.github.io/air-ticketing/)** 설치하지 않고 브라우저에서 왕복 예약, 결제와 환불, 수하물과 자리 고르기, 특가 줄서기, 탑승권을 손님으로, 예약 찾기와 특가 만들기, 결항 처리, 하루 정산을 직원으로 눌러 볼 수 있다.
 
 ![가는 날과 오는 날을 고르는 예약 화면](docs/images/book.png)
 
@@ -35,6 +35,7 @@ ZX항공은 지어낸 회사다. 실제 항공사나 예약 시스템 회사와 
 | 좌석 잡기, 발권 시한, 취소표 대기 | 예약 `/` | `pnr` | `BookingTest`, `TimeLimitTest` |
 | 특가 대기열 | 특가 `/sale.html` | `sale`, `redis/*.lua` | `SaleTest` |
 | 결제, 발권, 무효, 환불, 재발행, e-티켓 확인증 | 내 예약 `/trip.html` | `ticket`, `payment` | `TicketTest`, `StalePaymentTest` |
+| [수하물과 자리 더 팔기](docs/부가서비스.md) | 내 예약에서 `/extra.html` | `ticket`, `boarding` | `ExtrasTest` |
 | 결항과 지연, 손님 옮기기, 문자 | 운항 조회 `/status.html`, 직원의 운항 `/desk.html` | `disruption`, `notice` | `DisruptionTest` |
 | [자리 고르기, 탑승권, 탑승구](docs/탑승-수속.md) | 내 예약, 탑승구 `/gate.html` | `boarding` | `BoardingTest` |
 | 직원이 예약과 그동안 있었던 일을 찾기, 좌석과 운임 바꾸기, 특가 만들기 | 직원의 예약 찾기 `/desk-find.html`, 특가 `/desk-sale.html` | `desk` | `LookupTest`, `SeatControlTest`, `SalePlanTest` |
@@ -45,7 +46,7 @@ ZX항공은 지어낸 회사다. 실제 항공사나 예약 시스템 회사와 
 
 ## 어떻게 만들었나
 
-Java 21, Spring Boot 4.1, MyBatis, Oracle AI Database 26ai Free, Redis 7.2를 썼고, 화면은 만드는 도구 없이 HTML, CSS, 자바스크립트로 그렸다. 시험 200개는 흉내 낸 데이터베이스가 아니라 진짜 Oracle과 Redis에서 돈다.
+Java 21, Spring Boot 4.1, MyBatis, Oracle AI Database 26ai Free, Redis 7.2를 썼고, 화면은 만드는 도구 없이 HTML, CSS, 자바스크립트로 그렸다. 시험 219개는 흉내 낸 데이터베이스가 아니라 진짜 Oracle과 Redis에서 돈다.
 
 항공 규칙은 지어내지 않고 공개된 예약 시스템 명세, 국토교통부 고시, 국내 항공사 약관에서 가져왔다. 규칙마다 원문 문장과 출처를 적은 [노트 79개](src/main/resources/knowledge)를 만들었고, 인용한 문장이 정말 원문에 있는지 시험이 확인한다.
 
@@ -68,7 +69,7 @@ DB를 처음부터 다시 만들려면 `docker compose down -v` 뒤에 다시 �
 ## 아직 없는 것
 
 - 로그인. 서버가 내 컴퓨터(127.0.0.1)에서만 열리고, 직원 화면도 그대로 보인다.
-- 수하물, 공항 카운터와 키오스크.
+- 공항 카운터와 키오스크, 맡긴 짐을 싣고 내리는 일.
 - 비행기와 승무원 배정. 무엇을 결항할지는 밖에서 정해 준다고 보았다.
 - 다른 항공사와 함께 파는 표, 여러 나라의 돈, 돈을 받는 자리.
 - 카드 회사의 수수료와 입금, 부가가치세, 회계 시스템으로 보내는 일.

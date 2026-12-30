@@ -120,16 +120,18 @@ class ExtrasTest extends AirTest {
         assertThat(seat(checkIn.checkIn(paid.locator(), "HONG", 1, List.of(new CheckIn.Wish(4, null)), false), 4)).isEqualTo("8A");
     }
 
+    /** 많은 손님이 한 자리에 몰리면 서버 안의 줄이 차례를 세워 주어 겹치는 순간이 드물다. 두 명씩 열두 자리를 다투게 해야 겹친다. */
     @Test
     void 두_손님이_한_자리를_함께_사도_한_명만_사고_돈도_한_명만_낸다() throws Exception {
-        List<Pnr> guests = IntStream.range(0, 20).mapToObj(i -> ticketed(List.of(seg(go, "Y")), adult())).toList();
+        List<Pnr> guests = IntStream.range(0, 24).mapToObj(i -> ticketed(List.of(seg(go, "Y")), adult())).toList();
         int before = count("pg_transaction");
 
-        List<String> outcome = together(20, i -> buy(guests.get(i), 3_000, new Wish(1, 1, null, "10A")));
-
-        assertThat(outcome).filteredOn("OK"::equals).hasSize(1);
-        assertThat(outcome).filteredOn("SEAT_TAKEN"::equals).hasSize(19);
-        assertThat(count("pg_transaction")).isEqualTo(before + 1);
+        for (int i = 0; i < 12; i++) {
+            List<Pnr> two = guests.subList(2 * i, 2 * i + 2);
+            String seat = "" + (10 + i / 6) + (char) ('A' + i % 6);
+            assertThat(together(2, n -> buy(two.get(n), 3_000, new Wish(1, 1, null, seat)))).containsExactlyInAnyOrder("OK", "SEAT_TAKEN");
+        }
+        assertThat(count("pg_transaction")).isEqualTo(before + 12);
     }
 
     @Test
