@@ -49,6 +49,8 @@ function byKind(list, ...parts) {
   const kinds = [...new Set(list.map(x => x.kind))].sort();
   return kinds.map(kind => ({ kind, ...Object.fromEntries(parts.map(part => [part, add(list.filter(x => x.kind === kind), x => x[part] ?? 1)])) }));
 }
+/** 부가서비스처럼 팔기도 하고 되돌리기도 하는 것은 받은 돈과 돌려준 돈을 따로 센다. */
+const soldBy = list => [true, false].flatMap(come => byKind(list.filter(x => x.amount >= 0 === come), 'count', 'amount')).sort((a, b) => a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0);
 
 const totals = list => {
   const [come, back] = [list.filter(x => x.amount > 0), list.filter(x => x.amount < 0)];
@@ -66,7 +68,7 @@ export function settlement(day) {
   const earned = closedAt(day) ? earnings(day, sales) : [];
   const yesterday = addDays(today(), -1);
   return {
-    date: day, paid: totals([...known, ...ours.map(signed)]), company: totals([...known, ...theirs.map(signed)]), sold: byKind(sold, 'count', 'amount'),
+    date: day, paid: totals([...known, ...ours.map(signed)]), company: totals([...known, ...theirs.map(signed)]), sold: soldBy(sold),
     held: { before: held, earned: byKind(earned, 'count', 'amount', 'airport'), after: held + add(sold, x => x.amount) - add(earned, x => x.amount + x.airport) },
     differences: [...new Set([...ours, ...theirs])].map(different).filter(Boolean), closedAt: closedAt(day), openFrom: closedAt(yesterday) ? today() : yesterday,
   };

@@ -2,7 +2,7 @@
 import { store } from './storage.js';
 import { daysBetween, dayOf, iso, ms } from './time.js';
 
-const NAME = 'zx-trial-2';     // 기록의 모양이 달라지면 숫자를 올린다. 그러면 옛 기록을 읽다가 멈추지 않는다
+const NAME = 'zx-trial-3';     // 기록의 모양이 달라지면 숫자를 올린다. 그러면 옛 기록을 읽다가 멈추지 않는다
 const KEEP_DAYS = 3;   // 이보다 오래 지났으면 처음부터 다시 시작한다. 시간표가 그만큼 흘러가 빈 비행기만 남기 때문이다
 
 /** 시간표와 이미 타고 있던 손님은 날짜에서 바로 계산하므로 여기에는 그 뒤로 달라진 것만 있다. */

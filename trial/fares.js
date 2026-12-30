@@ -6,9 +6,9 @@ import { dayOf, daysBetween } from './time.js';
 
 /** 출발까지 남은 날이 이만큼 이상일 때의 규정. -1은 출발한 뒤다. */
 export const BRANDS = {
-  Y: { basis: 'YFLEX', name: '일반', childPercent: 75, minutes: 1440, refund: [[7, 0], [0, 5000], [-1, 15000]], change: [[0, 0], [-1, 10000]] },
-  M: { basis: 'MSAVE', name: '할인', childPercent: 75, minutes: 180, refund: [[7, 5000], [0, 15000], [-1, null]], change: [[0, 10000], [-1, null]] },
-  K: { basis: 'KSALE', name: '특가', childPercent: 100, minutes: 10, refund: [[-1, null]], change: [[-1, null]] },
+  Y: { basis: 'YFLEX', name: '일반', childPercent: 75, minutes: 1440, bagKg: 15, refund: [[7, 0], [0, 5000], [-1, 15000]], change: [[0, 0], [-1, 10000]] },
+  M: { basis: 'MSAVE', name: '할인', childPercent: 75, minutes: 180, bagKg: 15, refund: [[7, 5000], [0, 15000], [-1, null]], change: [[0, 10000], [-1, null]] },
+  K: { basis: 'KSALE', name: '특가', childPercent: 100, minutes: 10, bagKg: 0, refund: [[-1, null]], change: [[-1, null]] },
 };
 const byBasis = Object.fromEntries(Object.values(BRANDS).map(b => [b.basis, b]));
 
@@ -19,6 +19,8 @@ export const SURCHARGES = [
 ];
 const WHO = { ADULT: 'adult', CHILD: 'child', HELD_INFANT: 'infant' };
 export const seated = type => type !== 'HELD_INFANT';
+/** 따로 산 위탁 수하물(XB)과 자리(ST). */
+export const isExtra = i => i.code === 'XB' || i.code === 'ST';
 export const sum = items => items.reduce((total, i) => total + i.amount, 0);
 const KINDS = ['FARE', 'TAX', 'FEE'];
 /** 예약에 적어 둘 때의 순서. 승객, 구간, 운임 다음에 세금과 수수료. */
@@ -50,7 +52,10 @@ export function quote(types, seats) {
   return { total: sum(items), items, ticketingMinutes: Math.min(...seats.map(seat => BRANDS[seat.bookingClass].minutes)) };
 }
 
-/** 한 구간을 다른 편으로 바꿀 때의 새 값. 예매수수료는 다시 받지 않고, 변경 수수료를 더한다. */
+/** 산 자리는 그 편에만 있으므로, 편을 바꾸면 값에서 뺀다. 산 수하물은 손님을 따라간다. */
+export const withoutSeat = (items, segmentNo) => items.filter(i => i.code !== 'ST' || i.segmentNo !== segmentNo);
+
+/** 한 구간을 다른 편으로 바꿀 때의 새 값. 예매수수료와 산 수하물은 그대로 두고, 변경 수수료를 더한다. */
 export function requote(old, types, segmentNo, to, changeFee) {
   const kept = old.filter(i => i.segmentNo !== segmentNo || (i.kind === 'FEE' && i.code !== 'CP'));
   const fees = types.map((type, i) => {
@@ -66,7 +71,7 @@ export function conditions() {
     when: from > 0 ? `출발 ${from}일 전까지` : from === 0 ? (i ? `출발 ${rules[i - 1][0] - 1}일 전부터 출발할 때까지` : '출발할 때까지') : i ? '출발한 뒤' : '언제나',
     allowed: fee !== null, fee: fee ?? 0,
   }));
-  const products = Object.entries(BRANDS).map(([bookingClass, b]) => ({ bookingClass, name: b.name, childPercent: b.childPercent, payWithinMinutes: b.minutes, refund: lines(b.refund), change: lines(b.change) }));
+  const products = Object.entries(BRANDS).map(([bookingClass, b]) => ({ bookingClass, name: b.name, childPercent: b.childPercent, payWithinMinutes: b.minutes, bagKg: b.bagKg, refund: lines(b.refund), change: lines(b.change) }));
   return { products, surcharges: SURCHARGES };
 }
 

@@ -1,5 +1,6 @@
 // 직원 화면이 쓰는 주소. 진짜 서버의 desk 패키지다.
 import { byTime, offer, view } from './bookings.js';
+import { named, sorted } from './extras.js';
 import { BRANDS } from './fares.js';
 import { SALES_CLOSE, available, existing, flight, flightsOn, guestAt, guests, leaves } from './flights.js';
 import { PHONE } from './practice.js';
@@ -65,6 +66,9 @@ function history(p) {
     else tell(doneAt, 3, status === 'DONE' ? `${card} 받았습니다.` : status === 'FAILED' ? `카드 결제 ${comma(amount)}원이 되지 않았습니다. ${reason}` : `카드 결제 ${comma(amount)}원의 결과를 기다리고 있습니다.`);
   }
   each(p.tickets, t => t.fareNo, list => tell(list[0].issuedAt, 4, `항공권 ${list.length}장${list[0].originalNo ? '을 새 번호로 다시 냈습니다.' : '이 나왔습니다.'}`));
+  const extras = sorted(p.extras.filter(e => e.issuedAt)), all = list => list.map(e => named(p, e)).join(', ');
+  each(extras, e => e.soldWith, list => tell(list[0].issuedAt, 5, `부가서비스를 샀습니다. ${all(list)}.`));
+  each(extras.filter(e => e.returnedAt), e => e.returnedAt, list => tell(list[0].returnedAt, 5, `부가서비스를 되돌렸습니다. ${all(list)}.`));
   p.troubles.toReversed().forEach(t => tell(t.toldAt, 5, `문자를 보냈습니다. ${t.message}`));
   const seats = p.tickets.flatMap(t => t.coupons).filter(c => c.seat).map(c => ({ ...c.seat, flightNo: flight(c.flightId).flightNo, flightId: c.flightId }));
   const last = (list, key) => list.map(x => x[key]).sort().at(-1);
@@ -84,8 +88,9 @@ export function boarders(flightId) {
   return byTime().flatMap(p => p.segments.flatMap((x, i) => x.flightId !== flightId ? [] : p.passengers.flatMap(who => {
     const coupon = p.tickets.filter(t => t.passengerNo === who.passengerNo).flatMap(t => t.coupons).find(c => c.segmentNo === i + 1 && ['OPEN', 'CKIN', 'LFTD', 'FLWN'].includes(c.status));
     if (p.status === 'CANCELLED' && coupon?.status !== 'FLWN') return [];
-    return [{ who, row: { locator: p.locator, status: p.status, type: who.type, name: nameOf(who), bookingClass: x.bookingClass, seatNo: coupon?.seat?.seatNo ?? null,
-      boarded: ['LFTD', 'FLWN'].includes(coupon?.status), phone: p.contactPhone } }];
+    const extras = p.extras.filter(e => e.passengerNo === who.passengerNo && e.segmentNo === i + 1 && e.status === 'ISSUED');
+    return [{ who, row: { locator: p.locator, status: p.status, type: who.type, name: nameOf(who), bookingClass: x.bookingClass, boughtSeat: extras.find(e => e.seatNo)?.seatNo ?? null, seatNo: coupon?.seat?.seatNo ?? null,
+      boarded: ['LFTD', 'FLWN'].includes(coupon?.status), bagKg: who.type === 'HELD_INFANT' ? 0 : BRANDS[x.bookingClass].bagKg + add(extras, e => e.kg ?? 0), phone: p.contactPhone } }];
   }))).sort((a, b) => compare(a.who.lastName, b.who.lastName) || compare(a.who.firstName, b.who.firstName)).map(x => x.row);
 }
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;

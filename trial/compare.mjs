@@ -103,6 +103,9 @@ const ask = (name, id, path, more) => step(name, 'GET', v => `/pnrs/${v[id]}${ty
 const staff = (name, id) => step(name, 'GET', v => `/desk/pnrs/${v[id]}`, { see: r => ({ ...r, history: r.history.map(x => x.text).sort() }) });
 const pay = (name, id, card = '0001', more = {}) => act(name, id, '/payment', v => ({ total: v[`${id}Total`], cardToken: `practice-card-${card}` }), { headers: () => key(), ...more });
 
+/** 같은 편에 다른 예약도 있으므로 여기서 만든 예약만 고른다. */
+const mine = (p, ...ids) => sides.some(({ v }) => ids.some(id => v[id] === p.locator));
+
 async function finding() {
   await step('운임 규정', 'GET', '/fare-rules');
   await step('이용 안내의 숫자', 'GET', '/guide');
@@ -212,6 +215,62 @@ async function ticketing() {
   await act('단체 예약 취소', 'e', '/cancel');
 }
 
+/** 따로 사는 수하물과 자리. 줄마다 승객, 구간, 무게, 자리다. */
+const wish = ([passengerNo, segmentNo, bagKg = null, seatNo = null]) => ({ passengerNo, segmentNo, bagKg, seatNo });
+const buy = (name, id, wishes, expectedTotal, { card = '0001', helpsAtExit = false, ...more } = {}) =>
+  act(name, id, '/extras', () => ({ items: wishes.map(wish), helpsAtExit, expectedTotal, cardToken: `practice-card-${card}` }), { headers: () => key(), ...more });
+
+async function extras() {
+  await book('수하물과 자리를 더할 왕복', 'u', v => [seg(v.bagOut, 'Y'), seg(v.bagBack, 'M')], FAMILY);
+  await buy('결제 전에 수하물 사기', 'u', [[1, 1, 5]], 8000);
+  await pay('왕복 결제', 'u');
+  await buy('없는 구간의 수하물', 'u', [[1, 3, 5]], 8000);
+  await buy('안고 타는 유아의 수하물', 'u', [[4, 1, 5]], 8000);
+  await buy('한 승객의 같은 구간을 두 번', 'u', [[1, 1, 5], [1, 1, null, '9A']], 11000);
+  await buy('아무것도 고르지 않기', 'u', [[1, 1]], 0);
+  await buy('5kg씩이 아닌 수하물', 'u', [[1, 1, 7]], 8000);
+  await buy('한 번에 25kg', 'u', [[1, 1, 25]], 40000);
+  await buy('이 비행기에 없는 자리', 'u', [[1, 1, null, '40A']], 3000);
+  await buy('어린이를 비상구 옆에', 'u', [[3, 1, null, '8A']], 10000, { helpsAtExit: true });
+  await buy('유아를 안고 비상구 옆에', 'u', [[1, 1, null, '8A']], 10000, { helpsAtExit: true });
+  await buy('돕겠다고 하지 않고 비상구 옆에', 'u', [[2, 1, null, '8A']], 10000);
+  await buy('두 사람이 같은 자리를', 'u', [[1, 1, null, '2A'], [2, 1, null, '2A']], 14000);
+  await buy('본 값과 다른 값', 'u', [[1, 1, 5]], 7000);
+  const chosen = [[3, 2, 5, '11C'], [1, 1, 10, '2A'], [2, 1, null, '8A']], all = 11000 + 23000 + 10000;
+  await buy('카드사가 거절', 'u', chosen, all, { card: '0002', helpsAtExit: true });
+  await read('거절된 뒤에도 그대로인 예약', 'u');
+  sides.forEach(({ v }) => { v.buyKey = key()['Idempotency-Key']; });
+  const same = { headers: v => ({ 'Idempotency-Key': v.buyKey }), helpsAtExit: true };
+  await buy('수하물과 자리 사기', 'u', chosen, all, { ...same, keep: (v, r) => { [v.bag, v.front] = ['BAG', 'SEAT'].map(kind => r.extras.find(e => e.kind === kind).docNo); } });
+  await buy('같은 키로 다시 사기', 'u', chosen, all, same);
+  await buy('같은 키로 다른 금액', 'u', chosen, 1, same);
+  await ask('산 자리가 보이는 좌석표', 'u', '/segments/1/seats', { see: r => ({ ...r, taken: r.taken.filter(no => ['2A', '8A'].includes(no)).sort() }) });
+  await buy('자리를 산 사람이 또 자리를', 'u', [[1, 1, null, '3A']], 7000);
+  await buy('모두 더해 20kg을 넘기기', 'u', [[1, 1, 15]], 24000);
+  await book('같은 편의 다른 예약', 'w', v => [seg(v.bagOut, 'M')], ME);
+  await pay('다른 예약 결제', 'w');
+  await buy('남이 산 자리', 'w', [[1, 1, null, '2A']], 7000);
+  await ask('수하물과 자리까지 무효로 돌려받을 돈', 'u', '/void');
+  await ask('수하물과 자리까지 환불로 돌려받을 돈', 'u', '/refund');
+  await step('산 것이 보이는 승객 명단', 'GET', v => `/desk/flights/${v.bagOut}/passengers`, { see: list => list.filter(p => mine(p, 'u', 'w')) });
+  const give = (name, id, docNo) => step(name, 'POST', v => `/pnrs/${v[id]}/extras/${docNo(v)}/cancel`, { body: () => ({ lastName: 'KIM' }) });
+  await give('산 자리만 취소하기', 'u', v => v.front);
+  await give('이미 취소한 것을 다시', 'u', v => v.front);
+  await give('다른 예약의 번호로 취소하기', 'w', v => v.bag);
+  await buy('취소한 자리를 다른 손님이', 'w', [[1, 1, null, '2A']], 7000);
+  await act('부가서비스까지 무효', 'w', '/void');
+  await staff('무효로 한 예약의 부가서비스', 'w');
+  await buy('취소한 뒤 다른 자리', 'u', [[1, 1, null, '12F']], 3000);
+  const to = v => ({ flightId: v.out2, bookingClass: 'Y' });
+  await ask('자리를 산 구간을 바꿀 때 낼 돈', 'u', v => `/segments/1/reissue?lastName=KIM&flightId=${v.out2}&bookingClass=Y`, { keep: (v, r) => { v.uCharge = r.charge; } });
+  await act('자리를 산 구간 바꾸기', 'u', '/segments/1/reissue', v => ({ ...to(v), expectedCharge: v.uCharge, cardToken: 'practice-card-0001' }), { headers: () => key() });
+  await ask('바꾼 뒤 환불로 돌려받을 돈', 'u', '/refund', { keep: (v, r) => { v.uRefund = r.total; } });
+  await sleep(1100);   // 같은 초에 되돌린 것은 이력에서 한 줄로 묶인다
+  await act('부가서비스까지 환불', 'u', '/refund', v => ({ expectedRefund: v.uRefund }));
+  await ask('부가서비스까지 오간 돈', 'u', '/payments');
+  await staff('사고 바꾸고 환불한 예약에 있었던 일', 'u');
+}
+
 /** 답이 오지 않은 결제. 30초가 지나면 결제 회사에 다시 물어 끝낸다. */
 async function unanswered() {
   for (const [id, card] of [['paid3', '0003'], ['paid4', '0004']]) {
@@ -219,15 +278,21 @@ async function unanswered() {
     await pay(`답이 없는 결제(${card})`, id, card);
     await act(`답을 기다리는 예약 취소(${card})`, id, '/cancel');
     await ask(`답을 기다리는 예약 무효(${card})`, id, '/void');
+    await book(`수하물 결제에 답이 없을(${card}) 예약`, `more${card}`, v => [seg(v.bagOut, 'M')], ME);
+    await pay('그 예약 결제', `more${card}`);
+    await buy(`답이 없는 수하물 결제(${card})`, `more${card}`, [[1, 1, 5, card === '0003' ? '14A' : '14B']], 11000, { card });
+    await buy(`답을 기다리는 사이에 또 사기(${card})`, `more${card}`, [[1, 1, 5]], 8000);
   }
-  for (const id of ['paid3', 'paid4']) {
+  for (const id of ['paid3', 'paid4', 'more0003', 'more0004']) {
     for (let tries = 0; tries < 90; tries++) {
       const now = await Promise.all(sides.map(({ v, call }) => call('GET', `/pnrs/${v[id]}?lastName=KIM`, {})));
       if (now.every(r => r.body.status !== 'TICKETING')) break;
       await sleep(1000);
     }
-    await read(`답이 없던 결제가 끝난 뒤(${id === 'paid3' ? '승인' : '승인 안 됨'})`, id, { skip: ['issuedAt'] });
+    await read(`답이 없던 결제가 끝난 뒤(${id.endsWith('3') ? '승인' : '승인 안 됨'})`, id, { skip: ['issuedAt'] });
   }
+  await ask('승인되지 않아 다시 나온 자리', 'more0004', '/segments/1/seats', { see: r => r.taken.filter(no => no.startsWith('14')) });
+  await act('승인된 예약을 부가서비스까지 무효', 'more0003', '/void');
 }
 
 async function waiting() {
@@ -249,6 +314,7 @@ async function boarding() {
   const sit = (name, id, body, more) => act(name, id, '/segments/1/check-in', body, more);
   await sit('결제 전에 수속', 'h', seats([1, null]));
   await pay('곧 떠나는 편 결제', 'h');
+  await buy('수속이 열린 뒤에 자리 사기', 'h', [[1, 1, 5]], 8000);
   await ask('좌석표', 'h', '/segments/1/seats', { keep: (v, r) => { v.map = r; } });
   await ask('없는 구간의 좌석표', 'h', '/segments/7/seats');
   const all = Array.from({ length: Math.floor(real.v.map.capacity / 6) }, (_, i) => i + 1).filter(row => row !== real.v.map.exitRow).flatMap(row => ['A', 'B', 'C', 'D', 'E', 'F'].map(c => row + c));
@@ -279,7 +345,7 @@ async function boarding() {
   await scan('탑승', v => v.pass);
   await scan('같은 탑승권을 다시', v => v.pass);
   await staff('탄 예약에 있었던 일', 'h');
-  await step('승객 명단', 'GET', v => `/desk/flights/${v.soon}/passengers`, { see: list => list.filter(p => p.name.startsWith('KIM ') && p.phone === '010-0000-0000' && p.seatNo) });
+  await step('승객 명단', 'GET', v => `/desk/flights/${v.soon}/passengers`, { see: list => list.filter(p => mine(p, 'h') && p.seatNo) });
   await sit('탄 뒤에 자리 바꾸기', 'h', seats([1, free[3]]));
   await act('탄 뒤에 수속 취소', 'h', '/segments/1/check-in/undo');
   await sit('앞자리부터 맡기기', 'i', seats([1, null]), { skip: ['seatNo'] });
@@ -295,6 +361,7 @@ async function disruption() {
   const settled = async () => { for (let i = 0; i < 60; i++) { await sleep(500); if ((await Promise.all(sides.map(({ v, call }) => call('GET', `/operations/${v.lostDay}`, {})))).every(r => r.body.flights.every(f => !f.remaining))) return; } };
   await book('결항할 편에 이어지는 왕복', 'k', v => [seg(v.lost, 'Y'), seg(v.lostBack, 'Y')], WE);
   await pay('왕복 결제', 'k');
+  await buy('결항할 편과 오는 편의 수하물과 자리', 'k', [[1, 1, 5, '1A'], [2, 2, null, '12B']], 18000);
   await book('결항할 편의 결제 전 예약', 'l', v => [seg(v.lost, 'M')], ME);
   await tell('20분 지연', 'delay', { minutes: 20 });
   await tell('같은 지연을 다시', 'delay', { minutes: 20 });
@@ -337,6 +404,14 @@ async function sale() {
   await step('둘째 손님의 차례', 'GET', v => `/sales/${v.sale}/line/${v.second}`);
   await step('모르는 표', 'GET', v => `/sales/${v.sale}/line/${crypto.randomUUID()}`);
   await act('특가 예약 취소', 'm', '/cancel', undefined, { skip });
+}
+
+/** 모두 끝난 뒤의 오늘 정산. 두 쪽의 금액은 다르지만, 판 기록의 종류와 결제 기록과 맞는지는 같아야 한다. */
+async function closing() {
+  const today = `/settlements/${day(0)}`, same = r => r.sold.reduce((sum, x) => sum + x.amount, 0) === r.paid.approved - r.paid.cancelled;
+  // 결항한 편에서 옮긴 손님의 자리 값은 적어 두었다가 잠시 뒤에 돌려보낸다.
+  for (let tries = 0; tries < 60 && !(await Promise.all(sides.map(({ call }) => call('GET', today, {})))).every(r => same(r.body)); tries++) await sleep(1000);
+  await step('판 기록과 결제 기록 맞추기', 'GET', today, { see: r => ({ kinds: r.sold.map(x => `${x.kind} ${Math.sign(x.amount)}`), same: same(r), differences: r.differences.length }) });
 }
 
 async function office() {
@@ -416,6 +491,8 @@ const n = (Date.parse(out.day) - Date.parse(day(0))) / 86400000;
 real.v.far = trial.v.far = out.day;
 await choose('out2', 'GMP', 'CJU', [n], 'Y', 9, f => hour(f) === 12);
 await choose('back', 'CJU', 'GMP', [n + 1], 'M', 4, f => hour(f) === 14);
+await choose('bagOut', 'GMP', 'CJU', [n], 'Y', 9, f => hour(f) === 18);
+await choose('bagBack', 'CJU', 'GMP', [n + 1], 'M', 9, f => hour(f) === 20);
 await choose('late', 'GMP', 'CJU', [n + 1, n + 2], 'Y', 4, f => f.departureAt > `${day(n + 1)}T15`);
 const cheap = await choose('cheap2', 'GMP', 'CJU', [...FAR, 19, 18, 17, 16, 28], 'K', 4, undefined, true);
 await choose('cheap', 'GMP', 'CJU', FAR, 'K', 1, f => f.flightId !== real.v.cheap2);
@@ -434,6 +511,7 @@ await choose('lostBack2', 'CJU', 'GMP', [l + 1], 'Y', 4, f => hour(f) === 20);
 
 const start = Date.now();
 await finding();
-await Promise.all([booking().then(ticketing), unanswered(), waiting(), boarding(), disruption(), sale(), office(), desk(), agent()]);   // 서로 다른 예약을 쓰므로 함께 돌린다
+await Promise.all([booking().then(ticketing), unanswered(), waiting(), boarding(), disruption(), sale(), office(), desk(), agent(), extras()]);   // 서로 다른 예약을 쓰므로 함께 돌린다
+await closing();
 console.log(`\n요청 ${asked}개를 ${Math.round((Date.now() - start) / 1000)}초 동안 두 쪽에 보냈고, 답이 다른 것은 ${wrong}개입니다.`);
 process.exit(wrong ? 1 : 0);
