@@ -3,29 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>항공편 예약 - ZX항공</title>
+<title>ZX항공</title>
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="data:,">
+<link rel="icon" href="icon.svg">
 </head>
 <body>
 <main class="wrap">
-  <h1>항공편 예약</h1>
-  <div id="search"></div>
-  <button type="button" class="link" id="young">어린이나 유아도 함께 가요</button>
+  <p id="trouble" class="state trouble" hidden></p>
+  <div class="hero sky">
+    <div>
+      <h1 id="offer" class="now num"></h1>
+      <p id="when" class="lead num"></p>
+      <div id="go" class="actions"></div>
+    </div>
+    <div id="map"></div>
+    <p id="live" class="num"></p>
+  </div>
 
-  <section class="panel" aria-labelledby="month-title">
-    <div class="apart"><h2 id="month-title"></h2><p class="small soft" id="month-note"></p></div>
-    <p class="small soft" id="out-name"></p>
-    <div class="strip num" id="month"></div>
-    <p class="small soft" id="back-name"></p>
-  </section>
+  <form id="seek" class="seeker" action="book.html">
+    <div id="search"></div>
+    <button class="button">항공편 찾기</button>
+  </form>
 
-  <p id="changed" class="error" role="alert"></p>
-  <div id="day"></div>
-  <p class="soft small terms" id="terms"></p>
-
-  <section id="chosen" hidden></section>
+  <div class="pair">
+    <section>
+      <h2>노선마다 가장 싼 날</h2>
+      <ul id="cheap" class="list"></ul>
+      <p class="soft small terms">세금과 수수료를 더한 어른 한 명의 편도 값입니다.</p>
+    </section>
+    <section>
+      <div class="apart"><h2>공지사항</h2><a class="link" href="news.html">모두 보기</a></div>
+      <ul id="news" class="list"></ul>
+    </section>
+  </div>
 </main>
-<script type="module" src="book.js"></script>
+<script type="module" src="home.js"></script>
 </body>
 </html>

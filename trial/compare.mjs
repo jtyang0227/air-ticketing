@@ -23,7 +23,7 @@ const sides = [real, trial];
 
 // ---------- 견주기 ----------
 
-const COUNTS = new Set(['bookableSeats', 'waitlist', 'available', 'booked', 'checkedIn', 'ticketed', 'flightId', 'id', 'orderNo', 'sequenceNo', 'taken', 'asked', 'stayMs', 'toldAt', 'left', 'waiting', 'sold']);
+const COUNTS = new Set(['bookableSeats', 'waitlist', 'available', 'booked', 'checkedIn', 'ticketed', 'flightId', 'id', 'orderNo', 'sequenceNo', 'taken', 'asked', 'stayMs', 'toldAt', 'left', 'waiting', 'sold', 'saleId']);
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
 const millis = time => Date.parse(time.slice(0, 23) + 'Z');
 const LOCATOR = /(?<![A-Z0-9])(?=[A-Z2-9]*[A-Z])[A-HJ-NP-Z2-9]{6}(?![A-Z0-9])/g;
@@ -76,7 +76,7 @@ const search = async (side, from, to, date) => (await side.call('GET', `/flights
 async function choose(name, from, to, days, bookingClass, seats, fits = () => true, whole = false) {
   for (const n of days) {
     const [a, b] = await Promise.all(sides.map(side => search(side, from, to, day(n))));
-    const both = a.filter(f => fits(f) && [f, b.find(x => x.flightNo === f.flightNo)].every(x => x && !x.delayMinutes && x.classes.find(c => c.bookingClass === bookingClass)?.bookableSeats >= seats));
+    const both = a.filter(f => fits(f) && [f, b.find(x => x.flightNo === f.flightNo)].every(x => x && !x.delayMinutes && x.classes.find(c => c.bookingClass === bookingClass && !c.sale)?.bookableSeats >= seats));
     if (!both.length || whole && a.length !== b.length) continue;
     real.v[name] = both[0].flightId;
     trial.v[name] = b.find(x => x.flightNo === both[0].flightNo).flightId;
@@ -119,6 +119,29 @@ async function finding() {
   await step('가족의 왕복 값', 'POST', '/quotes', { body: v => ({ segments: [seg(v.out, 'Y'), seg(v.back, 'M')], passengers: FAMILY.map(p => p.type) }) });
   await step('없는 등급의 값', 'POST', '/quotes', { body: v => ({ segments: [seg(v.out, 'Z')], passengers: ['ADULT'] }) });
   await step('없는 편의 값', 'POST', '/quotes', { body: () => ({ segments: [seg(999999999, 'Y')], passengers: ['ADULT'] }) });
+}
+
+/** 켜자마자 채워 두는 특가와 공지, 그리고 직원이 쓰는 공지. */
+async function home() {
+  await step('첫 화면의 공지', 'GET', '/news');
+  await step('열릴 특가', 'GET', '/sales', { see: list => list.filter(s => s.name === '제주 특가'), keep: (v, r) => { v.seeded = r.find(s => s.name === '제주 특가').id; } });
+  await step('열릴 특가의 화면', 'GET', v => `/sales/${v.seeded}`);
+  await step('특가에 걸린 편이 있는 날 찾기', 'GET', `/flights?origin=GMP&destination=CJU&date=${day(15)}&seats=1`);
+  await step('특가에 걸린 편이 있는 날의 가장 싼 값', 'GET', `/fares/calendar?origin=GMP&destination=CJU&from=${day(15)}&days=3`, { loose: true });
+
+  const post = { kind: 'GUIDE', title: ' 견주기 공지 ', body: ' 첫 문단\n\n둘째 문단 ', startsAt: kst(-60).slice(0, 16), endsAt: null, pinned: false };
+  const written = { see: list => list.filter(n => n.title.startsWith('견주기')).slice(0, 1) };
+  const change = (name, more, id = v => v.news) => step(name, 'PUT', v => `/desk/news/${id(v)}`, { body: () => ({ ...post, ...more }) });
+  await step('직원의 공지 목록', 'GET', '/desk/news', { see: list => list.filter(n => !n.title.startsWith('견주기')) });
+  await step('내리는 때가 앞선 공지', 'POST', '/desk/news', { body: () => ({ ...post, endsAt: post.startsAt }) });
+  await step('공지 쓰기', 'POST', '/desk/news', { body: () => post, keep: (v, r) => { v.news = r.id; } });
+  await change('공지 고치기', { title: '견주기 공지 2', endsAt: kst(60).slice(0, 16), pinned: true, version: 1 });
+  await change('남이 먼저 고친 공지', { version: 1 });
+  await change('없는 공지 고치기', { version: 1 }, () => 999999999);
+  await step('고친 공지', 'GET', '/desk/news', written);
+  await step('공지 내리기', 'POST', v => `/desk/news/${v.news}/close`);
+  await step('이미 내린 공지를 다시', 'POST', v => `/desk/news/${v.news}/close`);
+  await step('내린 공지', 'GET', '/desk/news', written);
 }
 
 async function booking() {
@@ -511,6 +534,7 @@ await choose('lostBack2', 'CJU', 'GMP', [l + 1], 'Y', 4, f => hour(f) === 20);
 
 const start = Date.now();
 await finding();
+await home();
 await Promise.all([booking().then(ticketing), unanswered(), waiting(), boarding(), disruption(), sale(), office(), desk(), agent(), extras()]);   // 서로 다른 예약을 쓰므로 함께 돌린다
 await closing();
 console.log(`\n요청 ${asked}개를 ${Math.round((Date.now() - start) / 1000)}초 동안 두 쪽에 보냈고, 답이 다른 것은 ${wrong}개입니다.`);

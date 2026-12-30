@@ -118,9 +118,37 @@ summary::-webkit-details-marker { display: none; }
 .cell .swap { position: absolute; z-index: 1; right: -18px; top: 22px; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--edge); border-radius: 50%; background: #fff; padding: 0; cursor: pointer; }
 .swap svg { width: 18px; height: 18px; }
 
+/* 첫 화면. 바다 위에 글을 놓고 오른쪽에 지도를 깐다. */
+.sky { position: relative; display: grid; align-content: space-between; min-height: 480px; overflow: hidden; }
+.sky > * { position: relative; max-width: 480px; }
+.sky #map { position: absolute; inset: 0 0 0 auto; max-width: none; }
+.sky svg { display: block; height: 100%; }
+.sky .actions { color: var(--soft); }
+.sky path { fill: none; }
+.route { stroke: #b2baff; stroke-width: 1.5; }
+.route.busy { stroke-dasharray: 1.5 5; stroke-width: 2; stroke-linecap: round; }
+.flown { stroke: var(--blue); stroke-width: 2.5; }
+.sky .plane { fill: var(--blue); stroke: #fff; stroke-width: 0.8; }
+.sky circle { fill: #fff; stroke: var(--ink); stroke-width: 2.5; }
+.sky text { font-size: 17px; font-weight: 600; fill: var(--ink); stroke: #fff; stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+.sky .no { font-size: 16px; font-weight: 700; fill: var(--blue); }
+.seeker { display: grid; grid-template-columns: minmax(0, 1fr) 168px; gap: 12px; margin-top: 16px; }
+.seeker .cells { margin: 0; }
+.seeker .button { border-radius: 16px; font-size: 18px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 64px; }
+.list a { display: grid; grid-template-columns: var(--first, 40px) minmax(0, 1fr) auto; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.list a > :last-child { text-align: right; }
+#cheap { --first: 136px; }
+.told { margin-top: 24px; border-top: 1px solid var(--line); }
+.told details { border-bottom: 1px solid var(--line); }
+.told summary { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 16px; padding: 18px 32px 18px 0; }
+.told details p { max-width: 44em; padding: 0 0 16px 56px; }
+.draft { display: grid; gap: 16px; max-width: 860px; margin-top: 16px; }
+
 /* 30일 최저가. 날짜 줄을 사이에 두고 가는 날의 값은 위로, 오는 날의 값은 아래로 자란다. */
 #out-name { margin: 4px 0 8px; }
-.apart { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; }
+.apart { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; }
+.apart + .list { margin-top: 16px; }
 .strip { position: relative; overflow-x: auto; margin: 0 -24px; padding: 0 24px; }   /* 양쪽 끝 막대의 값이 잘리지 않게 여백까지 쓴다 */
 .month { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); }
 .month button { display: flex; flex-direction: column; min-width: 0; border: 0; background: none; padding: 0; cursor: pointer; position: relative; }
@@ -157,7 +185,7 @@ summary::-webkit-details-marker { display: none; }
 .fares { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-variant-numeric: tabular-nums; }
 .head .fares > div { padding-left: 17px; font-size: 14px; color: var(--soft); }
 .head .fares b { display: block; font-size: 16px; color: var(--ink); }
-.fare { display: block; min-height: 88px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; padding: 12px 16px; text-align: left; font-size: 13px; line-height: 20px; color: var(--soft); transition: background-color 0.15s ease; }
+.fare { display: block; min-height: 88px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; padding: 12px 16px; text-align: left; font-size: 13px; line-height: 20px; color: var(--soft); text-decoration: none; transition: background-color 0.15s ease; }
 .fare b { display: block; font-size: 18px; line-height: 24px; font-weight: 700; color: var(--ink); }
 .fare span { display: block; }
 .fare.deal b { color: var(--red); }
@@ -166,7 +194,7 @@ button.fare { cursor: pointer; }
 .fare[aria-pressed="true"] :is(b, .kind) { color: var(--blue); }
 .fare.gone, .fare:disabled { border-color: var(--line); background: var(--wash); cursor: default; }
 .fare:is(.gone, :disabled) b { color: var(--faint); }
-@media (hover: hover) and (pointer: fine) { button.fare:hover:not([aria-pressed="true"], :disabled) { background: var(--wash); } }
+@media (hover: hover) and (pointer: fine) { :is(a, button).fare:hover:not([aria-pressed="true"], :disabled) { background: var(--wash); } }
 .none { padding: 28px 0; border-top: 1px solid var(--line); }
 .terms { margin-top: 16px; max-width: 48em; }
 
@@ -410,6 +438,10 @@ p#practice { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
   .person > b { grid-column: 1 / -1; padding: 0; }
   .bags { grid-template-columns: minmax(0, 1fr); }
 
+  .sky { display: block; min-height: 0; }
+  .sky #map { position: static; margin: 12px -20px 0; }
+  .sky svg { width: 100%; height: auto; }
+  .seeker, .pair { grid-template-columns: minmax(0, 1fr); }
   .hero { border-radius: 20px; padding: 28px 20px; }
   .now { font-size: 28px; }
   .seats { grid-template-columns: repeat(7, minmax(0, 40px)) 44px; grid-template-rows: none; grid-auto-rows: 38px; }
@@ -440,6 +472,8 @@ p#practice { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
   .books :is(th, td) { padding-right: 6px; }
   .books th { white-space: normal; }
   .books tfoot td { font-size: 14px; }
+  .posts { font-size: 14px; }
+  .posts .sub { font-size: 12px; }
   .flying .acts button { display: block; margin-left: auto; }
   .flying .acts button + button { margin: 8px 0 0 auto; }
   .flying .under td:first-child { white-space: normal; }

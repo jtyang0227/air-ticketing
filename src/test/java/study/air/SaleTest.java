@@ -22,12 +22,14 @@ import study.air.sale.Place;
 import study.air.sale.Sale;
 import study.air.sale.SaleMapper;
 import study.air.sale.SaleProperties;
+import study.air.sale.SaleSeats;
 import study.air.sale.SaleService;
 import study.air.sale.WaitingLine;
 
 class SaleTest extends AirTest {
     @Autowired SaleService sales;
     @Autowired SaleMapper saleRows;
+    @Autowired SaleSeats saleSeats;
     @Autowired SaleProperties settings;
     @Autowired PnrService pnrs;
     @Autowired StringRedisTemplate redis;
@@ -102,7 +104,7 @@ class SaleTest extends AirTest {
         LettuceConnectionFactory nowhere = new LettuceConnectionFactory("127.0.0.1", 1);
         nowhere.afterPropertiesSet();
         WaitingLine cut = new WaitingLine(new StringRedisTemplate(nowhere), settings);
-        SaleService service = new SaleService(saleRows, new WaitingLine(redis, settings) {
+        SaleService service = new SaleService(saleRows, saleSeats, new WaitingLine(redis, settings) {
             @Override
             public void endBooking(long saleId, String token, boolean booked) {
                 cut.endBooking(saleId, token, booked);

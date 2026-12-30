@@ -63,6 +63,10 @@ class ApiTest {
         for (String body : new String[] {"{\"before\":[],\"after\":[]}", "{\"before\":[{\"bookingClass\":\"Y\",\"capacity\":-1,\"amount\":89000}],\"after\":[{\"bookingClass\":\"Y\",\"capacity\":1,\"amount\":89000}]}"}) {
             mvc.perform(post("/api/desk/flights/1/classes").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
         }
+        String news = "{\"kind\":\"%s\",\"title\":\"%s\",\"body\":\"글\",\"startsAt\":%s,\"pinned\":%s}";
+        for (String body : new String[] {"{}", news.formatted("NOTICE", "제목", "\"2027-01-05T10:00\"", false), news.formatted("GUIDE", " ", "\"2027-01-05T10:00\"", false), news.formatted("GUIDE", "가".repeat(61), "\"2027-01-05T10:00\"", false), news.formatted("GUIDE", "제목", null, false), news.formatted("GUIDE", "제목", "\"2027-01-05T10:00\"", null)}) {
+            mvc.perform(post("/api/desk/news").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+        }
         mvc.perform(get("/api/desk/pnrs?q=&date=2027-01-05")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/desk/pnrs?q=kim")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/desk/flights/-1")).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("FLIGHT_NOT_FOUND"));

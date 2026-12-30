@@ -146,7 +146,7 @@ class Tools {
         String destination = text(args, "destination");
         LocalDate date = date(args);
         List<Availability> found = flights.search(origin, destination, date, args.path("seats").asInt(1));
-        boolean open = found.stream().flatMap(f -> f.classes().stream()).anyMatch(c -> !c.waitlist());
+        boolean open = found.stream().flatMap(f -> f.classes().stream()).anyMatch(c -> !c.waitlist() && c.sale() == null);
         if (open) {
             return found;
         }

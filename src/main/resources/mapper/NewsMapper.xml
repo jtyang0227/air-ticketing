@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="study.air.news.NewsMapper">
+  <select id="shown" resultType="study.air.news.News$Shown">
+    SELECT id, kind, title, body, starts_at, pinned
+      FROM news
+     WHERE starts_at &lt;= #{now} AND (ends_at IS NULL OR ends_at &gt; #{now})
+     ORDER BY pinned DESC, starts_at DESC, id DESC
+     FETCH FIRST #{most} ROWS ONLY
+  </select>
+
+  <sql id="news">SELECT id, kind, title, body, starts_at, ends_at, pinned, version FROM news</sql>
+
+  <select id="all" resultType="study.air.news.News">
+    <include refid="news"/> ORDER BY starts_at DESC, id DESC FETCH FIRST #{most} ROWS ONLY
+  </select>
+
+  <select id="count" resultType="int">SELECT COUNT(*) FROM news</select>
+
+  <select id="lock" resultType="study.air.news.News"><include refid="news"/> WHERE id = #{id} FOR UPDATE WAIT 5</select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="key.id" keyColumn="ID">
+    INSERT INTO news (kind, title, body, starts_at, ends_at, pinned)
+    VALUES (#{news.kind}, #{news.title}, #{news.body}, #{news.startsAt}, #{news.endsAt, jdbcType=TIMESTAMP}, #{news.pinned})
+  </insert>
+
+  <update id="update">
+    UPDATE news
+       SET kind = #{news.kind}, title = #{news.title}, body = #{news.body}, starts_at = #{news.startsAt}, ends_at = #{news.endsAt, jdbcType=TIMESTAMP},
+           pinned = #{news.pinned}, version = version + 1
+     WHERE id = #{id}
+  </update>
+
+  <update id="end">UPDATE news SET ends_at = #{at}, version = version + 1 WHERE id = #{id}</update>
+
+  <delete id="delete">DELETE FROM news WHERE id = #{id}</delete>
+</mapper>

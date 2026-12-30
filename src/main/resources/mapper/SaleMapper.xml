@@ -11,7 +11,7 @@
 
   <select id="items" resultType="study.air.sale.SaleBoard$Item">
     SELECT f.id AS flight_id, f.flight_no, f.origin, f.destination, f.departure_at, f.arrival_at,
-           i.booking_class, i.available, i.amount
+           i.booking_class, i.available, i.amount, i.amount + (SELECT SUM(adult) FROM surcharge) AS total
       FROM sale_item s
       JOIN flight f ON f.id = s.flight_id
       JOIN inventory i ON i.flight_id = s.flight_id AND i.booking_class = s.booking_class

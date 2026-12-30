@@ -19,23 +19,25 @@ public class LowestFares {
     }
 
     private final Shelf shelf;
+    private final OnSale sales;
     private final Clock clock;
 
-    LowestFares(Shelf shelf, Clock clock) {
+    LowestFares(Shelf shelf, OnSale sales, Clock clock) {
         this.shelf = shelf;
+        this.sales = sales;
         this.clock = clock;
     }
 
-    /** 살 수 있는 좌석이 없는 날과 등급은 빠진다. */
+    /** 살 수 있는 좌석이 없는 날과 등급은 빠진다. 특가에 걸린 좌석도 줄을 서기 전에는 살 수 없으므로 셈하지 않는다. */
     public List<Day> between(String origin, String destination, LocalDate from, LocalDate to) {
         LocalDateTime open = LocalDateTime.now(clock).plus(FlightService.SALES_CLOSE);
         return from.datesUntil(to.plusDays(1)).flatMap(date -> on(date, shelf.flights(origin.toUpperCase(), destination.toUpperCase(), date), open)).toList();
     }
 
-    private static Stream<Day> on(LocalDate date, List<Availability.Row> rows, LocalDateTime open) {
+    private Stream<Day> on(LocalDate date, List<Availability.Row> rows, LocalDateTime open) {
         Map<String, Day> cheapest = new HashMap<>();
         for (Availability.Row r : rows) {
-            if (r.onSale(open) && r.available() > 0) {
+            if (r.onSale(open) && r.available() > 0 && sales.find(r.flightId(), r.bookingClass()) == null) {
                 cheapest.merge(r.bookingClass(), new Day(date, r.bookingClass(), r.brand(), r.total(), r.available()),
                         (a, b) -> new Day(date, a.bookingClass(), a.brand(), Math.min(a.total(), b.total()), a.seats() + b.seats()));
             }

@@ -24,10 +24,12 @@ public class FlightService {
     public static final Duration CHECK_IN_CLOSES = Duration.ofMinutes(30);
 
     private final Shelf shelf;
+    private final OnSale sales;
     private final Clock clock;
 
-    FlightService(Shelf shelf, Clock clock) {
+    FlightService(Shelf shelf, OnSale sales, Clock clock) {
         this.shelf = shelf;
+        this.sales = sales;
         this.clock = clock;
     }
 
@@ -44,7 +46,7 @@ public class FlightService {
             byFlight.computeIfAbsent(r.flightId(), id -> new Availability(id, r.flightNo(), r.origin(), r.destination(),
                             r.departureAt(), r.arrivalAt(), r.delayMinutes(), new ArrayList<>()))
                     .classes().add(new Availability.ClassSeats(r.bookingClass(), r.brand(), r.fare(), r.total(), Math.min(r.available(), MAX_SEATS),
-                            r.available() < seats));
+                            r.available() < seats, sales.find(r.flightId(), r.bookingClass())));
         }
         return List.copyOf(byFlight.values());
     }

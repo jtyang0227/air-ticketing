@@ -1,7 +1,7 @@
 // 찾기, 예약, 대기, 발권 시한. 진짜 서버의 flight와 pnr 패키지다.
 import { shown } from './extras.js';
 import { BRANDS, adultTotal, inOrder, quote, seated, sum } from './fares.js';
-import { CHECK_IN_CLOSES, CHECK_IN_OPENS, DAYS, MAX_SEATS, SALES_CLOSE, available, existing, flight, flightsOn, lands, leaves, locatorFrom, onSale } from './flights.js';
+import { CHECK_IN_CLOSES, CHECK_IN_OPENS, DAYS, MAX_SEATS, SALES_CLOSE, available, existing, flight, flightsOn, lands, leaves, locatorFrom, onSale, saleOf } from './flights.js';
 import { conflict, invalid, notFound } from './refusal.js';
 import { next, now, s, schedule, when } from './state.js';
 import { addDays, comma, dayOf, earlier, ms, plus, words } from './time.js';
@@ -18,14 +18,15 @@ export function search({ origin, destination, date, seats = 1 }) {
   return flightsOn(date).filter(f => f.origin === origin && f.destination === destination && onSale(f)).map(f => {
     const { flightId, flightNo, departureAt, arrivalAt, delayMinutes } = f;
     const classes = Object.entries(f.classes).map(([bookingClass, { amount }]) => {
-      const left = available(flightId, bookingClass);
-      return { bookingClass, brand: BRANDS[bookingClass].name, fare: amount, total: adultTotal(amount), bookableSeats: Math.min(left, MAX_SEATS), waitlist: left < count };
+      const left = available(flightId, bookingClass), sale = saleOf(flightId, bookingClass);
+      return { bookingClass, brand: BRANDS[bookingClass].name, fare: amount, total: adultTotal(amount), bookableSeats: Math.min(left, MAX_SEATS), waitlist: left < count,
+        ...(sale && { sale: { saleId: sale.id, opensAt: sale.opensAt } }) };
     });
     return { flightId, flightNo, origin, destination, departureAt, arrivalAt, delayMinutes, classes };
   });
 }
 
-/** 날마다 등급마다 가장 싼 값. 싼 등급부터 주고, 살 수 있는 좌석이 없는 날과 등급은 뺀다. */
+/** 날마다 등급마다 가장 싼 값. 싼 등급부터 주고, 살 수 있는 좌석이 없는 날과 등급은 뺀다. 특가에 걸린 좌석도 줄을 서기 전에는 살 수 없으므로 셈하지 않는다. */
 export function calendar({ origin, destination, from, days = 31 }) {
   const count = Math.min(92, Math.max(1, Number(days)));
   return Array.from({ length: Math.min(count, DAYS + 1) }, (_, i) => addDays(from, i)).flatMap(date => {
@@ -33,7 +34,7 @@ export function calendar({ origin, destination, from, days = 31 }) {
     for (const f of flightsOn(date).filter(f => f.origin === origin && f.destination === destination && onSale(f))) {
       for (const [bookingClass, { amount }] of Object.entries(f.classes)) {
         const seats = available(f.flightId, bookingClass);
-        if (!seats) continue;
+        if (!seats || saleOf(f.flightId, bookingClass)) continue;
         const day = lowest[bookingClass] ??= { date, bookingClass, brand: BRANDS[bookingClass].name, total: Infinity, seats: 0 };
         day.total = Math.min(day.total, adultTotal(amount));
         day.seats += seats;

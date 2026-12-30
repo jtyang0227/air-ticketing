@@ -9,12 +9,14 @@ import java.util.List;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 앱을 켤 때 앞으로 30일 치 가상 시간표를 채운다. 이미 있는 편은 건너뛴다. */
 @Component
+@Order(0)
 @ConditionalOnBooleanProperty("air.seed")
 class SampleSchedule implements ApplicationRunner {
     /** fare는 평일 낮의 일반 운임이다. */

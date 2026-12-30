@@ -32,8 +32,9 @@ function again() {
 }
 
 function notice() {
-  document.querySelector('.notice p').append(' 이 브라우저 안에서만 도는 체험판이라 적은 내용은 밖으로 나가지 않습니다. ',
-    make('a', { href: CODE }, '서버 코드 보기'), ' ', make('button', { type: 'button', className: 'link', onclick: again }, '처음부터 다시'));
+  const line = document.querySelector('.notice p');
+  line.firstChild.after('브라우저 안에서만 도는 체험판이라 적은 내용은 밖으로 나가지 않습니다. ');
+  line.append(' ', make('a', { href: CODE }, '서버 코드 보기'), ' ', make('button', { type: 'button', className: 'link', onclick: again }, '처음부터 다시'));
 }
 
 /** 체험판의 AIR는 AI를 부르지 않으므로, 무엇을 물을 수 있는지 먼저 보여 준다. */

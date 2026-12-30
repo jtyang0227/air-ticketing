@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,6 +28,7 @@ public class SaleService {
     private static final DateTimeFormatter OPENS = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
 
     private final SaleMapper sales;
+    private final SaleSeats seats;
     private final WaitingLine line;
     private final SaleProperties settings;
     private final PnrService pnrs;
@@ -36,20 +36,19 @@ public class SaleService {
     private final Clock clock;
     /** 몇 명이 몰려도 특가 하나의 남은 좌석은 서버마다 1초에 한 번쯤만 DB에서 읽는다. */
     private final Map<Long, Shared<SaleBoard>> boards = new ConcurrentHashMap<>();
-    private volatile Shared<Map<SeatClass, Sale>> seatsOnSale;
 
-    public SaleService(SaleMapper sales, WaitingLine line, SaleProperties settings, PnrService pnrs, FlightLine flightLine, Clock clock) {
+    public SaleService(SaleMapper sales, SaleSeats seats, WaitingLine line, SaleProperties settings, PnrService pnrs, FlightLine flightLine, Clock clock) {
         this.sales = sales;
+        this.seats = seats;
         this.line = line;
         this.settings = settings;
         this.pnrs = pnrs;
         this.flightLine = flightLine;
         this.clock = clock;
-        forgetSeats();
     }
 
     public List<Sale> notClosed() {
-        return seatsOnSale.get().values().stream().distinct()
+        return seats.all().values().stream().distinct()
                 .sorted(Comparator.comparing(Sale::opensAt).thenComparing(Sale::id)).toList();
     }
 
@@ -130,12 +129,12 @@ public class SaleService {
      * 특가로 파는 등급인데 특가라고 알고 있지 않으면 데이터베이스에 한 번 더 물어본다.
      */
     private Map<SeatClass, Sale> onSale(BookingRequest request, LocalDateTime now) {
-        Map<SeatClass, Sale> known = seatsOnSale.get();
+        Map<SeatClass, Sale> known = seats.all();
         if (request.segments().stream().map(BookingRequest.Segment::seat)
                 .anyMatch(seat -> seat.bookingClass().equals(SEAT_CLASS) && !known.containsKey(seat) && sales.seatNotClosed(seat, now))) {
-            forgetSeats();
+            seats.forget();
         }
-        return seatsOnSale.get();
+        return seats.all();
     }
 
     /** 같은 키가 두 서버에 동시에 왔으면, 늦은 쪽은 키가 겹쳤든 그사이 매진됐든 먼저 잡힌 예약을 돌려준다. */
@@ -159,9 +158,9 @@ public class SaleService {
         return key.getId();
     }
 
-    /** 새 특가를 만든 뒤 이 서버가 바로 알아차리게 한다. 다른 서버는 10초 안에 안다. */
+    /** 특가를 만들거나 닫은 뒤 이 서버가 바로 알아차리게 한다. */
     public void forgetSeats() {
-        seatsOnSale = new Shared<>(Duration.ofSeconds(10), this::readSeats);
+        seats.forget();
     }
 
     private SaleBoard open(long saleId) {
@@ -186,18 +185,5 @@ public class SaleService {
             throw BookingException.notFound("SALE_NOT_FOUND", "특가를 찾을 수 없습니다.");
         }
         return new SaleBoard(sale, sales.items(saleId));
-    }
-
-    private Map<SeatClass, Sale> readSeats() {
-        LocalDateTime now = LocalDateTime.now(clock);
-        Map<Long, Sale> byId = new HashMap<>();
-        sales.notClosed(now).forEach(s -> byId.put(s.id(), s));
-        Map<SeatClass, Sale> seats = new HashMap<>();
-        for (SaleMapper.SeatOnSale s : sales.seatsNotClosed(now)) {
-            if (byId.containsKey(s.saleId())) {
-                seats.put(new SeatClass(s.flightId(), s.bookingClass()), byId.get(s.saleId()));
-            }
-        }
-        return seats;
     }
 }

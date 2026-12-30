@@ -174,8 +174,8 @@ class BookingTest extends AirTest {
 
         assertThat(found).hasSize(1);
         assertThat(found.getFirst().classes()).containsExactly(
-                new Availability.ClassSeats("Y", "일반", 89_000, 101_700, 9, false),
-                new Availability.ClassSeats("K", "특가", 19_900, 32_600, 1, true));
+                new Availability.ClassSeats("Y", "일반", 89_000, 101_700, 9, false, null),
+                new Availability.ClassSeats("K", "특가", 19_900, 32_600, 1, true, null));
         assertThat(search.search("CJU", "GMP", day, 1)).isEmpty();
     }
 

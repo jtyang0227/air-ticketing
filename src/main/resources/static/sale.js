@@ -1,4 +1,5 @@
 import { AIRPORT, api, clock, dayName, fill, find, header, keys, left, make, moment, press, remember, won } from './common.js';
+import { address } from './search.js';
 
 header();
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });   // 뒤로 눌러 돌아오면 좌석과 값이 낡았다
@@ -17,16 +18,18 @@ async function load() {
   clearTimeout(timer);
   const sales = await api('GET', '/sales');
   const id = Number(new URLSearchParams(location.search).get('id')) || sales[0]?.id;
-  if (!id) {
-    now.textContent = '지금 열린 특가가 없습니다';
-    detail.textContent = '아래에서 연습 특가를 직접 열어 볼 수 있습니다.';
-    return;
-  }
+  if (!id) return say('지금 열린 특가가 없습니다', '연습 특가를 열면 줄을 서고 예약하는 것까지 해 볼 수 있습니다.', practiceButton());
   await look(id);
   others(sales.filter(s => s.id !== id));
   place = saved(id);
-  find('#practice').hidden = time(view.sale.closesAt) > serverNow() && !view.soldOut;
   step();
+}
+
+/** 며칠 뒤에 열릴 특가를 기다리지 않고도 줄을 서 볼 수 있게 한다. */
+function practiceButton() {
+  const problem = make('span', { class: 'error', role: 'alert' });
+  const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, practice) }, '기다리지 않고 연습 특가 열기');
+  return make('div', { class: 'actions' }, button, problem);
 }
 
 /** 아직 끝나지 않은 다른 특가. */
@@ -53,7 +56,7 @@ function drawSeats() {
     const picked = chosen?.flightId === item.flightId;
     return make('div', { class: 'marks' },
       make('p', {}, make('b', { class: 'num' }, `${dayName(item.departureAt)} ${clock(item.departureAt)}`), ' ', make('span', { class: 'whole' }, `${AIRPORT[item.origin]}에서 ${AIRPORT[item.destination]}`)),
-      make('p', { class: item.available ? 'price num' : 'price num soft' }, won(item.amount)),
+      make('p', { class: item.available ? 'price num' : 'price num soft' }, won(item.total)),
       make('p', { class: 'dots', 'aria-hidden': 'true' }, Array.from({ length: most[item.flightId] }, (_, i) => make('i', { class: i < item.available ? null : 'sold' }))),
       make('p', { class: 'soft num right' }, item.available ? `${item.available}석 남음` : '매진'),
       place?.status === 'READY' && item.available > 0 && make('button', { type: 'button', class: 'button' + (picked ? '' : ' quiet'), onclick: () => choose(item) }, picked ? '고른 편' : '이 편 고르기'));
@@ -73,12 +76,17 @@ async function step() {
   if (working) return;
   working = true;
   try {
-    const opens = time(view.sale.opensAt) - serverNow();
+    const opens = time(view.sale.opensAt) - serverNow(), far = opens > 60000;   // 곧 열리는 연습 특가를 보고 있을 때는 새로 열라고 하지 않는다
+    find('#practice').hidden = !far && time(view.sale.closesAt) > serverNow() && !view.soldOut;
     if (opens > 0) {
-      say(`${left(Math.ceil(opens / 1000))} 뒤에 열립니다`, `${view.sale.name}입니다. 열리면 줄을 서고, 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`);
+      now.textContent = `${left(Math.ceil(opens / 1000))} 뒤에 열립니다`;
+      if (detail.dataset.sale !== `${view.sale.id} ${far}`) {   // 1초마다 다시 그리면 누르려던 버튼이 바뀐다
+        fill(detail, `${view.sale.name}는 ${moment(view.sale.opensAt)}에 엽니다. 열리면 줄을 서고, 한 번에 ${view.sale.admitLimit}명까지 들어가 예약합니다.`);
+        fill(act, far && practiceButton());
+        detail.dataset.sale = `${view.sale.id} ${far}`;
+      }
     } else if (time(view.sale.closesAt) <= serverNow()) {
-      say('이 특가는 끝났습니다', '');
-      find('#practice').hidden = false;
+      say('이 특가는 끝났습니다', '연습 특가를 열면 줄을 서고 예약하는 것까지 해 볼 수 있습니다.', practiceButton());
       return;
     } else if (!place) {
       await look();
@@ -125,7 +133,9 @@ function lineButton() {
 
 function soldOut() {
   const waited = place?.ahead ? `내 앞에 ${place.ahead.toLocaleString('ko-KR')}명이 남아 있었습니다. ` : '';
-  say('모두 팔렸습니다', `${waited}기다려도 살 수 없는 줄에 세워 두지 않고 바로 알려 드립니다.`, make('div', { class: 'actions' }, make('a', { class: 'button quiet', href: 'index.html' }, '일반 운임으로 찾아보기')));
+  const { origin, destination, departureAt } = view.items[0];
+  say('모두 팔렸습니다', `${waited}기다려도 살 수 없는 줄에 세워 두지 않고 바로 알려 드립니다.`,
+    make('div', { class: 'actions' }, make('a', { class: 'button quiet', href: address({ origin, destination, round: false, out: departureAt.slice(0, 10), ADULT: 1 }) }, '일반 운임으로 찾아보기')));
   form.hidden = true;
   find('#practice').hidden = false;
   drawSeats();
@@ -157,14 +167,16 @@ async function choose(item) {
   form.scrollIntoView({ block: 'nearest' });
 }
 
+async function practice() {
+  const data = new FormData(find('#open'));
+  const board = await api('POST', '/practice/sales', { flights: 2, seats: Number(data.get('seats')), opensInSeconds: 10, minutes: 10, admitLimit: 10 });
+  await api('POST', `/practice/sales/${board.sale.id}/crowd`, { people: Number(data.get('people')), overSeconds: 10 });
+  location.href = 'sale.html?id=' + board.sale.id;
+}
+
 find('#open').addEventListener('submit', event => {
   event.preventDefault();
-  const data = new FormData(event.target);
-  press(find('#open button'), find('#problem'), async () => {
-    const board = await api('POST', '/practice/sales', { flights: 2, seats: Number(data.get('seats')), opensInSeconds: 10, minutes: 10, admitLimit: 10 });
-    await api('POST', `/practice/sales/${board.sale.id}/crowd`, { people: Number(data.get('people')), overSeconds: 10 });
-    location.href = 'sale.html?id=' + board.sale.id;
-  });
+  press(find('#open button'), find('#problem'), practice);
 });
 
 load().catch(error => { now.textContent = '특가를 불러오지 못했습니다'; detail.textContent = error.message; });

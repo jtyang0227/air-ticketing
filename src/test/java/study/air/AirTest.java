@@ -47,7 +47,7 @@ public abstract class AirTest {
     private static final Map<String, Long> FARE = Map.of("Y", 89_000L, "M", 62_000L, "K", 19_900L);
     /** 자식 표부터 지워야 하므로 순서가 중요하다. */
     private static final List<String> TABLES = List.of("sms_message", "disruption_pnr", "notice", "disruption", "agent_step", "agent_proposal", "memory_gap", "work_queue", "sales_entry", "revenue_entry", "day_closing", "reissue", "extra", "boarding", "coupon", "ticket", "payment", "pg_transaction",
-            "stored_fare_item", "stored_fare", "sale_item", "sale", "pnr_segment", "passenger", "pnr", "inventory", "flight");
+            "stored_fare_item", "stored_fare", "sale_item", "sale", "news", "pnr_segment", "passenger", "pnr", "inventory", "flight");
 
     @Autowired protected FlightMapper flights;
     @Autowired protected Shelf shelf;

@@ -1,5 +1,6 @@
 // 특가와 대기열. 진짜 서버에서는 대기열이 Redis에 있고(line.lua), 특가 좌석은 차례가 된 손님만 예약한다.
 import { book, booked } from './bookings.js';
+import { adultTotal } from './fares.js';
 import { available, flight } from './flights.js';
 import { shuffled } from './practice.js';
 import { conflict, invalid, notFound } from './refusal.js';
@@ -21,7 +22,7 @@ function existing(id) {
 
 const items = sale => sale.flights.map(flightId => {
   const { flightNo, origin, destination, departureAt, arrivalAt, classes } = flight(flightId);
-  return { flightId, flightNo, origin, destination, departureAt, arrivalAt, bookingClass: 'K', available: available(flightId, 'K'), amount: classes.K.amount };
+  return { flightId, flightNo, origin, destination, departureAt, arrivalAt, bookingClass: 'K', available: available(flightId, 'K'), amount: classes.K.amount, total: adultTotal(classes.K.amount) };
 });
 const soldOut = sale => sale.flights.every(flightId => !available(flightId, 'K'));
 

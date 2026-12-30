@@ -1,7 +1,7 @@
 [
   {
     "name": "search_flights",
-    "description": "하루의 항공편과 등급마다의 값, 남은 좌석을 찾는다. total은 어른 한 명의 총액이고, waitlist가 참이면 대기만 된다. delayMinutes는 예정보다 늦게 뜨는 시간(분)이다. 살 수 있는 편이 없으면 앞뒤 사흘의 최저가(nearDays)도 함께 오므로, 그 가운데 싼 날과 값도 손님에게 알려 준다.",
+    "description": "하루의 항공편과 등급마다의 값, 남은 좌석을 찾는다. total은 어른 한 명의 총액이고, waitlist가 참이면 대기만 된다. sale이 있는 좌석은 특가에 걸려 있어 hold_seats로 잡을 수 없고, opensAt부터 특가 화면에서 줄을 서야 산다고 알려 준다. delayMinutes는 예정보다 늦게 뜨는 시간(분)이다. 살 수 있는 편이 없으면 앞뒤 사흘의 최저가(nearDays)도 함께 오므로, 그 가운데 싼 날과 값도 손님에게 알려 준다.",
     "parameters": {
       "type": "object",
       "properties": {
