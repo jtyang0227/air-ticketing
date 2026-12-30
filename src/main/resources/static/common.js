@@ -5,7 +5,7 @@ export const TYPE = { ADULT: '어른', CHILD: '어린이', HELD_INFANT: '유아'
 export const STATUS = { HELD: '결제 전', TICKETING: '결제 확인 중', TICKETED: '항공권 나옴', WAITLISTED: '대기', CANCELLED: '취소됨' };
 export const TICKET = { ISSUED: '쓸 수 있음', EXCHANGED: '새 항공권으로 바꿈', VOID: '무효', REFUNDED: '환불함' };
 const COUPON = { OPEN: '타기 전', CKIN: '탑승 수속함', LFTD: '탑승함', FLWN: '탑승함', VOID: '무효', RFND: '환불함', EXCH: '바꿈' };
-export const ITEM = { BP: '공항시설사용료', YQ: '유류할증료', OB: '예매수수료', CP: '변경 수수료' };
+export const ITEM = { BP: '공항시설사용료', YQ: '유류할증료', OB: '예매수수료', CP: '변경 수수료', XB: '추가 수하물', ST: '사전 좌석' };
 
 export const find = (selector, root = document) => root.querySelector(selector);
 
@@ -64,6 +64,9 @@ export async function api(method, path, body, headers = {}) {
 
 /** 항공권 번호는 앞의 세 자리가 항공사다. */
 export const ticketNumber = no => make('span', { class: 'whole' }, `${no.slice(0, 3)}-${no.slice(3)}`);
+
+/** 이 구간에 산 운임의 등급. 결항으로 옮긴 손님은 앉는 등급이 달라져도 규정은 산 운임을 따른다. */
+export const bought = (pnr, s) => pnr.fare.find(i => i.segmentNo === s.segmentNo && i.kind === 'FARE')?.code[0] ?? s.bookingClass;
 
 /** 두 번 보내도 한 번만 처리되게 하는 키. */
 export const newKey = () => 'web-' + crypto.randomUUID();
@@ -137,7 +140,7 @@ export async function press(button, message, work) {
 const GUEST = [['index.html', '예약'], ['sale.html', '특가'], ['trip.html', '내 예약'], ['status.html', '운항 조회'], ['guide.html', '이용 안내'], ['air.html', 'AIR에게 묻기'], ['desk.html', '직원 화면']];
 const STAFF = [['desk.html', '운항'], ['desk-find.html', '예약 찾기'], ['desk-sale.html', '특가'], ['desk-money.html', '정산'], ['desk-air.html', 'AIR 메모리'], ['index.html', '손님 화면']];
 /** 메뉴에 없는 화면은 여기 적은 화면에서 들어온다. */
-const FROM = { 'receipt.html': 'trip.html', 'desk-flight.html': 'desk.html', 'gate.html': 'desk.html' };
+const FROM = { 'receipt.html': 'trip.html', 'extra.html': 'trip.html', 'desk-flight.html': 'desk.html', 'gate.html': 'desk.html' };
 const file = location.pathname.split('/').pop() || 'index.html';
 const here = FROM[file] ?? file;
 

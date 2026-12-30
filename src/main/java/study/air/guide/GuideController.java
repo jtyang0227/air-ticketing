@@ -24,8 +24,8 @@ class GuideController {
                  int waivedDays, Bag bag, Seat seat) {
     }
 
-    /** 위탁 수하물은 stepKg씩 stepPrice원에, 한 승객이 한 구간에 mostKg까지 더 산다. */
-    record Bag(int stepKg, int mostKg, long stepPrice) {
+    /** 기내에는 누구나 cabinKg까지 가지고 타고, 위탁 수하물은 stepKg씩 stepPrice원에, 한 승객이 한 구간에 mostKg까지 더 산다. */
+    record Bag(int cabinKg, int stepKg, int mostKg, long stepPrice) {
     }
 
     /** 사전 좌석의 값. 앞에서 frontRows줄까지가 front, 비상구 옆이 exit, 나머지가 other다. */
@@ -37,7 +37,7 @@ class GuideController {
         return new Guide(FlightService.MAX_SEATS, PnrService.GROUP, minutes(FlightService.SALES_CLOSE), minutes(FlightService.CHECK_IN_OPENS),
                 minutes(FlightService.CHECK_IN_CLOSES), CheckIn.EXIT_ROW_AGE, PassengerType.HELD_INFANT.below(), PassengerType.CHILD.below(),
                 minutes(Waitlist.HOLD), minutes(Waitlist.CLOSE), Rebooking.TOLD_DELAY, Rebooking.WAIVED_DELAY, TicketDesk.WAIVED_DAYS,
-                new Bag(Extras.BAG_STEP, Extras.BAG_MOST, Extras.BAG_STEP_PRICE), new Seat(SeatSale.FRONT_ROWS, SeatSale.FRONT, SeatSale.EXIT, SeatSale.OTHER));
+                new Bag(Extras.CABIN_BAG, Extras.BAG_STEP, Extras.BAG_MOST, Extras.BAG_STEP_PRICE), new Seat(SeatSale.FRONT_ROWS, SeatSale.FRONT, SeatSale.EXIT, SeatSale.OTHER));
     }
 
     private static long minutes(Duration time) {

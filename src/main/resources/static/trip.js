@@ -1,13 +1,14 @@
 import { boarding, coupons, opened } from './checkin.js';
-import { AIRPORT, ITEM, TICKET, TYPE, api, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, ride, shortDay, sub, ticketNumber, won } from './common.js';
+import { AIRPORT, ITEM, TICKET, TYPE, api, bought, clock, dayAfter, dayName, fill, find, header, later, left, make, moment, newKey, press, remember, remembered, ride, shortDay, sub, ticketNumber, won } from './common.js';
 import { cards, cardToken } from './pay.js';
+import { place } from './seatmap.js';
 
 header();
 
 const FREE_DAYS = 7;   // 결항이나 지연을 겪은 손님이 수수료 없이 바꿀 수 있는 날의 폭
 const box = find('#trip');
 const message = find('#message');
-let trip, owner, brands, onSale, fixed, timer;
+let trip, owner, brands, bags, onSale, fixed, timer, told = '';
 
 const at = path => `/pnrs/${trip.locator}${path}`;
 const mine = () => `lastName=${encodeURIComponent(owner)}`;
@@ -34,13 +35,14 @@ const STATE = {
 };
 
 async function show(pnr) {
-  // 결과를 기다리던 결제가 새 항공권 없이 끝났으면 결제되지 않은 것이다.
-  const notPaid = trip?.status === 'TICKETING' && pnr.status !== 'TICKETING' && trip.locator === pnr.locator && trip.tickets.length === pnr.tickets.length;
+  // 결과를 기다리던 결제가 새 항공권도 더 산 것도 없이 끝났으면 결제되지 않은 것이다.
+  const notPaid = trip?.status === 'TICKETING' && pnr.status !== 'TICKETING' && trip.locator === pnr.locator && trip.tickets.length === pnr.tickets.length && trip.total === pnr.total;
   trip = pnr;
   clearTimeout(timer);
   if (!brands) {
     const { products } = await api('GET', '/fare-rules');
     brands = Object.fromEntries(products.map(p => [p.bookingClass, p.name]));
+    bags = Object.fromEntries(products.map(p => [p.bookingClass, p.bagKg]));
     onSale = new Set(products.filter(p => p.payWithinMinutes < 60).map(p => p.bookingClass));
     fixed = new Set(products.filter(p => p.change.every(line => !line.allowed)).map(p => p.bookingClass));
   }
@@ -50,7 +52,7 @@ async function show(pnr) {
     make('p', { style: 'margin-top: 12px' }, '예약번호 ', make('b', { class: 'num' }, trip.locator), `. ${notPaid ? '조금 전 결제는 되지 않았고 돈도 나가지 않았습니다. ' : ''}${STATE[trip.status]()} `, rest),
     trip.troubles.length > 0 && trouble(trip.troubles[0]),
     boarding(trip, owner, show),
-    make('div', { class: 'split' }, make('div', {}, schedule(), people()), make('div', {}, await money())));
+    make('div', { class: 'split' }, make('div', {}, schedule(), extras(), people()), make('div', {}, await money())));
   if (trip.status === 'HELD') countDown(rest);
   if (trip.status === 'TICKETING') lookAgain(2000);
 }
@@ -82,10 +84,6 @@ function trouble(t) {
 
 // ---------- 일정 ----------
 
-/** 산 운임의 이름. 결항으로 옮긴 손님은 앉는 등급이 달라져도 규정은 산 운임을 따른다. */
-const bought = s => trip.fare.find(i => i.segmentNo === s.segmentNo && i.kind === 'FARE')?.code[0] ?? s.bookingClass;
-const brandOf = s => brands[bought(s)];
-
 function times(s) {
   if (s.cancelled) return [make('s', {}, clock(s.departureAt)), ' ', make('b', {}, '결항')];
   if (!s.delayMinutes) return [make('b', {}, clock(s.departureAt)), ' ', make('span', { class: 'whole' }, `${clock(s.arrivalAt)} 도착`)];
@@ -98,12 +96,12 @@ function schedule() {
   return make('section', {}, make('h2', {}, '일정'), make('table', {}, make('tbody', {}, trip.segments.map(s => {
     const change = make('td', { class: 'right' });
     const picker = make('tr', { hidden: true }, make('td', { colspan: 4 }));
-    if (trip.status === 'TICKETED' && fixed.has(bought(s)) && !s.waived) change.append(make('span', { class: 'soft small' }, '변경 안 됨'));
+    if (trip.status === 'TICKETED' && fixed.has(bought(trip, s)) && !s.waived) change.append(make('span', { class: 'soft small' }, '변경 안 됨'));
     else if (can && Object.values(coupons(trip, s)).every(c => c.status === 'OPEN')) change.append(make('button', { type: 'button', class: 'link', onclick: () => { picker.hidden = !picker.hidden; if (!picker.hidden) pick(s, picker.firstChild); } }, '다른 편으로'));
     return [make('tr', {},
       make('td', { class: 'num' }, dayName(s.departureAt), make('br'), times(s), trip.status === 'TICKETED' && !s.cancelled && !opened(s) && sub(`탑승 수속은 ${moment(s.checkInFrom)}부터`)),
       make('td', {}, `${AIRPORT[s.origin]}에서 ${AIRPORT[s.destination]}`, sub(s.flightNo)),
-      make('td', {}, brandOf(s)), change), picker];
+      make('td', {}, brands[bought(trip, s)]), change), picker];
   }).flat())));
 }
 
@@ -153,8 +151,37 @@ async function reissue(segment, f, c) {
   const button = make('button', { type: 'button', class: 'button', onclick: () => press(button, problem, work) },
   quote.charge > 0 ? `${won(quote.charge)} 내고 바꾸기` : quote.charge < 0 ? `${won(-quote.charge)} 돌려받고 바꾸기` : '바꾸기');
   const why = quote.waived ? `${dayName(f.departureAt)} ${clock(f.departureAt)} ${f.flightNo}편으로 바꿉니다. 결항이나 지연 때문이라 더 내실 돈이 없습니다.`
-    : `변경 수수료 ${won(quote.changeFee)}과 운임 차액 ${won(quote.charge - quote.changeFee)}을 더한 값입니다.`;
-  return [make('p', { class: 'after' }, `${why} 새 항공권 번호로 다시 나옵니다.`), card, make('div', { class: 'actions' }, button, problem)];
+    : `변경 수수료 ${won(quote.changeFee)}과 운임 차액 ${won(quote.charge - quote.changeFee + quote.seatRefund)}을 더한 값입니다.`;
+  const seat = quote.seatRefund > 0 && ` 미리 산 자리는 새 편에서 쓸 수 없어 그 값 ${won(quote.seatRefund)}을 ${quote.waived ? '돌려드립니다' : '뺐습니다'}. 자리는 다시 고르시면 됩니다.`;
+  const bag = trip.extras.some(e => e.kind === 'BAG' && e.segmentNo === segment.segmentNo) && ' 더 산 수하물은 새 편으로 옮겨 갑니다.';
+  return [make('p', { class: 'after' }, why, seat, bag, ' 새 항공권 번호로 다시 나옵니다.'), card, make('div', { class: 'actions' }, button, problem)];
+}
+
+// ---------- 수하물과 자리 ----------
+
+/** 무료로 맡기는 짐과, 따로 산 수하물과 자리. 탑승 수속이 열리기 전까지 더 사거나 하나씩 취소한다. */
+function extras() {
+  if (trip.status !== 'TICKETED') return;
+  const free = s => bags[bought(trip, s)];
+  const says = kg => kg ? `한 사람이 ${kg}kg까지 무료로 맡깁니다.` : '무료로 맡기는 짐이 없는 운임입니다.';
+  const same = trip.segments.every(s => free(s) === free(trip.segments[0]));
+  const problem = make('p', { class: 'error', role: 'alert' });
+  const line = e => {
+    const segment = trip.segments.find(s => s.segmentNo === e.segmentNo), who = trip.passengers.find(p => p.passengerNo === e.passengerNo);
+    const cancel = make('button', { type: 'button', class: 'link small', onclick: () => press(cancel, problem, async () => {
+      const left = await api('POST', at(`/extras/${e.docNo}/cancel`), { lastName: owner });
+      told = `${e.kind === 'BAG' ? `추가 수하물 ${e.kg}kg을` : `${e.seatNo} 자리를`} 취소했습니다. ${won(e.amount)}은 결제한 카드로 돌려드립니다.`;
+      await show(left);
+      told = '';
+    }) }, '취소하기');
+    return make('tr', {}, make('td', {}, e.kind === 'BAG' ? `추가 수하물 ${e.kg}kg` : `${e.seatNo} 자리, ${place(e.seatNo)}`, sub(`${who.lastName} ${who.firstName}, ${segment.flightNo}`)),
+      make('td', { class: 'right' }, won(e.amount), (segment.cancelled || !opened(segment)) && sub(cancel)));
+  };
+  return make('section', { id: 'extras' }, make('h2', {}, '수하물과 자리'),
+    same ? make('p', {}, says(free(trip.segments[0]))) : trip.segments.map(s => make('p', {}, `${s.flightNo}편은 ${says(free(s))}`)),
+    told && make('p', { role: 'status', style: 'margin-top: 12px' }, told),
+    trip.extras.length > 0 && make('table', { style: 'margin-top: 12px' }, make('tbody', {}, trip.extras.map(line))),
+    problem, trip.segments.some(s => !s.cancelled && !opened(s)) && make('p', { style: 'margin-top: 16px' }, make('a', { href: 'extra.html' }, '수하물 더하기, 자리 미리 고르기')));
 }
 
 // ---------- 탈 사람과 항공권 ----------
@@ -228,10 +255,10 @@ async function giveBack() {
     trip.segments.filter(s => !lines.some(l => l.segmentNo === s.segmentNo)).map(s => `이미 탄 ${s.flightNo}편의 값`),
     trip.segments.filter(s => lines.some(l => l.segmentNo === s.segmentNo && !l.fareRefundable)).map(s => `${s.flightNo}편의 운임`),
     fee ? `환불 수수료 ${won(fee)}` : [],
-    [...new Set(trip.fare.filter(i => i.kind === 'FEE').map(i => ITEM[i.code]))],
+    [...new Set(trip.fare.filter(i => i.kind === 'FEE' && !i.refundable).map(i => ITEM[i.code]))],
   ].flat();
   const what = lines.every(l => l.waived) ? '결항이나 지연 때문이라 수수료 없이 낸 돈을 모두 돌려받습니다.'
-    : lines.every(l => !l.fareRefundable) ? '운임은 돌려받지 못하고 공항시설사용료와 유류할증료만 돌려받습니다.'
+    : lines.every(l => !l.fareRefundable) ? `운임은 돌려받지 못하고 공항시설사용료와 유류할증료${lines.some(l => l.extra) ? ', 더 산 수하물과 자리 값' : ''}만 돌려받습니다.`
     : `낸 돈에서 ${kept.join(', ')}를 뺀 금액입니다.`;
   return make('section', {}, make('h2', {}, '타지 않게 됐다면'), make('table', {}, make('tbody', {},
     row('무효로 하기', '오늘 발권한 항공권이라 오늘 안에는 낸 돈을 모두 돌려받습니다.', none, () => api('POST', at('/void'), { lastName: owner })),
@@ -242,5 +269,5 @@ const last = remembered();
 if (last) {
   find('[name=locator]').value = last.locator;
   find('[name=lastName]').value = last.lastName;
-  open(last.locator, last.lastName).catch(error => { message.textContent = error.message; });
+  open(last.locator, last.lastName).then(() => location.hash && find(location.hash)?.scrollIntoView(), error => { message.textContent = error.message; });
 }

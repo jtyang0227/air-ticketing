@@ -34,6 +34,8 @@ import study.air.pnr.PnrService;
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
 public class Extras {
+    /** 누구나 기내에 가지고 타는 짐. 팔지 않으므로 안내에만 쓴다. */
+    public static final int CABIN_BAG = 10;
     /** 위탁 수하물은 이만큼씩 더 산다. 무게와 값은 모두 연습용이다. */
     public static final int BAG_STEP = 5;
     /** 한 승객이 한 구간에 더 살 수 있는 무게. */

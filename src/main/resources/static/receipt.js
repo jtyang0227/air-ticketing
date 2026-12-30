@@ -2,7 +2,7 @@ import { AIRPORT, ITEM, TYPE, api, clock, fees, fill, find, header, later, make,
 
 header();
 
-const PURPOSE = { ISSUE: '항공권 발권', REISSUE: '항공권 변경', VOID: '무효', REFUND: '환불', UNDO: '발권하지 못해 돌려드림' };
+const PURPOSE = { ISSUE: '항공권 발권', REISSUE: '항공권 변경', VOID: '무효', REFUND: '환불', UNDO: '발권하지 못해 돌려드림', EXTRA: '수하물과 자리' };
 const PENDING = { REQUESTED: '처리하는 중', UNKNOWN: '확인하는 중' };
 const fact = (name, ...value) => make('div', {}, make('dt', {}, name), make('dd', { class: 'num' }, value));
 
@@ -14,6 +14,9 @@ function sheet(pnr, person, ticket, payments, brands) {
   const sums = {};
   items.forEach(i => { const name = i.kind === 'FARE' ? '운임' : ITEM[i.code] ?? i.code; sums[name] = (sums[name] ?? 0) + i.amount; });
   const segments = pnr.segments.filter(s => flown(s.segmentNo));
+  const extras = pnr.extras.filter(e => e.passengerNo === person.passengerNo);
+  // 안고 타는 유아는 자리가 없고 맡기는 짐도 어른과 함께 센다.
+  const bagKg = s => person.type === 'HELD_INFANT' ? 0 : brands[bought(s).code[0]].bagKg + extras.filter(e => e.kind === 'BAG' && e.segmentNo === s.segmentNo).reduce((sum, e) => sum + e.kg, 0);
   return make('article', { class: 'receipt' },
     make('h1', {}, 'e-티켓 확인증'),
     make('p', { class: 'lead' }, '공부하려고 만든 연습용 확인증입니다. 이 항공권으로는 비행기를 탈 수 없습니다.'),
@@ -21,13 +24,16 @@ function sheet(pnr, person, ticket, payments, brands) {
       fact('항공권 번호', ticketNumber(ticket.ticketNo), ticket.originalNo && sub('처음 번호 ', ticketNumber(ticket.originalNo))), fact('예약번호', pnr.locator), fact('발권한 때', moment(ticket.issuedAt))),
     make('h2', {}, '일정'),
     make('div', { class: 'scroll' }, make('table', {},
-      make('thead', {}, make('tr', {}, ['편', '출발', '도착', '운임', '상태'].map(t => make('th', { scope: 'col' }, t)))),
+      make('thead', {}, make('tr', {}, ['편', '출발', '도착', '운임', '위탁 수하물', '상태'].map(t => make('th', { scope: 'col' }, t)))),
       make('tbody', {}, segments.map(s => {
         const coupon = flown(s.segmentNo), fare = bought(s);
         const at = (iso, airport) => make('td', { class: 'num' }, AIRPORT[airport], sub(`${shortDay(iso)} `, make('b', {}, clock(later(iso, s.delayMinutes)))));
         return make('tr', {}, make('td', { class: 'num' }, s.flightNo), at(s.departureAt, s.origin), at(s.arrivalAt, s.destination),
-          make('td', {}, brands[fare.code[0]].name, sub(fare.code)), make('td', {}, ride(coupon, segments), coupon.seatNo && sub(`${coupon.seatNo} 자리`)));
+          make('td', {}, brands[fare.code[0]].name, sub(fare.code)), make('td', { class: 'num' }, bagKg(s) ? `${bagKg(s)}kg` : '없음'), make('td', {}, ride(coupon, segments), coupon.seatNo && sub(`${coupon.seatNo} 자리`)));
       })))),
+    extras.length > 0 && [make('h2', {}, '따로 산 수하물과 자리'), make('table', {}, make('tbody', {}, extras.map(e => make('tr', {},
+      make('td', {}, e.kind === 'BAG' ? `추가 수하물 ${e.kg}kg` : `${e.seatNo} 자리`), make('td', { class: 'num' }, pnr.segments.find(s => s.segmentNo === e.segmentNo).flightNo),
+      make('td', { class: 'num' }, ticketNumber(e.docNo)), make('td', { class: 'right' }, won(e.amount))))))],
     make('div', { class: 'split' },
       make('div', {}, make('h2', {}, '이 항공권의 값'),
         make('table', {}, make('tbody', {}, Object.entries(sums).map(([name, sum]) => make('tr', {}, make('td', {}, name), make('td', { class: 'right' }, won(sum))))),

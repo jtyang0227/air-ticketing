@@ -14,9 +14,10 @@
     SELECT <include refid="total"/> FROM pg_transaction WHERE done_at &gt;= #{from} AND done_at &lt; #{to}
   </select>
 
+  <!-- 받은 돈과 돌려준 돈을 서로 지우지 않는다. 지우면 결제 기록과 같은 줄에 놓고 견줄 수 없다. -->
   <select id="sold" resultType="study.air.settlement.Settlement$Sold">
     SELECT kind, COUNT(*) AS count, SUM(amount) AS amount FROM sales_entry
-     WHERE business_date = CAST(#{from} AS DATE) GROUP BY kind ORDER BY kind
+     WHERE business_date = CAST(#{from} AS DATE) GROUP BY kind, CASE WHEN amount &lt; 0 THEN 1 ELSE 0 END ORDER BY kind, amount DESC
   </select>
 
   <!-- 두 장부를 처음부터 잇지 않는다. 그날 줄만 각각 읽어 한 줄로 쌓고, 주문번호마다 금액을 더해 다른 것만 남긴 다음 자세히 찾는다. -->

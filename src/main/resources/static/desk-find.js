@@ -36,8 +36,10 @@ async function show(locator) {
   opened = locator;
   const { pnr, history } = await api('GET', `/desk/pnrs/${locator}`);
   if (opened !== locator) return;
+  const flightOf = e => pnr.segments.find(s => s.segmentNo === e.segmentNo).flightNo;
+  const extras = p => pnr.extras.filter(e => e.passengerNo === p.passengerNo).map(e => `${flightOf(e)} ${e.kind === 'BAG' ? `추가 수하물 ${e.kg}kg` : `${e.seatNo} 미리 삼`}`).join(', ');
   const person = p => make('tr', {}, make('td', {}, `${p.lastName} ${p.firstName}`, sub(TYPE[p.type])), make('td', { class: 'num' }, pnr.tickets.filter(t => t.passengerNo === p.passengerNo).map(t =>
-    make('span', { class: t.status === 'ISSUED' ? 'line' : 'line soft' }, ticketNumber(t.ticketNo), sub(t.status === 'ISSUED' ? t.coupons.map(c => `${c.flightNo} ${ride(c, pnr.segments)}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', ') : TICKET[t.status])))));
+    make('span', { class: t.status === 'ISSUED' ? 'line' : 'line soft' }, ticketNumber(t.ticketNo), sub(t.status === 'ISSUED' ? t.coupons.map(c => `${c.flightNo} ${ride(c, pnr.segments)}${c.seatNo ? ` ${c.seatNo}` : ''}`).join(', ') : TICKET[t.status]))), extras(p) && sub(extras(p))));
   fill(box,
     make('h2', { style: 'margin-top: 56px' }, `예약 ${pnr.locator}, ${state(pnr)}`),
     make('p', { style: 'margin-top: 8px' }, `연락처 ${pnr.contactPhone}. `, pnr.status === 'HELD' && `${moment(pnr.ticketingLimit)}까지 결제해야 합니다. `,

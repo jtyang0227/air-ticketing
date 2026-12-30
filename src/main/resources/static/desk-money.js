@@ -10,7 +10,7 @@ const REASON = {
   SALES: ['판 금액과 받은 금액이 다름', '항공권 판매 기록과 결제 기록이 다릅니다.', '판 금액', '받은 금액'],
   UNUSED: ['맡아 둔 돈이 남은 항공권과 다름', '매출을 빠뜨렸거나 잘못 넘겼을 수 있습니다.', '맡아 둔 돈', '쓰지 않은 항공권'],
 };
-const SOLD = { ISSUE: '발권', VOID: '무효', REFUND: '환불', REISSUE: '재발행' };
+const SOLD = { ISSUE: '발권', VOID: '무효', REFUND: '환불', REISSUE: '재발행', EXTRA: '부가서비스' };
 const EARNED = {
   FLOWN: ['태워서 매출이 된 돈', '명'],
   NO_SHOW: ['타지 않아 매출이 된 돈', '명, 돌려주지 않는 운임'],

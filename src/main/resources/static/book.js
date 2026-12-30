@@ -171,7 +171,7 @@ function day() {
   const rule = lines => lines.every(l => !l.allowed) ? '안 됨' : lines[0].fee ? `${won(lines[0].fee)}부터` : '무료';
   const head = full => make('div', { class: 'row head' },
     make('div', { class: 'ruler' }, HOURS.map(h => make('span', { style: `left: ${place(h * 60)}%` }, h + '시'))),
-    kinds.map(k => make('div', {}, make('b', {}, k.name), full && make('span', { class: 'soft small' }, `환불 ${rule(k.refund)}`, make('br'), `변경 ${rule(k.change)}`))));
+    kinds.map(k => make('div', {}, make('b', {}, k.name), full && make('span', { class: 'soft small' }, `환불 ${rule(k.refund)}`, make('br'), `변경 ${rule(k.change)}`, make('br'), k.bagKg ? `위탁 ${k.bagKg}kg` : '위탁 없음'))));
   const ready = legs().filter(leg => view[leg]);   // 편도를 왕복으로 막 바꿨으면 오는 편은 아직 읽는 중이다
   redraw(find('#day'), ready.map(leg => make('section', { 'aria-labelledby': `${leg}-title` },
     make('h2', { id: `${leg}-title` }, `${LEG[leg].flight}, ${dayName(wanted[leg])}`),
@@ -244,7 +244,7 @@ async function summary() {
         const { flight, kind } = chosen[leg];
         return make('tr', {},
           make('td', { class: 'num' }, wanted.round && sub(LEG[leg].flight), `${dayName(flight.departureAt)} ${clock(flight.departureAt)}`),
-          make('td', {}, wanted.round && sub(route(leg)), `${wanted.round ? '' : `${route(leg)}, `}${flight.flightNo} ${kind.name}`),
+          make('td', {}, wanted.round && sub(route(leg)), `${wanted.round ? '' : `${route(leg)}, `}${flight.flightNo} ${kind.name}`, sub(kind.bagKg ? `위탁 수하물 ${kind.bagKg}kg까지 무료` : '무료 위탁 수하물 없음')),
           make('td', { class: 'right' }, make('button', { type: 'button', class: 'link', onclick: () => { delete chosen[leg]; day(); summary(); } }, '빼기')));
       }),
       Object.entries(items(quote)).map(([code, sum]) => make('tr', {}, make('td', {}, ITEM[code] ?? '운임'), make('td'), make('td', { class: 'right' }, won(sum))))),
@@ -285,7 +285,7 @@ function travellers(segments, quote, waiting) {
   return [
     make('p', { class: 'soft small', style: 'margin-top: 12px' }, waiting
       ? '지금은 좌석이 모자란 편입니다. 좌석이 나면 먼저 신청한 순서로 확정하고, 확정된 뒤 2시간 안에 결제하면 됩니다.'
-      : `좌석을 잡은 뒤 ${left(quote.ticketingMinutes * 60)} 안에 결제하지 않으면 예약이 저절로 취소됩니다.`),
+      : `좌석을 잡은 뒤 ${left(quote.ticketingMinutes * 60)} 안에 결제하지 않으면 예약이 저절로 취소됩니다. 결제한 뒤에는 내 예약에서 수하물을 더하고 자리를 미리 고를 수 있습니다.`),
     !waiting && !wanted.round && make('div', { class: 'actions' }, make('button', { type: 'button', class: 'button quiet', onclick: () => { wanted.round = true; pickDay('out', wanted.out); } }, '오는 편도 고르기')),
     make('h2', { style: 'margin-top: 48px' }, '탈 사람'),
     make('p', { class: 'soft small', style: 'margin: 8px 0' }, '지어낸 이름을 로마자로 적어 주세요. 진짜 이름이나 전화번호는 적지 않아도 됩니다.'),

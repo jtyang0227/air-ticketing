@@ -19,6 +19,7 @@ import study.air.settlement.Settlement;
 import study.air.settlement.Settlement.Reason;
 import study.air.settlement.SettlementService;
 import study.air.ticket.PaymentRecovery;
+import study.air.ticket.Extras;
 import study.air.ticket.TicketService;
 
 /** 우리 장부, 결제 회사 장부, 판매 기록을 일부러 어긋나게 해 놓고 찾아내는지 본다. */
@@ -42,7 +43,9 @@ class SettlementTest extends AirTest {
 
     @Test
     void 팔고_무효로_하고_환불한_하루는_세_장부가_모두_맞는다() {
-        pay("test-0001", 1);
+        Pnr kept = pay("test-0001", 1);
+        Pnr more = tickets.buyExtras(kept.locator(), "HONG", List.of(new Extras.Wish(1, 1, 5, "9A")), false, 11_000, new TicketService.Card("test-0001", "extra-1"));
+        tickets.returnExtra(kept.locator(), "HONG", more.extras().getFirst().docNo());
         tickets.voidTickets(pay("test-0001", 2).locator(), "HONG");
         Pnr refunded = pay("test-0003", 3);
         recover();
@@ -52,9 +55,10 @@ class SettlementTest extends AirTest {
 
         assertThat(day.differences()).isEmpty();
         assertThat(day.paid()).isEqualTo(day.company());
-        assertThat(day.paid().approvals()).isEqualTo(3);
-        assertThat(day.paid().cancels()).isEqualTo(2);
-        assertThat(day.sold().stream().mapToLong(Settlement.Sold::amount).sum()).isEqualTo(day.paid().approved() - day.paid().cancelled());
+        assertThat(day.paid().approvals()).isEqualTo(4);
+        assertThat(day.paid().cancels()).isEqualTo(3);
+        assertThat(day.sold().stream().mapToLong(Settlement.Sold::amount).filter(amount -> amount > 0).sum()).isEqualTo(day.paid().approved());
+        assertThat(day.sold().stream().mapToLong(Settlement.Sold::amount).filter(amount -> amount < 0).sum()).isEqualTo(-day.paid().cancelled());
         assertThat(settlements.of(today.plusDays(1)).paid().approvals()).isZero();
     }
 
