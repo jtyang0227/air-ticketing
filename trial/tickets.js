@@ -202,12 +202,12 @@ function returnMoney(p, purpose, amount) {
 }
 
 /** 타지 않은 구간만 규정대로 계산한다. 부가서비스 값은 언제나, 결항이나 지연을 겪은 구간은 수수료까지 낸 돈을 모두 돌려준다. */
-export function refundQuote(p) {
+export function refundQuote(p, at = now()) {
   requireTicketed(p);
   const open = openSegments(p);
   const lines = p.items.filter(i => i.kind === 'FARE' && open.includes(i.segmentNo)).sort((a, b) => a.segmentNo - b.segmentNo || a.passengerNo - b.passengerNo).map(fare => {
     const { waived } = p.segments[fare.segmentNo - 1];
-    const { allowed, fee } = waived ? { allowed: true, fee: 0 } : rule(fare.code, 'refund', leaves(flightOf(p.segments[fare.segmentNo - 1])));
+    const { allowed, fee } = waived ? { allowed: true, fee: 0 } : rule(fare.code, 'refund', leaves(flightOf(p.segments[fare.segmentNo - 1])), at);
     const beside = what => sum(p.items.filter(i => i.passengerNo === fare.passengerNo && i.segmentNo === fare.segmentNo && i.kind !== 'FARE' && what(i)));
     const tax = beside(i => !isExtra(i) && (waived || i.refundable)), extra = beside(isExtra);
     const kept = allowed ? Math.min(fee, fare.amount) : 0;
