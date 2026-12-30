@@ -2,7 +2,7 @@
 
 특가가 열려 손님이 한꺼번에 몰려도 좌석을 두 번 팔지 않고, 결제 회사의 답이 사라져도 돈과 항공권이 어긋나지 않는 예약 시스템을 만들어 보았다. 항공권 한 장이 검색에서 발권, 탑승, 환불, 하루 정산까지 어떻게 이어지는지 알고 싶어서 시작한 개인 공부 프로젝트다.
 
-**[체험판 열기](https://jtyang0227.github.io/air-ticketing/)** 설치하지 않고 브라우저에서 왕복 예약, 결제와 환불, 특가 줄서기, 탑승권, 결항 처리, 하루 정산을 눌러 볼 수 있다.
+**[체험판 열기](https://jtyang0227.github.io/air-ticketing/)** 설치하지 않고 브라우저에서 왕복 예약, 결제와 환불, 특가 줄서기, 탑승권을 손님으로, 예약 찾기와 특가 만들기, 결항 처리, 하루 정산을 직원으로 눌러 볼 수 있다.
 
 ![가는 날과 오는 날을 고르는 예약 화면](docs/images/book.png)
 
@@ -33,18 +33,19 @@ ZX항공은 지어낸 회사다. 실제 항공사나 예약 시스템 회사와 
 |---|---|---|---|
 | 항공편 찾기, 날짜별 가장 싼 값 | 예약 `/` | `flight`, `fare` | `ShelfTest` |
 | 좌석 잡기, 발권 시한, 취소표 대기 | 예약 `/` | `pnr` | `BookingTest`, `TimeLimitTest` |
-| 특가 대기열 | 특가 `/sale.html` | `sale`, `redis/line.lua` | `SaleTest` |
-| 결제, 발권, 무효, 환불, 재발행 | 내 예약 `/trip.html` | `ticket`, `payment` | `TicketTest`, `StalePaymentTest` |
-| 결항과 지연, 손님 옮기기, 문자 | 직원 `/desk.html` | `disruption`, `notice` | `DisruptionTest` |
+| 특가 대기열 | 특가 `/sale.html` | `sale`, `redis/*.lua` | `SaleTest` |
+| 결제, 발권, 무효, 환불, 재발행, e-티켓 확인증 | 내 예약 `/trip.html` | `ticket`, `payment` | `TicketTest`, `StalePaymentTest` |
+| 결항과 지연, 손님 옮기기, 문자 | 운항 조회 `/status.html`, 직원의 운항 `/desk.html` | `disruption`, `notice` | `DisruptionTest` |
 | [자리 고르기, 탑승권, 탑승구](docs/탑승-수속.md) | 내 예약, 탑승구 `/gate.html` | `boarding` | `BoardingTest` |
-| [하루 정산, 매출, 하루 닫기](docs/정산과-매출.md) | 직원 `/desk.html` | `settlement` | `SettlementTest`, `RevenueTest` |
+| 직원이 예약과 그동안 있었던 일을 찾기, 좌석과 운임 바꾸기, 특가 만들기 | 직원의 예약 찾기 `/desk-find.html`, 특가 `/desk-sale.html` | `desk` | `LookupTest`, `SeatControlTest`, `SalePlanTest` |
+| [하루 정산, 매출, 하루 닫기](docs/정산과-매출.md) | 직원의 정산 `/desk-money.html` | `settlement` | `SettlementTest`, `RevenueTest` |
 | 손님의 질문에 답하고 일을 제안하기 | AIR에게 묻기 `/air.html` | `agent` | `AgentTest`, `KnowledgeTest` |
 
 결제 회사와 문자 회사는 `practice`가 흉내 낸다. 답을 늦추거나 잃어버리게 할 수 있어서 고장을 직접 내 볼 수 있다.
 
 ## 어떻게 만들었나
 
-Java 21, Spring Boot 4.1, MyBatis, Oracle AI Database 26ai Free, Redis 7.2를 썼고, 화면은 만드는 도구 없이 HTML, CSS, 자바스크립트로 그렸다. 시험 173개는 흉내 낸 데이터베이스가 아니라 진짜 Oracle과 Redis에서 돈다.
+Java 21, Spring Boot 4.1, MyBatis, Oracle AI Database 26ai Free, Redis 7.2를 썼고, 화면은 만드는 도구 없이 HTML, CSS, 자바스크립트로 그렸다. 시험 200개는 흉내 낸 데이터베이스가 아니라 진짜 Oracle과 Redis에서 돈다.
 
 항공 규칙은 지어내지 않고 공개된 예약 시스템 명세, 국토교통부 고시, 국내 항공사 약관에서 가져왔다. 규칙마다 원문 문장과 출처를 적은 [노트 79개](src/main/resources/knowledge)를 만들었고, 인용한 문장이 정말 원문에 있는지 시험이 확인한다.
 
