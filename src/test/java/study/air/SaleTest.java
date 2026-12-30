@@ -117,13 +117,17 @@ class SaleTest extends AirTest {
 
     @Test
     void 표_한_장으로는_동시에_눌러도_한_번만_예약된다() throws Exception {
-        long flight = flight("ZX901", day.atTime(9, 0), "K", 4);
-        String token = sales.enter(sale(flight, -1, 5)).token();
+        long flight = flight("ZX901", day.atTime(9, 0), "K", 40);
+        long sale = sale(flight, -1, 50);
 
-        List<String> results = together(10, i -> sales.book(request(List.of(seg(flight, "K")), adult()), token));
+        // 한 번이 예약을 마치는 순간에 다른 한 번이 겹쳐야 잘못이 드러나므로 여러 번 해 본다
+        for (int left = 39; left >= 10; left--) {
+            String token = sales.enter(sale).token();
+            List<String> results = together(10, i -> sales.book(request(List.of(seg(flight, "K")), adult()), token));
 
-        assertThat(results).filteredOn("OK"::equals).hasSize(1);
-        assertThat(flights.available(flight, "K")).isEqualTo(3);
+            assertThat(results).filteredOn("OK"::equals).hasSize(1);
+            assertThat(flights.available(flight, "K")).isEqualTo(left);
+        }
     }
 
     @Test

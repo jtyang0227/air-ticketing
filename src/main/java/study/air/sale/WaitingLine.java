@@ -1,6 +1,5 @@
 package study.air.sale;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -25,6 +24,8 @@ public class WaitingLine {
         setLocation(new ClassPathResource("redis/line.lua"));
         setResultType(List.class);
     }};
+
+    private static final RedisScript<Long> BOOK = RedisScript.of(new ClassPathResource("redis/book.lua"), Long.class);
 
     private final StringRedisTemplate redis;
     private final SaleProperties settings;
@@ -59,10 +60,8 @@ public class WaitingLine {
      * 예약하다가 서버가 꺼지면 잠금이 30초 동안 남으므로, 같은 예약 키로 다시 온 사람은 들여보낸다. 그래도 예약은 DB의 키가 하나로 지킨다.
      */
     public boolean startBooking(long saleId, String token, String bookingKey) {
-        String lock = key(saleId, "booking:" + token);
         String mine = bookingKey == null ? UUID.randomUUID().toString() : bookingKey;
-        return guard(() -> redis.opsForZSet().score(key(saleId, "inside"), token) != null
-                && (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(lock, mine, Duration.ofSeconds(30))) || mine.equals(redis.opsForValue().get(lock))));
+        return guard(() -> redis.execute(BOOK, List.of(key(saleId, "inside"), key(saleId, "booking:" + token)), token, mine, "30")) == 1;
     }
 
     /**
